@@ -24,6 +24,7 @@ import {
   signOutAndLock,
 } from './account';
 import { downloadAction, downloadEvents, listDownloads } from './downloads';
+import { addShortcut, launcherEvents, launcherState, removeShortcut } from './launcher';
 import { monitorStatus } from './monitor';
 import {
   listExtensions,
@@ -245,6 +246,11 @@ const pageApi: Record<string, PageMethod> = {
     packaged: app.isPackaged,
   }),
   'app.openProfileFolder': () => shell.openPath(app.getPath('userData')),
+  'shortcuts.get': () => launcherState(),
+  'shortcuts.add': (_c, name, url) =>
+    isStr(url) ? addShortcut(isStr(name) ? name : '', url) : 'Enter an address.',
+  'shortcuts.remove': (_c, id) => (isStr(id) ? removeShortcut(id) : undefined),
+
   'account.get': () => currentAccount(),
   'account.signOut': () => {
     void signOutAndLock();
@@ -389,6 +395,7 @@ export function registerIpc(): void {
     broadcastToPages('bookmarks', list);
   });
   profileEvents.on('history', () => broadcastToPages('history'));
+  launcherEvents.on('changed', (state) => broadcastToPages('shortcuts', state));
   profileEvents.on('extensions', () => broadcastToPages('extensions'));
   downloadEvents.on('changed', (list) => {
     broadcastToUis('downloads:changed', list);

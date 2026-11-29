@@ -249,24 +249,13 @@
     box-shadow: 0 0 26px rgb(92 225 255 / 0.65);
   }
 
-  /* Page background: void, a cyan glow top-right, a faint amber one bottom-left, and the holo grid. */
+  /* Page background: void, a cyan glow top-right and a faint amber one bottom-left (no grid). */
   .aurora {
     position: relative;
     background:
       radial-gradient(70rem 40rem at 85% -10%, rgb(92 225 255 / 0.13), transparent 70%),
       radial-gradient(50rem 34rem at 0% 110%, rgb(255 180 84 / 0.05), transparent 70%), var(--void);
     background-attachment: fixed;
-  }
-  .aurora::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    background-image:
-      linear-gradient(rgb(92 225 255 / 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(92 225 255 / 0.05) 1px, transparent 1px);
-    background-size: 44px 44px;
-    mask-image: radial-gradient(ellipse at 50% 30%, black 15%, transparent 78%);
   }
   .aurora > * {
     position: relative;

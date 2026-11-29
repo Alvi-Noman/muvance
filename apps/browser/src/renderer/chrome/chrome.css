@@ -4,7 +4,7 @@ body {
   background: transparent;
 }
 
-/* Window background, as in Admin: deep navy, a cyan glow (tinted by the space on screen), the holo grid. */
+/* Window background, as in Admin: deep navy and a cyan glow (tinted by the space on screen). */
 .chrome-bg {
   background:
     radial-gradient(
@@ -14,17 +14,6 @@ body {
     ),
     radial-gradient(60rem 36rem at 100% 120%, rgb(255 180 84 / 0.045), transparent 70%), var(--void);
   transition: background 400ms ease;
-}
-.chrome-bg::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(rgb(92 225 255 / 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(92 225 255 / 0.045) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(ellipse at 20% 0%, black 10%, transparent 70%);
 }
 
 @keyframes scan {

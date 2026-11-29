@@ -18,6 +18,7 @@ import {
   onSigningOut,
 } from './monitor';
 import { setupExtensions } from './extensions';
+import { clearLauncher, initLauncher, refreshApps } from './launcher';
 import { registerIpc } from './ipc';
 import {
   clearAllBookmarks,
@@ -106,6 +107,7 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     initWindowManager();
     initMonitor();
+    initLauncher();
     setBeforeSignOut(onSigningOut);
     monitorEvents.on('changed', (status) => {
       for (const w of allWindows()) if (!w.ui.isDestroyed()) w.ui.send('monitor:changed', status);
@@ -118,6 +120,7 @@ if (!app.requestSingleInstanceLock()) {
     // Someone else signed in on this PC: don't show them the previous person's browsing.
     accountEvents.on('switched-user', () => {
       clearPendingActivity();
+      clearLauncher();
       clearHistory();
       clearAllBookmarks();
       saveSession([]);
@@ -144,11 +147,13 @@ if (!app.requestSingleInstanceLock()) {
     const argv = process.argv;
     openStartupWindows([...urlsFromArgs(argv), ...pendingUrls.splice(0)]);
     onSignedIn();
+    void refreshApps();
 
     // After signing out and back in, bring the tabs back.
     accountEvents.on('unlocked', () => {
       openStartupWindows(pendingUrls.splice(0));
       onSignedIn();
+      void refreshApps();
     });
 
     app.setUserTasks([

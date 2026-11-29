@@ -1,7 +1,7 @@
 {
   "name": "@muvance/browser",
   "productName": "Muvance Browser",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Muvance Browser: a Chromium-based web browser with Chrome extension support",
   "author": "Muvance",

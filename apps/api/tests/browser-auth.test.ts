@@ -67,6 +67,26 @@ describe('Muvance Browser sign-in', () => {
     expect(afterDisable.status).toBe(401);
   });
 
+  it('lists the Muvance tools for the home page, only the ones the person can use', async () => {
+    const user = await createUser('member');
+    await collections
+      .users()
+      .updateOne(
+        { _id: user._id },
+        { $set: { apps: { admin: false, mail: true, chat: true, meet: false } } },
+      );
+    const { token } = (await browserLogin(user.email!)).body;
+    const res = await request(app)
+      .get('/api/auth/browser/apps')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    const ids = res.body.map((a: { id: string }) => a.id);
+    expect(ids).toEqual(['mail', 'chat', 'accounts', 'website']);
+    expect(res.body[0]).toMatchObject({ name: 'Mail', icon: 'mail' });
+    expect(res.body[0].url).toMatch(/^https?:\/\//);
+    expect((await request(app).get('/api/auth/browser/apps')).status).toBe(401);
+  });
+
   it('requires a well-formed bearer token', async () => {
     expect((await request(app).get('/api/auth/browser/me')).status).toBe(401);
     const bad = await request(app).get('/api/auth/browser/me').set('Authorization', 'Bearer x');

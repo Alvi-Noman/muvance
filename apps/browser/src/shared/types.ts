@@ -208,3 +208,16 @@ export interface MonitorStatus {
   breakUsedSeconds: number;
   breakMinutes: number;
 }
+
+/** A site the person added to their home page. */
+export interface Shortcut {
+  id: string;
+  name: string;
+  url: string;
+}
+
+/** The home page's shortcuts: Muvance tools (from the server) and the person's own. */
+export interface LauncherState {
+  apps: import('@muvance/shared').LauncherAppDto[];
+  custom: Shortcut[];
+}

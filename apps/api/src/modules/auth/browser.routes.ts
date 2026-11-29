@@ -11,6 +11,7 @@ import { toMeDto } from '@/modules/team/team.mappers';
 import { HttpError } from '@/utils/http-error';
 import { mailboxOf } from './account';
 import { authService } from './auth.service';
+import { launcherAppsFor } from './launcher';
 import { SESSION_COOKIE, sessionsService } from './sessions.service';
 
 /**
@@ -65,6 +66,11 @@ browserAuthRouter.post('/web-session', requireBrowserSession, async (req, res) =
     /** The cookie's domain (e.g. "muvance.com"), or null for host-only (local development). */
     domain: env.COOKIE_DOMAIN ?? null,
   });
+});
+
+/** The Muvance tools this person can use, for the browser's home page. */
+browserAuthRouter.get('/apps', requireBrowserSession, (req, res) => {
+  res.json(launcherAppsFor(currentUser(req)));
 });
 
 browserAuthRouter.post('/logout', async (req, res) => {
