@@ -8,8 +8,6 @@ import android.app.Person;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Icon;
-import android.media.AudioAttributes;
-import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -30,8 +28,12 @@ import java.util.regex.Pattern;
 final class CallAlerts {
     private CallAlerts() {}
 
-    /** Channels can't be changed once made: a new id if the sound or importance ever changes. */
-    static final String CHANNEL = "incoming_calls_v1";
+    /**
+     * Channels can't be changed once made: a new id if the sound or importance ever changes.
+     * v2 is silent: the app plays the ringtone itself (see RingPlayer).
+     */
+    static final String CHANNEL = "incoming_calls_v2";
+    private static final String OLD_CHANNEL = "incoming_calls_v1";
     /** Marks our ringing notification, so the call screen knows it's still ringing. */
     static final String EXTRA_RINGING = "com.muvance.chat.RINGING";
     /** How long a call rings before the site calls it missed (a little longer, to be safe). */
@@ -84,16 +86,14 @@ final class CallAlerts {
 
     private static void ensureChannel(Context context, NotificationManager nm) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        if (nm.getNotificationChannel(OLD_CHANNEL) != null) nm.deleteNotificationChannel(OLD_CHANNEL);
         if (nm.getNotificationChannel(CHANNEL) != null) return;
         NotificationChannel channel =
                 new NotificationChannel(CHANNEL, "Incoming calls", NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("Rings when someone calls you in Muvance Chat");
-        channel.setSound(ringtone(context), new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build());
-        channel.enableVibration(true);
-        channel.setVibrationPattern(new long[] {0, 800, 600, 800, 600});
+        channel.setDescription("Shows who's calling you in Muvance Chat");
+        // The ringtone and vibration come from RingPlayer, so Android can't mute them.
+        channel.setSound(null, null);
+        channel.enableVibration(false);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(channel);
     }
@@ -103,7 +103,6 @@ final class CallAlerts {
     }
 
     /** Shows a ringing call in place of the site's notification (same tag and id). */
-    @SuppressWarnings("deprecation")
     static void ring(Context context, String platformTag, int platformId, Notification original,
             String spaceId, String callId) {
         NotificationManager nm = context.getSystemService(NotificationManager.class);
@@ -134,10 +133,7 @@ final class CallAlerts {
 
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(context, CHANNEL)
-                : new Notification.Builder(context)
-                        .setPriority(Notification.PRIORITY_MAX)
-                        .setSound(ringtone(context), AudioManager.STREAM_RING)
-                        .setVibrate(new long[] {0, 800, 600, 800, 600});
+                : new Notification.Builder(context).setPriority(Notification.PRIORITY_MAX);
         b.setSmallIcon(R.drawable.ic_notification)
                 .setColor(0xFF2F5BFF)
                 .setContentTitle(title)
@@ -168,13 +164,12 @@ final class CallAlerts {
                     Icon.createWithResource(context, R.drawable.ic_call), "Answer", answer).build());
         }
 
-        Notification n = b.build();
-        // Keeps ringing (the sound repeats) until the notification goes.
-        n.flags |= Notification.FLAG_INSISTENT;
-        nm.notify(platformTag, platformId, n);
+        nm.notify(platformTag, platformId, b.build());
+        RingPlayer.start(context, platformTag);
     }
 
     static void stop(Context context, String platformTag, int platformId) {
+        RingPlayer.stop(context, platformTag);
         context.getSystemService(NotificationManager.class).cancel(platformTag, platformId);
     }
 

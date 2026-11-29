@@ -12,8 +12,9 @@ android {
         minSdkVersion 24
         targetSdkVersion 36
         // 2: calls ring like phone calls (full screen, the Muvance ringtone, until answered).
-        versionCode 2
-        versionName '1.1'
+        // 3: the app plays the ringtone itself, so Android can't mute a second call.
+        versionCode 3
+        versionName '1.2'
 
         resValue 'string', 'appName', 'Muvance Chat'
         resValue 'string', 'launcherName', 'Muvance Chat'

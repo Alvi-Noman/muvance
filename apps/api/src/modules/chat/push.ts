@@ -59,7 +59,9 @@ export const pushTransport = {
       await webpush.sendNotification(subscription, JSON.stringify(payload), {
         TTL: 86_400,
         urgency: 'high',
-        topic: payload.tag.slice(0, 32).replace(/[^A-Za-z0-9_-]/g, ''),
+        // A newer push with the same topic replaces one not yet delivered: one per conversation
+        // for messages, one per call for calls (so a new call's ring is never dropped).
+        topic: (payload.callId ?? payload.tag).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32),
         vapidDetails: {
           subject: `mailto:no-reply@${env.MAIL_DOMAIN}`,
           publicKey: vapid.publicKey,

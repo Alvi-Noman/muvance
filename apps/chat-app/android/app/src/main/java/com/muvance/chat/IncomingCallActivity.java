@@ -55,6 +55,7 @@ public class IncomingCallActivity extends Activity {
         @Override
         public void run() {
             if (tag != null && !CallAlerts.isRinging(IncomingCallActivity.this, tag, id)) {
+                RingPlayer.stop(IncomingCallActivity.this, tag);
                 finish();
                 return;
             }

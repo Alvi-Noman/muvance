@@ -84,6 +84,11 @@
 
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
 
+        <!-- Stops a call ringing at the end of the ringing time (see RingPlayer). -->
+        <receiver
+            android:name=".RingPlayer$StopReceiver"
+            android:exported="false" />
+
         <!-- An incoming call, full screen over the lock screen (see CallAlerts). -->
         <activity
             android:name=".IncomingCallActivity"
