@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.2" baseProfile="tiny-ps" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Muvance</title>
+  <rect width="512" height="512" fill="#000000"/>
+  <g transform="translate(74 167) scale(0.66)" fill="#ffffff" stroke="#ffffff" stroke-width="8" stroke-linejoin="round">
+    <path d="M72 105H184L120 262H8Z"/>
+    <path d="M232 105H344L280 262H168Z"/>
+    <path d="M433 8H544L440 262H329Z"/>
+  </g>
+</svg>
