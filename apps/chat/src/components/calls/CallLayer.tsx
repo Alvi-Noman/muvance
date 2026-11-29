@@ -39,7 +39,7 @@ import type { ChatCallDto, ChatSpaceDto } from '@muvance/shared';
 import { errorMessage } from '@/lib/api';
 import { calls, useCallSession, type CallSession } from '@/lib/calls';
 import { personOf, spaceTitle, useChat } from '@/lib/data';
-import { callSounds, unlockAudio } from '@/lib/ringtone';
+import { callSounds, isAndroidApp, unlockAudio } from '@/lib/ringtone';
 import { cn } from '@/lib/utils';
 import { Avatar, Spinner, useToast } from '../ui';
 
@@ -66,6 +66,7 @@ export function CallLayer() {
 
   // Browsers only play sound after a tap or click: the first one anywhere allows the ringtone.
   useEffect(() => {
+    isAndroidApp(); // Remembers it, when opened by the Android app.
     const unlock = () => unlockAudio();
     window.addEventListener('pointerdown', unlock, { once: true });
     window.addEventListener('keydown', unlock, { once: true });
@@ -130,7 +131,8 @@ function IncomingCall() {
 
   const ringingId = ringing?.id;
   useEffect(() => {
-    if (!ringingId) return;
+    // In the Android app, the app rings (one ringtone, on the ringtone volume).
+    if (!ringingId || isAndroidApp()) return;
     return callSounds.ring();
   }, [ringingId]);
 

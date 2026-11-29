@@ -36,7 +36,12 @@ self.addEventListener('push', (event) => {
       if (data.kind === 'call' || data.kind === 'call-over') {
         const ringing = data.kind === 'call';
         const inFront = windows.some((c) => c.focused && c.visibilityState === 'visible');
-        if (ringing && inFront) {
+        // A phone with the Muvance Chat app: the app always does the ringing (the page is quiet).
+        const androidApp = await caches
+          .open('muvance-device')
+          .then((c) => c.match('/android-app'))
+          .catch(() => undefined);
+        if (ringing && inFront && !androidApp) {
           // Push messages must show something; the app is already ringing, so this goes quietly.
           // (Not titled "Incoming …": the Android app would ring for that.)
           await self.registration.showNotification(`Call from ${data.body || 'Muvance Chat'}`, {

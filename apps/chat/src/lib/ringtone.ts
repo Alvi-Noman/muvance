@@ -37,6 +37,32 @@ function audio() {
   return { ctx, out: out! };
 }
 
+const ANDROID_APP_KEY = 'mvc-android-app';
+
+/**
+ * This phone has the Muvance Chat Android app, which rings for calls itself (with the same
+ * ringtone, on the ringtone volume). The chat page then stays quiet, so only one ringtone plays.
+ * The app opens the page with an "android-app://" referrer; it's remembered for the device (the
+ * app and Chrome share the site's storage), and the service worker is told (see sw.js).
+ */
+export function isAndroidApp() {
+  try {
+    if (document.referrer.startsWith('android-app://com.muvance.chat')) {
+      if (localStorage.getItem(ANDROID_APP_KEY) !== '1') {
+        localStorage.setItem(ANDROID_APP_KEY, '1');
+        void caches
+          ?.open('muvance-device')
+          .then((c) => c.put('/android-app', new Response('1')))
+          .catch(() => {});
+      }
+      return true;
+    }
+    return localStorage.getItem(ANDROID_APP_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function unlockAudio() {
   try {
     audio();
