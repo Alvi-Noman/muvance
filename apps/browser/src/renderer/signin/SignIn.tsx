@@ -70,7 +70,7 @@ export function SignIn() {
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(38rem 30rem at 0% 0%, color-mix(in srgb, var(--space) 38%, transparent), transparent 65%), radial-gradient(34rem 28rem at 100% 100%, color-mix(in srgb, var(--space-2) 26%, transparent), transparent 60%)',
+              'radial-gradient(38rem 30rem at 0% 0%, rgb(92 225 255 / 0.16), transparent 65%), radial-gradient(34rem 28rem at 100% 110%, rgb(255 180 84 / 0.06), transparent 60%)',
           }}
         />
         <div
@@ -94,7 +94,7 @@ export function SignIn() {
         </div>
 
         <div className="relative">
-          <h1 className="font-display text-[46px] leading-[1.02] font-semibold tracking-tight">
+          <h1 className="hud-title text-[38px] leading-[1.1]">
             Your browser,
             <br />
             <span className="text-gradient">signed in to Muvance.</span>
@@ -137,9 +137,7 @@ export function SignIn() {
               <span className="glass mb-5 grid size-12 place-items-center rounded-2xl">
                 <KeyRound className="size-6 text-[var(--space)]" />
               </span>
-              <h2 className="font-display text-[28px] font-semibold tracking-tight">
-                Set your own password
-              </h2>
+              <h2 className="hud-title text-[28px] ">Set your own password</h2>
               <p className="mt-2 text-[14px] leading-relaxed text-muted">
                 Hi {needsPassword.name.split(' ')[0] || 'there'}, your account is still on the
                 starting password an admin gave you. Choose your own on your Muvance account page,
@@ -147,7 +145,7 @@ export function SignIn() {
               </p>
               <button
                 type="button"
-                className="mt-7 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[var(--space)] to-[var(--space-2)] text-[14.5px] font-semibold text-white shadow-[0_10px_30px_-10px_var(--space)] hover:brightness-110"
+                className="mt-7 flex h-12 w-full items-center justify-center gap-2 rounded-xl hud-button text-[14.5px] font-semibold"
                 onClick={() => ui.send('account:open-site')}
               >
                 Open my Muvance account
@@ -171,7 +169,7 @@ export function SignIn() {
               <span className="glass mb-5 grid size-12 place-items-center rounded-2xl">
                 <Lock className="size-5 text-[var(--space)]" />
               </span>
-              <h2 className="font-display text-[30px] font-semibold tracking-tight">Sign in</h2>
+              <h2 className="hud-title text-[30px] ">Sign in</h2>
               <p className="mt-1.5 text-[14px] text-muted">
                 Use your Muvance account to open the browser.
               </p>
@@ -217,7 +215,7 @@ export function SignIn() {
                 type="submit"
                 disabled={busy}
                 className={clsx(
-                  'mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[var(--space)] to-[var(--space-2)] text-[14.5px] font-semibold text-white shadow-[0_10px_30px_-10px_var(--space)] transition hover:brightness-110',
+                  'mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl hud-button text-[14.5px] font-semibold transition',
                   busy && 'opacity-70',
                 )}
               >

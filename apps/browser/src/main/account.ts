@@ -233,9 +233,9 @@ function showSignInWindow(reason: string | null): Promise<void> {
       resizable: true,
       title: 'Sign in to Muvance Browser',
       icon: fs.existsSync(APP_ICON) ? APP_ICON : undefined,
-      backgroundColor: '#08080e',
+      backgroundColor: '#040b13',
       titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#00000000', symbolColor: '#eef0ff', height: 40 },
+      titleBarOverlay: { color: '#00000000', symbolColor: '#93b6c7', height: 40 },
       webPreferences: {
         preload: UI_PRELOAD,
         sandbox: true,

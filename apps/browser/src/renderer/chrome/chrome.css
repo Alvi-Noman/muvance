@@ -4,35 +4,27 @@ body {
   background: transparent;
 }
 
-/* Window background: Mica glass (Windows 11) or a solid fallback, with a faint bloom in the space colour. */
+/* Window background, as in Admin: deep navy, a cyan glow (tinted by the space on screen), the holo grid. */
 .chrome-bg {
   background:
     radial-gradient(
-      34rem 26rem at -4% -8%,
-      color-mix(in srgb, var(--space) 20%, transparent),
-      transparent 62%
+      42rem 28rem at 0% -10%,
+      color-mix(in srgb, var(--space-tint) 16%, transparent),
+      transparent 65%
     ),
-    radial-gradient(
-      30rem 24rem at 104% 110%,
-      color-mix(in srgb, var(--space-2) 13%, transparent),
-      transparent 60%
-    ),
-    var(--chrome-solid);
+    radial-gradient(60rem 36rem at 100% 120%, rgb(255 180 84 / 0.045), transparent 70%), var(--void);
   transition: background 400ms ease;
 }
-.mica .chrome-bg {
-  background:
-    radial-gradient(
-      34rem 26rem at -4% -8%,
-      color-mix(in srgb, var(--space) 22%, transparent),
-      transparent 62%
-    ),
-    radial-gradient(
-      30rem 24rem at 104% 110%,
-      color-mix(in srgb, var(--space-2) 14%, transparent),
-      transparent 60%
-    ),
-    var(--chrome-tint);
+.chrome-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgb(92 225 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(92 225 255 / 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 20% 0%, black 10%, transparent 70%);
 }
 
 @keyframes scan {

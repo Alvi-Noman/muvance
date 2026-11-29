@@ -325,7 +325,7 @@ export function App() {
       {focusMode && !reveal && (
         // Hover the left edge to bring the tabs back.
         <div
-          className="absolute top-0 bottom-0 left-0 w-1.5 bg-gradient-to-b from-[var(--space)] to-[var(--space-2)] opacity-40 transition-opacity hover:opacity-100"
+          className="absolute top-0 bottom-0 left-0 w-1.5 bg-hud opacity-40 transition-opacity hover:opacity-100"
           onMouseEnter={() => setReveal(true)}
         />
       )}

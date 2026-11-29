@@ -1,81 +1,44 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/inter/index.css';
-@import '@fontsource-variable/space-grotesk/index.css';
+@import '@fontsource-variable/exo-2/index.css';
+@import '@fontsource-variable/orbitron/index.css';
+@import '@fontsource-variable/jetbrains-mono/index.css';
 
 /*
- * Muvance Browser design tokens: dark glass with a neon accent.
- * --space is the accent of the space on screen (set by the browser UI).
+ * Muvance HUD: the same look as the Admin CRM. Always dark (deep navy "void"), a cyan HUD accent
+ * with a little amber, Orbitron for titles, Exo 2 for text, JetBrains Mono for labels, small radii,
+ * panels with corner brackets and a faint holo grid.
  */
 :root {
-  --space: #8b7bff;
-  --space-2: #3ad6ff;
+  --void: #040b13;
+  --hud: #5ce1ff;
+  --hud-soft: #a5f0ff;
+  --amber: #ffb454;
 
-  --canvas: #f3f4fa;
-  --chrome-tint: rgb(246 247 252 / 0.72);
-  --chrome-solid: #eceef4;
-  --surface: rgb(255 255 255 / 0.72);
-  --surface-2: rgb(255 255 255 / 0.9);
-  --field: rgb(20 22 48 / 0.05);
-  --field-focus: rgb(255 255 255 / 0.95);
-  --text: #12131c;
-  --muted: #5d6078;
-  --faint: #9497ad;
-  --line: rgb(20 22 60 / 0.1);
-  --hover: rgb(20 22 60 / 0.06);
-  --press: rgb(20 22 60 / 0.1);
-  --accent: #5b4dff;
-  --accent-2: #0a9bd6;
-  --accent-text: #ffffff;
-  --ring: color-mix(in srgb, var(--space) 55%, transparent);
-  --danger: #d92d4c;
-  --ok: #0f9f6e;
-  --shadow: 0 24px 60px -20px rgb(20 20 60 / 0.35), 0 4px 14px rgb(20 20 60 / 0.08);
-  color-scheme: light;
-}
+  /* Kept for components: the accent is the HUD cyan; each space only tints its own dot and glow. */
+  --space: var(--hud);
+  --space-2: var(--hud-soft);
+  --space-tint: #5ce1ff;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --canvas: #08080e;
-    --chrome-tint: rgb(8 8 14 / 0.8);
-    --chrome-solid: #0d0d14;
-    --surface: rgb(255 255 255 / 0.045);
-    --surface-2: rgb(255 255 255 / 0.08);
-    --field: rgb(255 255 255 / 0.06);
-    --field-focus: rgb(255 255 255 / 0.1);
-    --text: #eef0ff;
-    --muted: #9a9cb8;
-    --faint: #62647c;
-    --line: rgb(255 255 255 / 0.08);
-    --hover: rgb(255 255 255 / 0.07);
-    --press: rgb(255 255 255 / 0.12);
-    --accent: #8b7bff;
-    --accent-2: #3ad6ff;
-    --accent-text: #ffffff;
-    --danger: #ff6b86;
-    --ok: #3fe3a6;
-    --shadow: 0 24px 60px -18px rgb(0 0 0 / 0.75), 0 4px 14px rgb(0 0 0 / 0.4);
-    color-scheme: dark;
-  }
-}
-
-/* Private windows: always dark, magenta accent. */
-:root.private {
-  --space: #ff5fd2;
-  --space-2: #8b7bff;
-  --chrome-tint: rgb(14 8 18 / 0.7);
-  --chrome-solid: #120a16;
-  --surface: rgb(255 255 255 / 0.045);
-  --surface-2: rgb(255 255 255 / 0.08);
-  --field: rgb(255 255 255 / 0.06);
-  --field-focus: rgb(255 255 255 / 0.1);
-  --text: #f6eefa;
-  --muted: #b39cbd;
-  --faint: #7a6582;
-  --line: rgb(255 255 255 / 0.08);
-  --hover: rgb(255 255 255 / 0.07);
-  --press: rgb(255 255 255 / 0.12);
-  --accent: #ff5fd2;
-  --accent-text: #ffffff;
+  --canvas: var(--void);
+  --chrome-solid: #06111c;
+  --surface: rgb(19 56 80 / 0.34);
+  --surface-2: rgb(92 225 255 / 0.09);
+  --field: rgb(7 19 30 / 0.85);
+  --field-focus: #081622;
+  --text: #ecfcff;
+  --muted: #93b6c7;
+  --faint: #5f8599;
+  --line: rgb(92 225 255 / 0.16);
+  --hover: rgb(92 225 255 / 0.06);
+  --press: rgb(92 225 255 / 0.12);
+  --accent: var(--hud);
+  --accent-text: var(--void);
+  --ring: rgb(92 225 255 / 0.55);
+  --danger: #ff6b7a;
+  --ok: #4eeab0;
+  --shadow:
+    0 24px 60px -24px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(92 225 255 / 0.14),
+    0 18px 50px -28px rgb(92 225 255 / 0.3);
   color-scheme: dark;
 }
 
@@ -94,11 +57,22 @@
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-text);
   --color-space: var(--space);
+  --color-hud: var(--hud);
+  --color-amber: var(--amber);
   --color-danger: var(--danger);
   --color-ok: var(--ok);
-  --font-sans: 'Inter Variable', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
-  --font-display: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
+  --font-sans: 'Exo 2 Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Orbitron Variable', 'Exo 2 Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', Consolas, ui-monospace, monospace;
   --shadow-pop: var(--shadow);
+
+  /* Admin's small, precise corners. */
+  --radius-sm: 0.125rem;
+  --radius-md: 0.1875rem;
+  --radius-lg: 0.25rem;
+  --radius-xl: 0.3125rem;
+  --radius-2xl: 0.4375rem;
+  --radius-3xl: 0.625rem;
 }
 
 @layer base {
@@ -106,6 +80,7 @@
   body {
     margin: 0;
     color: var(--text);
+    background-color: var(--void);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
@@ -116,7 +91,55 @@
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--space) 35%, transparent);
+    background: rgb(92 225 255 / 0.3);
+  }
+
+  kbd {
+    font-family: var(--font-mono);
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    border: 1px solid rgb(92 225 255 / 0.5);
+    background: var(--void);
+    cursor: pointer;
+  }
+  input[type='checkbox'] {
+    border-radius: 0.1875rem;
+  }
+  input[type='radio'] {
+    border-radius: 9999px;
+  }
+  input[type='checkbox']:checked,
+  input[type='radio']:checked {
+    border-color: var(--hud);
+    background: var(--hud);
+    box-shadow: 0 0 10px rgb(92 225 255 / 0.7);
+  }
+  input[type='checkbox']:checked::after {
+    content: '';
+    width: 0.55em;
+    height: 0.3em;
+    margin-top: -0.15em;
+    border-bottom: 2px solid var(--void);
+    border-left: 2px solid var(--void);
+    transform: rotate(-45deg);
+  }
+  input[type='radio']:checked::after {
+    content: '';
+    width: 0.4em;
+    height: 0.4em;
+    border-radius: 9999px;
+    background: var(--void);
+  }
+
+  select option {
+    background: #081622;
+    color: var(--text);
   }
 
   ::-webkit-scrollbar {
@@ -124,10 +147,13 @@
     height: 10px;
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--press);
+    background: rgb(92 225 255 / 0.18);
     border-radius: 99px;
     border: 3px solid transparent;
     background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(92 225 255 / 0.35);
   }
   ::-webkit-scrollbar-track {
     background: transparent;
@@ -135,43 +161,134 @@
 }
 
 @layer components {
-  /* Gradient text in the space's colours. */
+  /* Display titles: Orbitron, uppercase; the key words glow cyan. */
+  .hud-title {
+    font-family: var(--font-display);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Glowing HUD text (was a gradient; Admin uses a cyan glow). */
   .text-gradient {
-    background: linear-gradient(100deg, var(--space), var(--space-2));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--hud);
+    text-shadow: 0 0 22px rgb(92 225 255 / 0.55);
   }
 
-  /* Frosted panel. */
+  /* Small uppercase mono label, as in Admin ("API ONLINE", "WORKING NOW"). */
+  .hud-label {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  /* A thin line that fades out, under titles. */
+  .hud-rule {
+    height: 1px;
+    background: linear-gradient(90deg, var(--hud), rgb(92 225 255 / 0.12) 40%, transparent);
+  }
+
+  /* Glass panel (tiles, fields, chips). */
   .glass {
-    background: var(--surface);
+    background: linear-gradient(160deg, rgb(19 56 80 / 0.5), rgb(7 19 30 / 0.78));
     border: 1px solid var(--line);
-    backdrop-filter: blur(24px) saturate(1.4);
+    box-shadow: inset 0 1px 0 rgb(127 233 255 / 0.07);
+    backdrop-filter: blur(8px);
   }
 
-  /* Soft neon outline used for focus and the active tab. */
+  /* Admin's panel: glass with targeting brackets on its four corners. */
+  .hud-panel {
+    position: relative;
+    border: 1px solid var(--line);
+    background: linear-gradient(160deg, rgb(19 56 80 / 0.5), rgb(7 19 30 / 0.78));
+    box-shadow:
+      inset 0 1px 0 rgb(127 233 255 / 0.07),
+      0 18px 50px -28px rgb(92 225 255 / 0.25);
+    backdrop-filter: blur(8px);
+  }
+  .hud-panel::before {
+    --c: rgb(92 225 255 / 0.85);
+    content: '';
+    position: absolute;
+    inset: -1px;
+    z-index: 1;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+      linear-gradient(var(--c), var(--c)) top left / 14px 1px,
+      linear-gradient(var(--c), var(--c)) top left / 1px 14px,
+      linear-gradient(var(--c), var(--c)) top right / 14px 1px,
+      linear-gradient(var(--c), var(--c)) top right / 1px 14px,
+      linear-gradient(var(--c), var(--c)) bottom left / 14px 1px,
+      linear-gradient(var(--c), var(--c)) bottom left / 1px 14px,
+      linear-gradient(var(--c), var(--c)) bottom right / 14px 1px,
+      linear-gradient(var(--c), var(--c)) bottom right / 1px 14px;
+    background-repeat: no-repeat;
+  }
+
+  /* Neon outline for focus and the active item. */
   .glow {
     box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--space) 55%, transparent),
-      0 0 22px -4px color-mix(in srgb, var(--space) 55%, transparent);
+      0 0 0 1px rgb(92 225 255 / 0.6),
+      0 0 22px -4px rgb(92 225 255 / 0.55);
   }
 
-  /* Background for built-in pages: deep canvas with two faint light blooms. */
+  /* Admin's primary button: solid cyan with a glow. */
+  .hud-button {
+    background: var(--hud);
+    color: var(--void);
+    box-shadow: 0 0 18px rgb(92 225 255 / 0.4);
+    transition:
+      box-shadow 0.15s,
+      background-color 0.15s;
+  }
+  .hud-button:hover {
+    background: #ecfcff;
+    box-shadow: 0 0 26px rgb(92 225 255 / 0.65);
+  }
+
+  /* Page background: void, a cyan glow top-right, a faint amber one bottom-left, and the holo grid. */
   .aurora {
+    position: relative;
     background:
-      radial-gradient(
-        60rem 40rem at 10% -10%,
-        color-mix(in srgb, var(--space) 16%, transparent),
-        transparent 60%
-      ),
-      radial-gradient(
-        50rem 36rem at 110% 110%,
-        color-mix(in srgb, var(--space-2) 12%, transparent),
-        transparent 60%
-      ),
-      var(--canvas);
+      radial-gradient(70rem 40rem at 85% -10%, rgb(92 225 255 / 0.13), transparent 70%),
+      radial-gradient(50rem 34rem at 0% 110%, rgb(255 180 84 / 0.05), transparent 70%), var(--void);
     background-attachment: fixed;
+  }
+  .aurora::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgb(92 225 255 / 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(92 225 255 / 0.05) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(ellipse at 50% 30%, black 15%, transparent 78%);
+  }
+  .aurora > * {
+    position: relative;
+  }
+
+  @keyframes hud-pulse {
+    0%,
+    100% {
+      opacity: 0.72;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  .hud-pulse {
+    animation: hud-pulse 3.2s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-pulse {
+    animation: none;
   }
 }
 

@@ -1,7 +1,7 @@
 {
   "name": "@muvance/browser",
   "productName": "Muvance Browser",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Muvance Browser: a Chromium-based web browser with Chrome extension support",
   "author": "Muvance",
@@ -18,9 +18,13 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@fontsource-variable/exo-2": "^5.3.0",
     "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/orbitron": "^5.3.0",
     "@fontsource-variable/space-grotesk": "^5.3.0",
     "@fontsource/instrument-serif": "^5.3.0",
+    "@muvance/shared": "^0.0.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/chrome": "^0.0.287",
     "@types/node": "^26.6.11",
@@ -37,8 +41,7 @@
     "sharp": "^0.35.5",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2",
-    "@muvance/shared": "^0.0.0"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "electron-chrome-context-menu": "^1.1.0",

@@ -147,7 +147,7 @@ export function AddressBar({ tab, bookmarked }: { tab: TabState | null; bookmark
         <button
           type="button"
           title="Command palette (Ctrl+K)"
-          className="hidden shrink-0 items-center gap-1 rounded-md border border-line px-1.5 py-0.5 font-display text-[10.5px] font-medium text-faint hover:text-fg md:flex"
+          className="hidden shrink-0 items-center gap-1 rounded-md border border-line px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-faint hover:text-fg md:flex"
           onClick={() => ui.send('ui:command', 'command-palette')}
         >
           Ctrl K

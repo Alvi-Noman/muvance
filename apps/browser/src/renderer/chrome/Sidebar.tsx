@@ -159,7 +159,7 @@ function SpaceSwitcher({
               <span className="text-gradient">{active.name}</span>
             </button>
           )}
-          <span className="ml-auto font-display text-[10px] tracking-[0.18em] text-faint uppercase">
+          <span className="ml-auto font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
             Space
           </span>
         </div>
@@ -271,7 +271,7 @@ function AccountButton({
           ui.send('account:menu', r.left, r.top - 120);
         }}
       >
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--space)] to-[var(--space-2)] font-display text-[12px] font-semibold text-white">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full border border-[rgb(92_225_255/0.45)] bg-[rgb(92_225_255/0.12)] font-mono text-[11px] font-semibold text-hud shadow-[0_0_14px_-4px_var(--hud)]">
           {initials(account.name)}
         </span>
         {!collapsed && (
@@ -344,15 +344,19 @@ export function Sidebar({
           collapsed ? 'justify-center px-2' : 'px-3.5',
         )}
       >
-        <img src={logo} alt="" className="size-6 rounded-lg shadow-[0_0_18px_-2px_var(--space)]" />
+        <img
+          src={logo}
+          alt=""
+          className="size-7 rounded-md drop-shadow-[0_0_10px_rgb(92_225_255/0.55)]"
+        />
         {!collapsed && (
-          <span className="font-display text-[14px] font-semibold tracking-wide">
-            Muvance
-            {isPrivate && (
-              <span className="ml-2 rounded-md bg-[color-mix(in_srgb,var(--space)_22%,transparent)] px-1.5 py-0.5 text-[10px] tracking-[0.14em] text-[var(--space)] uppercase">
-                Private
-              </span>
-            )}
+          <span className="leading-tight">
+            <span className="block font-display text-[12.5px] font-semibold tracking-[0.18em] uppercase">
+              Muvance
+            </span>
+            <span className="hud-label block text-[9px] text-hud">
+              {isPrivate ? 'Private' : 'Browser'}
+            </span>
           </span>
         )}
         {!collapsed && (
@@ -395,9 +399,7 @@ export function Sidebar({
         >
           <Plus className="size-4" />
           {!collapsed && <span>New tab</span>}
-          {!collapsed && (
-            <kbd className="ml-auto font-display text-[10.5px] text-faint">Ctrl T</kbd>
-          )}
+          {!collapsed && <kbd className="ml-auto font-mono text-[10.5px] text-faint">Ctrl T</kbd>}
         </button>
       </div>
 
@@ -446,7 +448,7 @@ export function Sidebar({
                 'group relative flex h-9 items-center gap-2.5 rounded-xl text-[13px] transition-colors select-none',
                 collapsed ? 'justify-center' : 'pr-1.5 pl-3',
                 active
-                  ? 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)]'
+                  ? 'bg-[rgb(92_225_255/0.1)] text-hud shadow-[0_0_18px_-6px_rgb(92_225_255/0.6)]'
                   : inSplit
                     ? 'bg-surface text-fg'
                     : 'text-muted hover:bg-hover hover:text-fg',
@@ -454,7 +456,7 @@ export function Sidebar({
               )}
             >
               {active && (
-                <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-gradient-to-b from-[var(--space)] to-[var(--space-2)] shadow-[0_0_10px_var(--space)]" />
+                <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-hud shadow-[0_0_10px_var(--space)]" />
               )}
               {dropIndex === index && dragId !== null && (
                 <span className="absolute -top-px right-2 left-2 h-0.5 rounded bg-[var(--space)]" />

@@ -54,10 +54,10 @@ export function NewTabPage() {
       />
 
       <div className="relative flex w-full max-w-2xl flex-1 flex-col items-center justify-center pb-[10vh]">
-        <p className="font-display text-[12px] font-medium tracking-[0.3em] text-muted uppercase">
+        <p className="hud-label text-[11px] text-muted">
           {greeting(now.getHours())} · {date}
         </p>
-        <h1 className="text-gradient mt-3 font-display text-[88px] leading-none font-semibold tracking-tighter tabular-nums">
+        <h1 className="text-gradient mt-4 hud-title text-[80px] leading-none tabular-nums">
           {time}
         </h1>
 
@@ -77,7 +77,7 @@ export function NewTabPage() {
               placeholder="Search the web or type a URL"
               className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-faint"
             />
-            <kbd className="hidden rounded-md border border-line px-1.5 py-0.5 font-display text-[10.5px] text-faint sm:block">
+            <kbd className="hidden rounded-md border border-line px-1.5 py-0.5 font-mono text-[10.5px] text-faint sm:block">
               Enter
             </kbd>
           </label>
@@ -115,7 +115,7 @@ export function NewTabPage() {
             >
               <Icon className="size-3.5 text-[var(--space)]" aria-hidden />
               <span>{text}</span>
-              <kbd className="font-display text-[10.5px] text-faint">{keys}</kbd>
+              <kbd className="font-mono text-[10.5px] text-faint">{keys}</kbd>
             </li>
           ))}
         </ul>

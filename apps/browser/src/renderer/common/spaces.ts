@@ -10,17 +10,11 @@ export const SPACE_HUES: Record<SpaceColor, [string, string]> = {
   blue: ['#4d8dff', '#8b7bff'],
 };
 
-/** Applies a space's colours to the page (drives --space / --space-2 in the CSS). */
+/** The space on screen tints the window's glow (--space-tint); the accent stays HUD cyan. */
 export function applySpaceColor(color: SpaceColor | null): void {
   const root = document.documentElement;
-  if (!color) {
-    root.style.removeProperty('--space');
-    root.style.removeProperty('--space-2');
-    return;
-  }
-  const [a, b] = SPACE_HUES[color];
-  root.style.setProperty('--space', a);
-  root.style.setProperty('--space-2', b);
+  if (!color) root.style.removeProperty('--space-tint');
+  else root.style.setProperty('--space-tint', SPACE_HUES[color][0]);
 }
 
 export function spaceGradient(color: SpaceColor): string {

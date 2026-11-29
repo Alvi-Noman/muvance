@@ -71,7 +71,7 @@ export function DownloadsPage() {
                 {active && (
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-field">
                     <div
-                      className={`h-full rounded-full bg-gradient-to-r from-[var(--space)] to-[var(--space-2)] shadow-[0_0_10px_var(--space)] transition-[width] ${d.totalBytes ? '' : 'w-1/3 animate-pulse'}`}
+                      className={`h-full rounded-full bg-hud shadow-[0_0_10px_var(--space)] transition-[width] ${d.totalBytes ? '' : 'w-1/3 animate-pulse'}`}
                       style={d.totalBytes ? { width: `${pct}%` } : undefined}
                     />
                   </div>

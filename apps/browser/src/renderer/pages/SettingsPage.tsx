@@ -11,9 +11,7 @@ const field =
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mb-8">
-      <h2 className="mb-3 px-1 text-[13px] font-semibold tracking-wide text-muted uppercase">
-        {title}
-      </h2>
+      <h2 className="hud-label mb-3 px-1 text-hud">{title}</h2>
       <Card>{children}</Card>
     </div>
   );
@@ -153,17 +151,6 @@ export function SettingsPage() {
       </Section>
 
       <Section title="Appearance">
-        <Row title="Theme">
-          <select
-            className={field}
-            value={settings.theme}
-            onChange={(e) => update({ theme: e.target.value as Settings['theme'] })}
-          >
-            <option value="system">Match Windows</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </Row>
         <Row title="Show home button">
           <Toggle
             label="Show home button"

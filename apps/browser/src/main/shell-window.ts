@@ -5,7 +5,6 @@ import {
   MenuItem,
   clipboard,
   dialog,
-  nativeTheme,
   session as electronSession,
   type MenuItemConstructorOptions,
   type Rectangle,
@@ -15,7 +14,6 @@ import {
 } from 'electron';
 import buildChromeContextMenu from 'electron-chrome-context-menu';
 import fs from 'node:fs';
-import os from 'node:os';
 import type {
   BrowserCommand,
   FindResult,
@@ -53,12 +51,13 @@ import { windowEvents } from './window-events';
 /** Height of the top bar; the Windows caption buttons sit at its right end. */
 const TOPBAR_HEIGHT = 44;
 const FOCUS_TOPBAR_HEIGHT = 30;
-const PAGE_RADIUS = 10;
+const PAGE_RADIUS = 6;
 const SPLIT_GAP = 8;
 const PRIVATE_SPACE = 'private';
 
 /** Windows 11 22H2+ can draw Mica glass behind the window. */
-const MICA = process.platform === 'win32' && Number(os.release().split('.')[2] ?? 0) >= 22621;
+/** Solid HUD background as in Admin, not Windows glass: always dark, never grey or white. */
+const MICA = false;
 
 export interface WindowOptions {
   isPrivate?: boolean;
@@ -79,12 +78,14 @@ interface Insets {
   bottom: number;
 }
 
-function symbolColor(isPrivate: boolean): string {
-  return isPrivate || nativeTheme.shouldUseDarkColors ? '#f4f4f8' : '#16161d';
+/** The Windows minimise / maximise / close symbols, in Admin's muted HUD tone. */
+function symbolColor(_isPrivate: boolean): string {
+  return '#93b6c7';
 }
 
-function solidBackground(isPrivate: boolean): string {
-  return isPrivate || nativeTheme.shouldUseDarkColors ? '#0d0d14' : '#eceef4';
+/** Admin's deep navy. */
+function solidBackground(_isPrivate: boolean): string {
+  return '#040b13';
 }
 
 let privateCounter = 0;

@@ -56,16 +56,14 @@ export function ErrorPage() {
     <div className="aurora flex min-h-screen items-center justify-center px-6">
       <div className="max-w-lg">
         <Icon className="mb-6 size-10 text-muted" aria-hidden />
-        <h1 className="font-display text-[38px] leading-tight font-semibold tracking-tight">
-          {title}
-        </h1>
+        <h1 className="hud-title text-[38px] leading-tight ">{title}</h1>
         {safeUrl && <p className="mt-2 text-[15px] font-medium break-all">{hostOf(safeUrl)}</p>}
         <p className="mt-4 text-[15px] text-muted">{body}</p>
         <p className="mt-6 font-mono text-[12px] text-faint">{description || `Error ${code}`}</p>
         {safeUrl && (
           <button
             type="button"
-            className="mt-8 h-10 rounded-xl bg-gradient-to-r from-[var(--space)] to-[var(--space-2)] px-6 text-[14px] font-semibold text-white shadow-[0_6px_24px_-8px_var(--space)] hover:brightness-110"
+            className="mt-8 h-10 rounded-xl hud-button px-6 text-[14px] font-semibold"
             onClick={() => location.replace(safeUrl)}
           >
             Try again

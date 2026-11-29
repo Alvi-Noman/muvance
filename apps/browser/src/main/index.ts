@@ -94,8 +94,9 @@ if (!app.requestSingleInstanceLock()) {
     initDownloads();
     initAccount();
 
-    const applyTheme = (theme: Settings['theme']) => {
-      nativeTheme.themeSource = theme;
+    // Muvance Browser is always dark (the Muvance HUD look); the old theme setting is ignored.
+    const applyTheme = (_theme: Settings['theme']) => {
+      nativeTheme.themeSource = 'dark';
     };
     applyTheme(getSettings().theme);
     profileEvents.on('settings', (s: Settings) => applyTheme(s.theme));

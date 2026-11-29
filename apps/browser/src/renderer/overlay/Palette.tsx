@@ -123,7 +123,7 @@ export function Palette() {
               }
             }}
           />
-          <kbd className="rounded-md border border-line px-1.5 py-0.5 font-display text-[10.5px] text-faint">
+          <kbd className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[10.5px] text-faint">
             Esc
           </kbd>
         </label>
@@ -135,7 +135,7 @@ export function Palette() {
             return (
               <li key={item.id}>
                 {showGroup && (
-                  <div className="px-3 pt-2 pb-1 font-display text-[10.5px] font-medium tracking-[0.16em] text-faint uppercase">
+                  <div className="px-3 pt-2 pb-1 font-mono text-[10.5px] font-medium tracking-[0.16em] text-faint uppercase">
                     {GROUP[item.kind]}
                   </div>
                 )}
@@ -165,7 +165,7 @@ export function Palette() {
                   )}
                   <span className="ml-auto flex shrink-0 items-center gap-2">
                     {item.hint && (
-                      <kbd className="font-display text-[11px] text-faint">{item.hint}</kbd>
+                      <kbd className="font-mono text-[11px] text-faint">{item.hint}</kbd>
                     )}
                     {on && <ArrowRight className="size-3.5 text-[var(--space)]" />}
                   </span>
@@ -178,7 +178,7 @@ export function Palette() {
           )}
         </ul>
 
-        <div className="flex items-center gap-4 border-t border-line px-5 py-2 font-display text-[11px] text-faint">
+        <div className="flex items-center gap-4 border-t border-line px-5 py-2 font-mono text-[11px] text-faint">
           <span>↑↓ to move</span>
           <span>Enter to open</span>
           <span>Ctrl+Enter in a new tab</span>

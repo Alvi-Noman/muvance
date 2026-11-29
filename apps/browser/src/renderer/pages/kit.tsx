@@ -10,7 +10,7 @@ const NAV = [
   ['settings', 'Settings'],
 ] as const;
 
-/** Frame shared by the built-in pages: brand mark, gradient page title, quick links. */
+/** Frame shared by the built-in pages, as in the Admin CRM: brand, mono breadcrumb, Orbitron title. */
 export function PageShell({
   title,
   italic,
@@ -23,28 +23,34 @@ export function PageShell({
   children: ReactNode;
 }) {
   const current = location.hostname;
+  const here = NAV.find(([host]) => host === current)?.[1] ?? title;
   return (
     <div className="aurora min-h-screen">
-      <header className="sticky top-0 z-10 border-b border-line bg-[color-mix(in_srgb,var(--canvas)_70%,transparent)] backdrop-blur-xl">
-        <div className="mx-auto flex h-14 max-w-4xl items-center gap-4 px-6">
-          <a
-            href="muvance://newtab/"
-            className="flex items-center gap-2 font-medium"
-            aria-label="New tab"
-          >
-            <img src={logo} alt="" className="size-6 rounded-md" />
-            <span className="font-display text-[14px] font-semibold tracking-wide">Muvance</span>
+      <header className="sticky top-0 z-10 border-b border-line bg-[rgb(4_11_19/0.82)] backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-5xl items-center gap-5 px-6">
+          <a href="muvance://newtab/" className="flex items-center gap-3" aria-label="New tab">
+            <img
+              src={logo}
+              alt=""
+              className="size-8 rounded-md drop-shadow-[0_0_10px_rgb(92_225_255/0.55)]"
+            />
+            <span>
+              <span className="block font-display text-[13px] font-semibold tracking-[0.18em] uppercase">
+                Muvance
+              </span>
+              <span className="hud-label block text-[9.5px] text-hud">Browser</span>
+            </span>
           </a>
-          <nav className="ml-auto flex gap-1 text-[13px]" aria-label="Browser pages">
+          <nav className="ml-auto flex gap-1" aria-label="Browser pages">
             {NAV.map(([host, label]) => (
               <a
                 key={host}
                 href={`muvance://${host}/`}
                 aria-current={current === host ? 'page' : undefined}
                 className={clsx(
-                  'rounded-lg px-3 py-1.5 transition-colors',
+                  'rounded-md px-3 py-2 text-[13px] font-medium tracking-wide transition-all',
                   current === host
-                    ? 'glow bg-surface-2 text-fg'
+                    ? 'bg-[rgb(92_225_255/0.1)] text-hud shadow-[inset_0_-2px_0_var(--hud),0_0_18px_-6px_rgb(92_225_255/0.6)]'
                     : 'text-muted hover:bg-hover hover:text-fg',
                 )}
               >
@@ -54,11 +60,17 @@ export function PageShell({
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-4xl px-6 pt-10 pb-24">
+      <main className="mx-auto max-w-5xl px-6 pt-8 pb-24">
+        <p className="hud-label mb-6 text-[10.5px] text-muted">
+          Muvance <span className="text-hud">/</span> {here}
+        </p>
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <h1 className="font-display text-[42px] leading-none font-semibold tracking-tight">
-            {title} {italic && <span className="text-gradient">{italic}</span>}
-          </h1>
+          <div>
+            <h1 className="hud-title text-[34px] leading-none">
+              {title} {italic && <span className="text-gradient">{italic}</span>}
+            </h1>
+            <div className="hud-rule mt-3 w-40" />
+          </div>
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>
         {children}
@@ -68,7 +80,7 @@ export function PageShell({
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={clsx('glass rounded-2xl p-6', className)}>{children}</section>;
+  return <section className={clsx('hud-panel rounded-2xl p-6', className)}>{children}</section>;
 }
 
 export function Button({
@@ -84,9 +96,9 @@ export function Button({
       {...props}
       className={clsx(
         'inline-flex h-9 items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-medium whitespace-nowrap transition-all disabled:opacity-50',
-        variant === 'primary' &&
-          'bg-gradient-to-r from-[var(--space)] to-[var(--space-2)] text-white shadow-[0_6px_24px_-8px_var(--space)] hover:brightness-110',
-        variant === 'secondary' && 'glass text-fg hover:bg-surface-2',
+        variant === 'primary' && 'hud-button font-semibold',
+        variant === 'secondary' &&
+          'border border-[rgb(92_225_255/0.3)] bg-[rgb(92_225_255/0.04)] text-fg hover:border-[rgb(92_225_255/0.7)] hover:bg-[rgb(92_225_255/0.1)] hover:text-hud',
         variant === 'ghost' && 'text-muted hover:bg-hover hover:text-fg',
         variant === 'danger' && 'text-danger hover:bg-hover',
         className,
@@ -113,9 +125,7 @@ export function Toggle({
       onClick={() => onChange(!checked)}
       className={clsx(
         'relative h-6 w-11 shrink-0 rounded-full transition-colors',
-        checked
-          ? 'bg-gradient-to-r from-[var(--space)] to-[var(--space-2)] shadow-[0_0_12px_-2px_var(--space)]'
-          : 'bg-press',
+        checked ? 'bg-hud shadow-[0_0_12px_-2px_var(--hud)]' : 'bg-press',
       )}
     >
       <span
