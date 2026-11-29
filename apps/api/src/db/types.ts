@@ -68,6 +68,13 @@ export interface SessionDoc {
    * and Chat sends client emails from the person's own address.
    */
   passwordEnc?: string | null;
+  /**
+   * 'browser': a Muvance Browser sign-in. It is sent as a Bearer token instead of the cookie,
+   * never carries the password, and only works on the /api/auth/browser routes.
+   */
+  kind?: 'browser';
+  /** Name of the device (for Muvance Browser: the PC's name). */
+  device?: string;
 }
 
 /** A one-time link: either a team invite or a password reset. */

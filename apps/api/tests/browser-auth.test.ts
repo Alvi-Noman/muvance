@@ -1,0 +1,72 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { collections } from '@/db/client';
+import { PASSWORD, app, createUser } from './helpers';
+
+async function browserLogin(identifier: string, password = PASSWORD) {
+  return request(app)
+    .post('/api/auth/browser/login')
+    .send({ identifier, password, device: 'Office PC' });
+}
+
+describe('Muvance Browser sign-in', () => {
+  it('returns a token (no cookie) that works on the browser routes', async () => {
+    const user = await createUser('member');
+    const res = await browserLogin(user.email!);
+    expect(res.status).toBe(200);
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect(typeof res.body.token).toBe('string');
+    expect(res.body.me).toMatchObject({ email: user.email });
+
+    const me = await request(app)
+      .get('/api/auth/browser/me')
+      .set('Authorization', `Bearer ${res.body.token}`);
+    expect(me.status).toBe(200);
+    expect(me.body.email).toBe(user.email);
+
+    const session = await collections.sessions().findOne({ userId: user._id });
+    expect(session).toMatchObject({ kind: 'browser', device: 'Office PC', passwordEnc: null });
+  });
+
+  it('rejects wrong passwords and disabled accounts', async () => {
+    const user = await createUser('member');
+    expect((await browserLogin(user.email!, 'wrong-password-123')).status).toBe(401);
+    const disabled = await createUser('member', { status: 'disabled' });
+    expect((await browserLogin(disabled.email!)).status).toBe(403);
+  });
+
+  it('does not accept the browser token as the web cookie', async () => {
+    const user = await createUser('member');
+    const { token } = (await browserLogin(user.email!)).body;
+    const asCookie = await request(app)
+      .get('/api/auth/me')
+      .set('Cookie', `muvance_account=${token}`);
+    expect(asCookie.status).toBe(401);
+  });
+
+  it('signs out, and is ended by disabling the person', async () => {
+    const user = await createUser('member');
+    const first = (await browserLogin(user.email!)).body.token;
+    const logout = await request(app)
+      .post('/api/auth/browser/logout')
+      .set('Authorization', `Bearer ${first}`);
+    expect(logout.status).toBe(204);
+    const afterLogout = await request(app)
+      .get('/api/auth/browser/me')
+      .set('Authorization', `Bearer ${first}`);
+    expect(afterLogout.status).toBe(401);
+
+    const second = (await browserLogin(user.email!)).body.token;
+    await collections.users().updateOne({ _id: user._id }, { $set: { status: 'disabled' } });
+    const afterDisable = await request(app)
+      .get('/api/auth/browser/me')
+      .set('Authorization', `Bearer ${second}`);
+    expect(afterDisable.status).toBe(401);
+  });
+
+  it('requires a well-formed bearer token', async () => {
+    expect((await request(app).get('/api/auth/browser/me')).status).toBe(401);
+    const bad = await request(app).get('/api/auth/browser/me').set('Authorization', 'Bearer x');
+    expect(bad.status).toBe(401);
+  });
+});

@@ -4,6 +4,9 @@ node_modules/
 # Build output
 dist/
 build/
+# Muvance Browser keeps its icons and installer script in build/
+!apps/browser/build/
+apps/browser/release/
 coverage/
 .turbo/
 

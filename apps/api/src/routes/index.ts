@@ -5,6 +5,7 @@ import {
   applicationUploadRouter,
 } from '@/modules/applications/applications.routes';
 import { authRouter } from '@/modules/auth/auth.routes';
+import { browserAuthRouter } from '@/modules/auth/browser.routes';
 import { availabilityRouter, bookingsRouter } from '@/modules/bookings/bookings.routes';
 import { dashboardRouter } from '@/modules/dashboard/dashboard.routes';
 import { devicesRouter } from '@/modules/devices/devices.routes';
@@ -28,6 +29,7 @@ export const apiRouter = Router();
 apiRouter.use('/health', healthRouter);
 apiRouter.use('/availability', availabilityRouter);
 apiRouter.use('/bookings', bookingsRouter);
+apiRouter.use('/auth/browser', browserAuthRouter);
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/meta', metaRouter);
 apiRouter.use('/visits', recordingUploadRouter);

@@ -1,0 +1,183 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter/index.css';
+@import '@fontsource-variable/space-grotesk/index.css';
+
+/*
+ * Muvance Browser design tokens: dark glass with a neon accent.
+ * --space is the accent of the space on screen (set by the browser UI).
+ */
+:root {
+  --space: #8b7bff;
+  --space-2: #3ad6ff;
+
+  --canvas: #f3f4fa;
+  --chrome-tint: rgb(246 247 252 / 0.72);
+  --chrome-solid: #eceef4;
+  --surface: rgb(255 255 255 / 0.72);
+  --surface-2: rgb(255 255 255 / 0.9);
+  --field: rgb(20 22 48 / 0.05);
+  --field-focus: rgb(255 255 255 / 0.95);
+  --text: #12131c;
+  --muted: #5d6078;
+  --faint: #9497ad;
+  --line: rgb(20 22 60 / 0.1);
+  --hover: rgb(20 22 60 / 0.06);
+  --press: rgb(20 22 60 / 0.1);
+  --accent: #5b4dff;
+  --accent-2: #0a9bd6;
+  --accent-text: #ffffff;
+  --ring: color-mix(in srgb, var(--space) 55%, transparent);
+  --danger: #d92d4c;
+  --ok: #0f9f6e;
+  --shadow: 0 24px 60px -20px rgb(20 20 60 / 0.35), 0 4px 14px rgb(20 20 60 / 0.08);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #08080e;
+    --chrome-tint: rgb(8 8 14 / 0.8);
+    --chrome-solid: #0d0d14;
+    --surface: rgb(255 255 255 / 0.045);
+    --surface-2: rgb(255 255 255 / 0.08);
+    --field: rgb(255 255 255 / 0.06);
+    --field-focus: rgb(255 255 255 / 0.1);
+    --text: #eef0ff;
+    --muted: #9a9cb8;
+    --faint: #62647c;
+    --line: rgb(255 255 255 / 0.08);
+    --hover: rgb(255 255 255 / 0.07);
+    --press: rgb(255 255 255 / 0.12);
+    --accent: #8b7bff;
+    --accent-2: #3ad6ff;
+    --accent-text: #ffffff;
+    --danger: #ff6b86;
+    --ok: #3fe3a6;
+    --shadow: 0 24px 60px -18px rgb(0 0 0 / 0.75), 0 4px 14px rgb(0 0 0 / 0.4);
+    color-scheme: dark;
+  }
+}
+
+/* Private windows: always dark, magenta accent. */
+:root.private {
+  --space: #ff5fd2;
+  --space-2: #8b7bff;
+  --chrome-tint: rgb(14 8 18 / 0.7);
+  --chrome-solid: #120a16;
+  --surface: rgb(255 255 255 / 0.045);
+  --surface-2: rgb(255 255 255 / 0.08);
+  --field: rgb(255 255 255 / 0.06);
+  --field-focus: rgb(255 255 255 / 0.1);
+  --text: #f6eefa;
+  --muted: #b39cbd;
+  --faint: #7a6582;
+  --line: rgb(255 255 255 / 0.08);
+  --hover: rgb(255 255 255 / 0.07);
+  --press: rgb(255 255 255 / 0.12);
+  --accent: #ff5fd2;
+  --accent-text: #ffffff;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-field: var(--field);
+  --color-field-focus: var(--field-focus);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-hover: var(--hover);
+  --color-press: var(--press);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-text);
+  --color-space: var(--space);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --font-sans: 'Inter Variable', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
+  --shadow-pop: var(--shadow);
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--space) 35%, transparent);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--press);
+    border-radius: 99px;
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* Gradient text in the space's colours. */
+  .text-gradient {
+    background: linear-gradient(100deg, var(--space), var(--space-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Frosted panel. */
+  .glass {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    backdrop-filter: blur(24px) saturate(1.4);
+  }
+
+  /* Soft neon outline used for focus and the active tab. */
+  .glow {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--space) 55%, transparent),
+      0 0 22px -4px color-mix(in srgb, var(--space) 55%, transparent);
+  }
+
+  /* Background for built-in pages: deep canvas with two faint light blooms. */
+  .aurora {
+    background:
+      radial-gradient(
+        60rem 40rem at 10% -10%,
+        color-mix(in srgb, var(--space) 16%, transparent),
+        transparent 60%
+      ),
+      radial-gradient(
+        50rem 36rem at 110% 110%,
+        color-mix(in srgb, var(--space-2) 12%, transparent),
+        transparent 60%
+      ),
+      var(--canvas);
+    background-attachment: fixed;
+  }
+}
+
+.drag {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}

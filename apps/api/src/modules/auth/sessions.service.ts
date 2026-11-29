@@ -73,7 +73,10 @@ export const sessionsService = {
     res: Response,
   ): Promise<{ user: UserDoc; session: AccountSession } | null> {
     const session = await collections.sessions().findOne({ tokenHash: hashToken(token) });
-    if (!session || session.expiresAt.getTime() <= Date.now()) return null;
+    // Muvance Browser tokens only work on the browser's own routes, never as the cookie.
+    if (!session || session.kind === 'browser' || session.expiresAt.getTime() <= Date.now()) {
+      return null;
+    }
 
     const user = await collections.users().findOne({ _id: session.userId });
     if (!user || user.status !== 'active') {
@@ -88,6 +91,51 @@ export const sessionsService = {
       setCookie(res, token, expiresAt);
     }
     return { user, session: { id: session._id, password: passwordOf(session) } };
+  },
+
+  /**
+   * Starts a Muvance Browser sign-in and returns its token (no cookie; the browser keeps the
+   * token encrypted on the PC and sends it as `Authorization: Bearer <token>`).
+   */
+  async createBrowser(user: UserDoc, req: Request, device: string) {
+    const token = randomToken();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttlMs());
+    await collections.sessions().insertOne({
+      _id: new ObjectId(),
+      tokenHash: hashToken(token),
+      userId: user._id,
+      createdAt: now,
+      expiresAt,
+      userAgent: (req.get('user-agent') ?? '').slice(0, 300),
+      ip: req.ip ?? '',
+      passwordEnc: null,
+      kind: 'browser',
+      device: device.slice(0, 100),
+    });
+    return { token, expiresAt };
+  },
+
+  /** The active user for a Muvance Browser token, or null. Slides the expiry like cookie sessions. */
+  async resolveBrowser(token: string): Promise<{ user: UserDoc; sessionId: ObjectId } | null> {
+    const session = await collections.sessions().findOne({ tokenHash: hashToken(token) });
+    if (!session || session.kind !== 'browser' || session.expiresAt.getTime() <= Date.now()) {
+      return null;
+    }
+    const user = await collections.users().findOne({ _id: session.userId });
+    if (!user || user.status !== 'active') {
+      await collections.sessions().deleteOne({ _id: session._id });
+      return null;
+    }
+    if (Date.now() > session.expiresAt.getTime() - ttlMs() + DAY) {
+      const expiresAt = new Date(Date.now() + ttlMs());
+      await collections.sessions().updateOne({ _id: session._id }, { $set: { expiresAt } });
+    }
+    return { user, sessionId: session._id };
+  },
+
+  async destroyBrowser(token: string) {
+    await collections.sessions().deleteOne({ tokenHash: hashToken(token), kind: 'browser' });
   },
 
   /** Keeps a session's stored password current after the person changes it. */

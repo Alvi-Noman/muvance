@@ -1,0 +1,47 @@
+{
+  "name": "@muvance/browser",
+  "productName": "Muvance Browser",
+  "version": "1.2.0",
+  "private": true,
+  "description": "Muvance Browser: a Chromium-based web browser with Chrome extension support",
+  "author": "Muvance",
+  "license": "UNLICENSED",
+  "main": "dist/main/index.cjs",
+  "scripts": {
+    "dev": "npm run build && node scripts/start.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/build-main.mjs",
+    "start": "node scripts/start.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "dist:win": "npm run icons && tsc --noEmit && vite build && node scripts/build-main.mjs --production && electron-builder --win --x64",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/space-grotesk": "^5.3.0",
+    "@fontsource/instrument-serif": "^5.3.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/chrome": "^0.0.287",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "clsx": "^2.1.1",
+    "electron": "45.5.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.82.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.5",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "electron-chrome-context-menu": "^1.1.0",
+    "electron-chrome-extensions": "^4.10.0",
+    "electron-chrome-web-store": "^0.13.0"
+  }
+}

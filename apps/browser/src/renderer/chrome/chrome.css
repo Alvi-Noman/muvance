@@ -1,0 +1,84 @@
+html,
+body {
+  overflow: hidden;
+  background: transparent;
+}
+
+/* Window background: Mica glass (Windows 11) or a solid fallback, with a faint bloom in the space colour. */
+.chrome-bg {
+  background:
+    radial-gradient(
+      34rem 26rem at -4% -8%,
+      color-mix(in srgb, var(--space) 20%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      30rem 24rem at 104% 110%,
+      color-mix(in srgb, var(--space-2) 13%, transparent),
+      transparent 60%
+    ),
+    var(--chrome-solid);
+  transition: background 400ms ease;
+}
+.mica .chrome-bg {
+  background:
+    radial-gradient(
+      34rem 26rem at -4% -8%,
+      color-mix(in srgb, var(--space) 22%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      30rem 24rem at 104% 110%,
+      color-mix(in srgb, var(--space-2) 14%, transparent),
+      transparent 60%
+    ),
+    var(--chrome-tint);
+}
+
+@keyframes scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@keyframes toast {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+  8%,
+  85% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+}
+
+/* Extension buttons from electron-chrome-extensions, styled like the other toolbar buttons. */
+browser-action-list {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+browser-action-list::part(action) {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background-size: 17px;
+  background-color: transparent;
+}
+browser-action-list::part(action):hover {
+  background-color: var(--hover);
+}
+browser-action-list::part(badge) {
+  font-family: var(--font-sans);
+  font-size: 9px;
+  border-radius: 6px;
+}

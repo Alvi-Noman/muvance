@@ -6,7 +6,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist', '**/coverage', '**/.turbo'] },
+  { ignores: ['**/dist', '**/coverage', '**/.turbo', 'apps/browser/release'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -25,6 +25,7 @@ export default tseslint.config(
       'apps/mail/**/*.{ts,tsx}',
       'apps/chat/**/*.{ts,tsx}',
       'apps/accounts/**/*.{ts,tsx}',
+      'apps/browser/src/renderer/**/*.{ts,tsx}',
     ],
     languageOptions: { globals: globals.browser },
     plugins: { 'react-hooks': reactHooks, 'react-refresh': reactRefresh },
@@ -34,7 +35,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/api/**/*.ts', '**/*.config.{js,ts}'],
+    files: [
+      'apps/api/**/*.ts',
+      '**/*.config.{js,ts}',
+      'apps/browser/src/{main,preload,shared}/**/*.ts',
+      'apps/browser/scripts/**/*.mjs',
+    ],
     languageOptions: { globals: globals.node },
   },
   prettier,

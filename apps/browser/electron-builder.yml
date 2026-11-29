@@ -1,0 +1,32 @@
+# Windows installer for Muvance Browser. Build with: npm run dist:win -w @muvance/browser
+appId: com.muvance.browser
+productName: Muvance Browser
+copyright: Copyright © 2026 Muvance
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - package.json
+  - '!**/*.map'
+asar: true
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  executableName: Muvance Browser
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Muvance Browser
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  uninstallDisplayName: Muvance Browser
+  artifactName: Muvance-Browser-Setup-${version}.${ext}
+  include: build/installer.nsh
+  deleteAppDataOnUninstall: false

@@ -44,7 +44,18 @@ async function findAccount(identifier: string) {
 }
 
 export const authService = {
+  /** Web sign-in: checks the password and sets the account cookie. */
   async login(input: LoginInput, req: Request, res: Response) {
+    const user = await this.verifyLogin(input);
+    await sessionsService.create(user, req, res, input.password);
+    return user;
+  },
+
+  /**
+   * Checks a sign-in and returns the account (with `mustChangePassword` and `lastLoginAt`
+   * current). Throws 401 for a wrong password and 403 for a disabled account. Starts no session.
+   */
+  async verifyLogin(input: LoginInput): Promise<UserDoc> {
     const user = await findAccount(input.identifier);
     // Always run bcrypt, even for unknown accounts, so response times don't reveal them.
     const hash = user?.passwordHash || DUMMY_PASSWORD_HASH;
@@ -79,7 +90,6 @@ export const authService = {
     await accounts.syncMailbox(user, input.password);
     const now = new Date();
     await collections.users().updateOne({ _id: user._id }, { $set: { lastLoginAt: now } });
-    await sessionsService.create(user, req, res, input.password);
     return { ...user, mustChangePassword: mustChange, lastLoginAt: now };
   },
 
