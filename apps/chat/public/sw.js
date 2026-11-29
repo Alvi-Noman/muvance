@@ -21,13 +21,26 @@ self.addEventListener('push', (event) => {
     (async () => {
       const url = data.spaceId ? `/c/${data.spaceId}` : '/';
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      if (data.kind === 'call-stop') {
+        // Answered or declined on another device: replace the ringing one, quietly.
+        await self.registration.showNotification(data.title || 'Call answered', {
+          body: data.body || 'On another device',
+          tag: data.tag,
+          silent: true,
+          icon: '/icons/icon-192.png',
+          badge: '/icons/badge-96.png',
+          data: { url },
+        });
+        return;
+      }
       if (data.kind === 'call' || data.kind === 'call-over') {
         const ringing = data.kind === 'call';
         const inFront = windows.some((c) => c.focused && c.visibilityState === 'visible');
         if (ringing && inFront) {
           // Push messages must show something; the app is already ringing, so this goes quietly.
-          await self.registration.showNotification(data.title || 'Incoming call', {
-            body: data.body || '',
+          // (Not titled "Incoming …": the Android app would ring for that.)
+          await self.registration.showNotification(`Call from ${data.body || 'Muvance Chat'}`, {
+            body: '',
             tag: data.tag,
             silent: true,
             icon: data.icon || '/icons/icon-192.png',

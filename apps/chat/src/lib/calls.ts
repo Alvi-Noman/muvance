@@ -52,16 +52,16 @@ export function removeCall(qc: QueryClient, callId: string) {
 }
 
 /** Closes the "incoming call" notification on this device once the call is answered or over. */
-export function closeCallNotification(callId: string) {
+export function closeCallNotification(call: { id: string; spaceId: string }) {
   void navigator.serviceWorker?.ready
-    .then((r) => r.getNotifications({ tag: `call-${callId}` }))
+    .then((r) => r.getNotifications({ tag: `call:${call.spaceId}:${call.id}` }))
     .then((list) => list.forEach((n) => n.close()))
     .catch(() => {});
 }
 
 function enter(qc: QueryClient, res: ChatCallJoinDto, calling: boolean) {
   upsertCall(qc, res.call);
-  closeCallNotification(res.call.id);
+  closeCallNotification(res.call);
   set({
     callId: res.call.id,
     spaceId: res.call.spaceId,
@@ -90,8 +90,9 @@ export const calls = {
     enter(qc, await api.post<ChatCallJoinDto>(`/calls/${callId}/join`), false);
   },
 
-  async decline(callId: string) {
-    closeCallNotification(callId);
+  async decline(call: { id: string; spaceId: string }) {
+    const callId = call.id;
+    closeCallNotification(call);
     await api.post(`/calls/${callId}/decline`);
   },
 

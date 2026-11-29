@@ -151,7 +151,7 @@ function IncomingCall() {
     }
   };
   const decline = () => {
-    calls.decline(ringing.id).catch(() => {});
+    calls.decline(ringing).catch(() => {});
   };
 
   return (
@@ -740,8 +740,8 @@ export function useSpaceCall(spaceId: string): ChatCallDto | undefined {
   return chat.calls.find((c) => c.spaceId === spaceId);
 }
 
-/** The phone and video buttons at the top of a conversation. */
-export function CallButtons({ spaceId }: { spaceId: string }) {
+/** Starting a call from a conversation (a voice call, or with cameras on). */
+export function useStartCall(spaceId: string) {
   const qc = useQueryClient();
   const toast = useToast();
   const session = useCallSession();
@@ -761,17 +761,26 @@ export function CallButtons({ spaceId }: { spaceId: string }) {
       setBusy(false);
     }
   };
-  const inThisCall = session?.spaceId === spaceId;
+  return { start, disabled: busy || session?.spaceId === spaceId };
+}
+
+/**
+ * The call buttons at the top of a conversation. Phones show only the voice call; a video call
+ * (used less) is in the conversation's ⋮ menu there.
+ */
+export function CallButtons({ spaceId }: { spaceId: string }) {
+  const { start, disabled } = useStartCall(spaceId);
   return (
     <>
-      <HeaderIcon
-        label="Voice call"
-        onClick={() => void start(false)}
-        disabled={busy || inThisCall}
-      >
+      <HeaderIcon label="Voice call" onClick={() => void start(false)} disabled={disabled}>
         <Phone />
       </HeaderIcon>
-      <HeaderIcon label="Video call" onClick={() => void start(true)} disabled={busy || inThisCall}>
+      <HeaderIcon
+        label="Video call"
+        onClick={() => void start(true)}
+        disabled={disabled}
+        className="max-sm:hidden"
+      >
         <Video />
       </HeaderIcon>
     </>
@@ -782,11 +791,13 @@ function HeaderIcon({
   label,
   onClick,
   disabled,
+  className,
   children,
 }: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   return (
@@ -796,7 +807,10 @@ function HeaderIcon({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className="inline-flex size-9 items-center justify-center rounded-full text-ink/75 transition hover:bg-black/5 hover:text-ink disabled:opacity-40 [&_svg]:size-[18px]"
+      className={cn(
+        'inline-flex size-9 items-center justify-center rounded-full text-ink/75 transition hover:bg-black/5 hover:text-ink disabled:opacity-40 [&_svg]:size-[18px]',
+        className,
+      )}
     >
       {children}
     </button>

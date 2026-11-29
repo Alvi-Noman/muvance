@@ -240,6 +240,10 @@ async function joinCall(call: ChatCallDoc, req: Request) {
   );
   if (!updated) throw HttpError.notFound('This call has ended.');
   await announce(updated);
+  if (!call.startedBy.equals(user._id)) {
+    const space = await collections.chatSpaces().findOne({ _id: call.spaceId });
+    if (space) void chatPush.callStop(updated, space, user._id, 'answered');
+  }
   return joinDto(updated, req);
 }
 
@@ -261,6 +265,7 @@ chatCallsRouter.post('/calls/:id/decline', async (req, res) => {
       { returnDocument: 'after' },
     );
   if (!updated) return void res.status(204).end();
+  void chatPush.callStop(updated, space, user._id, 'declined');
   if (space.kind === 'dm' && !updated.answeredAt) {
     await chatCalls.end(call._id);
   } else {

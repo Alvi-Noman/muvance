@@ -168,13 +168,13 @@ export function useLiveUpdates(meId: string) {
           if (mine?.callId === event.call.id && event.call.joinedIds.length > 1) calls.answered();
           // Answered or declined on another of your devices: stop ringing here.
           if (event.call.joinedIds.includes(meId) || event.call.declinedIds.includes(meId)) {
-            closeCallNotification(event.call.id);
+            closeCallNotification(event.call);
           }
           break;
         }
         case 'call-ended':
           removeCall(qc, event.callId);
-          closeCallNotification(event.callId);
+          closeCallNotification({ id: event.callId, spaceId: event.spaceId });
           if (currentCall()?.callId === event.callId) {
             callSounds.ended();
             calls.closed(event.callId);

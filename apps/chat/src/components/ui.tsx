@@ -311,11 +311,13 @@ export function MenuItem({
   children,
   onClick,
   danger,
+  className,
 }: {
   icon?: ReactNode;
   children: ReactNode;
   onClick: () => void;
   danger?: boolean;
+  className?: string;
 }) {
   return (
     <button
@@ -324,6 +326,7 @@ export function MenuItem({
       className={cn(
         'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition hover:bg-black/[0.04] [&_svg]:size-4 [&_svg]:text-muted',
         danger && 'text-red-600 [&_svg]:text-red-500',
+        className,
       )}
     >
       {icon}

@@ -13,6 +13,7 @@ import {
   Upload,
   UserPlus,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -35,7 +36,7 @@ import { describeFiles } from '@/lib/notify';
 import { isWatching, useTyping, view } from '@/lib/live';
 import { cn, dayLabel, firstName, sameDay } from '@/lib/utils';
 import { Composer, type ComposerHandle } from './Composer';
-import { CallBanner, CallButtons } from './calls/CallLayer';
+import { CallBanner, CallButtons, useStartCall } from './calls/CallLayer';
 import { MessageItem, scrollToMessage } from './Message';
 import { SharedPanel, type PanelTab } from './SharedPanel';
 import { SpaceIcon } from './Sidebar';
@@ -45,6 +46,13 @@ import { Avatar, Badge, IconButton, Menu, MenuItem, Spinner, useToast } from './
 const GROUP_MS = 5 * 60_000;
 
 /** Whether a message continues the one before it (same person, a few minutes apart). */
+/** The message box's hint, kept to one line: on a phone, long names are left out. */
+function short(name: string) {
+  const phone = window.matchMedia('(max-width: 639px)').matches;
+  if (phone && name.length > 14) return '';
+  return name.length > 40 ? `${name.slice(0, 38).trimEnd()}…` : name;
+}
+
 function continues(prev: ChatMessageDto | undefined, m: ChatMessageDto) {
   return Boolean(
     prev &&
@@ -187,8 +195,8 @@ export function Conversation({ spaceId }: { spaceId: string }) {
             autoFocus={!window.matchMedia('(hover: none)').matches}
             placeholder={
               space.kind === 'dm'
-                ? `Message ${dmPartner(space, me.id, people).name}`
-                : `Message ${space.name}`
+                ? `Message ${short(dmPartner(space, me.id, people).name)}`.trim()
+                : `Message ${short(space.name)}`.trim()
             }
           />
         </div>
@@ -278,6 +286,7 @@ function Header({
   const guests = hasGuests(space, people);
   const isManager =
     me.canManage && space.members.some((m) => m.userId === me.id && m.role === 'manager');
+  const { start: startCall } = useStartCall(space.id);
 
   const mute = async () => {
     const muted = !space.muted;
@@ -347,9 +356,15 @@ function Header({
           </span>
         </span>
       </button>
-      <div className="ml-auto flex items-center gap-0.5">
+      <div className="ml-auto flex shrink-0 items-center gap-0.5">
         <CallButtons spaceId={space.id} />
-        <IconButton label="Shared media, files and pins" onClick={onPanel} active={panelOpen}>
+        {/* Computers: everything at hand. Phones: the call button and the ⋮ menu. */}
+        <IconButton
+          label="Shared media, files and pins"
+          onClick={onPanel}
+          active={panelOpen}
+          className="max-sm:hidden"
+        >
           <Images />
         </IconButton>
         {space.kind === 'space' && (
@@ -358,12 +373,12 @@ function Header({
               <IconButton
                 label="Add people"
                 onClick={() => onOpen('members')}
-                className="max-sm:hidden"
+                className="max-md:hidden"
               >
                 <UserPlus />
               </IconButton>
             )}
-            <IconButton label="Members" onClick={() => onOpen('members')}>
+            <IconButton label="Members" onClick={() => onOpen('members')} className="max-sm:hidden">
               <Users />
             </IconButton>
           </>
@@ -372,42 +387,92 @@ function Header({
           label={space.muted ? 'Turn notifications on' : 'Mute notifications'}
           onClick={() => void mute()}
           active={space.muted}
+          className="max-sm:hidden"
         >
           {space.muted ? <BellOff /> : <Bell />}
         </IconButton>
-        {space.kind === 'space' && (
-          <Menu
-            trigger={(_o, toggle) => (
-              <IconButton label="More" onClick={toggle}>
-                <MoreVertical />
-              </IconButton>
-            )}
-          >
-            {(close) => (
-              <>
+        <Menu
+          trigger={(_o, toggle) => (
+            <IconButton
+              label="More"
+              onClick={toggle}
+              // A direct message has nothing more on a computer.
+              className={space.kind === 'dm' ? 'sm:hidden' : undefined}
+            >
+              <MoreVertical />
+            </IconButton>
+          )}
+        >
+          {(close) => (
+            <>
+              <MenuItem
+                icon={<Video />}
+                className="sm:hidden"
+                onClick={() => {
+                  close();
+                  void startCall(true);
+                }}
+              >
+                Video call
+              </MenuItem>
+              <MenuItem
+                icon={<Images />}
+                className="sm:hidden"
+                onClick={() => {
+                  close();
+                  onPanel();
+                }}
+              >
+                Media, files and pins
+              </MenuItem>
+              {space.kind === 'space' && (
                 <MenuItem
-                  icon={<Info />}
+                  icon={<Users />}
+                  className="sm:hidden"
                   onClick={() => {
                     close();
-                    onOpen('settings');
+                    onOpen('members');
                   }}
                 >
-                  {isManager ? 'Group settings' : 'About this group'}
+                  Members
                 </MenuItem>
-                <MenuItem
-                  icon={<LogOut />}
-                  danger
-                  onClick={() => {
-                    close();
-                    void leave();
-                  }}
-                >
-                  Leave group
-                </MenuItem>
-              </>
-            )}
-          </Menu>
-        )}
+              )}
+              <MenuItem
+                icon={space.muted ? <Bell /> : <BellOff />}
+                className="sm:hidden"
+                onClick={() => {
+                  close();
+                  void mute();
+                }}
+              >
+                {space.muted ? 'Turn notifications on' : 'Mute notifications'}
+              </MenuItem>
+              {space.kind === 'space' && (
+                <>
+                  <MenuItem
+                    icon={<Info />}
+                    onClick={() => {
+                      close();
+                      onOpen('settings');
+                    }}
+                  >
+                    {isManager ? 'Group settings' : 'About this group'}
+                  </MenuItem>
+                  <MenuItem
+                    icon={<LogOut />}
+                    danger
+                    onClick={() => {
+                      close();
+                      void leave();
+                    }}
+                  >
+                    Leave group
+                  </MenuItem>
+                </>
+              )}
+            </>
+          )}
+        </Menu>
       </div>
     </header>
   );

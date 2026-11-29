@@ -17,7 +17,7 @@ export interface ChatPushPayload {
   spaceId: string;
   messageId?: string;
   /** A call ringing (the phone rings until it's answered), or the "missed call" it turns into. */
-  kind?: 'message' | 'call' | 'call-over';
+  kind?: 'message' | 'call' | 'call-over' | 'call-stop';
   callId?: string;
   /** Notifications for one conversation replace each other. */
   tag: string;
@@ -108,12 +108,17 @@ async function ringTargets(call: ChatCallDoc, space: ChatSpaceDoc) {
     .map((u) => u._id);
 }
 
+/** One notification per call: ringing, then "missed" or "answered" replace it. */
+export const callTag = (call: ChatCallDoc) =>
+  `call:${call.spaceId.toHexString()}:${call._id.toHexString()}`;
+
 function callPayload(call: ChatCallDoc, space: ChatSpaceDoc, caller: ChatUserDoc) {
   const kind = call.video ? 'video call' : 'voice call';
   return {
     spaceId: space._id.toHexString(),
     callId: call._id.toHexString(),
-    tag: `call-${call._id.toHexString()}`,
+    // The Android app reads the conversation and call from this to answer straight into it.
+    tag: callTag(call),
     icon:
       caller.teamAvatarAt || caller.avatar ? `/api/chat/avatars/${caller._id.toHexString()}` : null,
     kind,
@@ -165,6 +170,31 @@ export const chatPush = {
       });
     } catch (error) {
       logger.error({ err: error }, 'Could not ring a chat call');
+    }
+  },
+
+  /**
+   * You answered or declined on one device: the others stop ringing (a quiet notification
+   * replaces the ringing one; the Android app just removes it).
+   */
+  async callStop(
+    call: ChatCallDoc,
+    space: ChatSpaceDoc,
+    userId: ObjectId,
+    how: 'answered' | 'declined',
+  ) {
+    try {
+      await sendAll([userId], {
+        kind: 'call-stop',
+        title: how === 'answered' ? 'Call answered' : 'Call declined',
+        body: space.kind === 'space' ? space.name : '',
+        spaceId: space._id.toHexString(),
+        callId: call._id.toHexString(),
+        tag: callTag(call),
+        icon: null,
+      });
+    } catch (error) {
+      logger.error({ err: error }, 'Could not stop a call ringing');
     }
   },
 
