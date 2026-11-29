@@ -138,17 +138,17 @@ services:
     env_file:
       # ANTHROPIC_API_KEY (and optionally ANTHROPIC_MODEL). Written by hand on the server.
       - ./runtime/scripts.env
-      # AUTH_SECRET and DATABASE_URL, made once by deploy.sh.
+      # DATABASE_URL, made once by deploy.sh.
       - ./runtime/scripts-app.env
-      # The outgoing relay's login, for invite emails.
-      - ./runtime/relay.env
     environment:
       APP_URL: https://scripts.${SITE_DOMAIN}
-      SMTP_HOST: smtp-relay.brevo.com
-      SMTP_PORT: '587'
-      EMAIL_FROM: Muvance Script Studio <no-reply@${SITE_DOMAIN}>
+      # Sign-in is the Muvance account (the shared cookie); the API says whose it is.
+      ACCOUNTS_URL: https://accounts.${SITE_DOMAIN}
+      MUVANCE_API_URL: http://api:4000
     depends_on:
       scripts-db:
+        condition: service_healthy
+      api:
         condition: service_healthy
     restart: unless-stopped
     logging: *logging

@@ -197,7 +197,7 @@ export function AnglesTab({
             trigger={
               <Button
                 disabled={busy || !briefReady}
-                className="rounded-l-none border-l border-brand-700 px-2"
+                className="rounded-l-none border-l border-white/20 px-2"
                 aria-label="How many"
               >
                 <ChevronDown className="h-4 w-4" />

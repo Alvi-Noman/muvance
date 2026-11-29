@@ -14,7 +14,7 @@ import {
 } from '@/lib/data/production';
 import { todayChecklist } from '@/lib/data/today';
 import { usageSummary } from '@/lib/data/usage';
-import { createInvite, listMembers } from '@/lib/data/workspace';
+import { listMembers, updateWorkspace } from '@/lib/data/workspace';
 import type { Ctx } from '@/lib/session';
 import { makeUserWorkspace } from './helpers';
 
@@ -127,8 +127,8 @@ describe('workspace isolation', () => {
   });
 
   it('strategists cannot manage the workspace', async () => {
-    await expect(
-      createInvite({ ...a, role: 'strategist' }, 'x@example.com', 'owner'),
-    ).rejects.toThrow(/owner/);
+    await expect(updateWorkspace({ ...a, role: 'strategist' }, { name: 'x' })).rejects.toThrow(
+      /owners/,
+    );
   });
 });

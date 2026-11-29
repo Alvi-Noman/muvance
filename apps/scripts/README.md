@@ -4,13 +4,13 @@ Hook testing and video scripts for Muvance strategists: daily angles → daily w
 video test (same base + outro, only the hook changes) → the winning talking head script → variations
 in 61 formats.
 
-Next.js (App Router) · TypeScript · PostgreSQL + Drizzle · Better Auth (email + password, invites) ·
+Next.js (App Router) · TypeScript · PostgreSQL + Drizzle · Muvance account sign-in ·
 Tailwind · Zod · Anthropic SDK · PDFs rendered by headless Chromium with Noto Sans Bengali embedded.
 
 ## Run it locally
 
 ```sh
-cp apps/scripts/.env.example apps/scripts/.env.local   # then fill in AUTH_SECRET and ANTHROPIC_API_KEY
+cp apps/scripts/.env.example apps/scripts/.env.local   # then fill in ANTHROPIC_API_KEY
 npm install
 npm run dev -w @muvance/scripts                         # http://localhost:3100
 ```
@@ -18,21 +18,22 @@ npm run dev -w @muvance/scripts                         # http://localhost:3100
 No Postgres on your machine? Set `DATABASE_URL=pglite://./.data/pg` for an embedded database.
 PDFs use the Chrome or Edge installed on the machine (or set `CHROMIUM_PATH`).
 
-Sign up, create a workspace, then **Load demo product** on the Today screen (or run
-`npm run seed -w @muvance/scripts -- you@example.com` to create a demo workspace for that account).
+Sign-in is your Muvance account: run the Muvance API (`npm run dev -w @muvance/api`) and the
+Accounts app, sign in there, and you land in the shared Muvance workspace. Then click **Load demo
+product** on the Today screen.
 
 ## Environment variables
 
-| Variable                                                             | What                                                                                  |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                                       | Postgres connection string (`pglite://…` for local only)                              |
-| `AUTH_SECRET`                                                        | Random string, 32+ characters                                                         |
-| `APP_URL`                                                            | `https://scripts.muvance.com`                                                         |
-| `ANTHROPIC_API_KEY`                                                  | Claude API key. **Server-side only**, never in the browser or the repo                |
-| `ANTHROPIC_MODEL`                                                    | Default `claude-sonnet-5-5`; `claude-opus-5-5` for higher quality (about 2× the cost) |
-| `ANTHROPIC_MODEL_FAST`                                               | Default `claude-haiku-5-5`, for the duplicate-angle check                             |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | For invite emails. Without them, invites still work: copy the link from Settings      |
-| `CHROMIUM_PATH`                                                      | Chromium for PDFs (the Docker image sets it)                                          |
+| Variable               | What                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`         | Postgres connection string (`pglite://…` for local only)                                           |
+| `MUVANCE_API_URL`      | The Muvance API, which says whose `muvance_account` cookie it is (`http://api:4000` on the server) |
+| `ACCOUNTS_URL`         | The Muvance sign-in page (`https://accounts.muvance.com`)                                          |
+| `APP_URL`              | `https://scripts.muvance.com`                                                                      |
+| `ANTHROPIC_API_KEY`    | Claude API key. **Server-side only**, never in the browser or the repo                             |
+| `ANTHROPIC_MODEL`      | Default `claude-sonnet-5-5`; `claude-opus-5-5` for higher quality (about 2× the cost)              |
+| `ANTHROPIC_MODEL_FAST` | Default `claude-haiku-5-5`, for the duplicate-angle check                                          |
+| `CHROMIUM_PATH`        | Chromium for PDFs (the Docker image sets it)                                                       |
 
 ## Database migrations
 
@@ -50,14 +51,15 @@ Caddy serves it at `scripts.<SITE_DOMAIN>` with automatic HTTPS. Its Postgres (`
 and keeps its data in `/opt/muvance/scripts-db`.
 
 - **DNS:** an `A` record `scripts` → the VPS IP (84.247.161.161).
-- **Secrets:** `deploy.sh` makes the database password and `AUTH_SECRET` once
-  (`runtime/scripts-db.env`, `runtime/scripts-app.env`).
+- **Sign-in:** the Muvance account (one sign-in for every app). Everyone with a Muvance account is in
+  the shared Muvance workspace; Muvance owners and admins are its owners. Add people on the Admin
+  CRM People page.
+- **Secrets:** `deploy.sh` makes the database password once (`runtime/scripts-db.env`, `runtime/scripts-app.env`).
 - **Claude API key:** put it on the server, in `/opt/muvance/runtime/scripts.env`:
   ```sh
   echo 'ANTHROPIC_API_KEY=sk-ant-…' > /opt/muvance/runtime/scripts.env && chmod 600 /opt/muvance/runtime/scripts.env
   cd /opt/muvance && docker compose --env-file .env.production -f compose.production.yml up -d scripts
   ```
-- **Invite emails** go through the same Brevo relay as Muvance Chat (`runtime/relay.env`).
 - **Backups:** not automatic yet. `docker compose … exec scripts-db pg_dump -U scripts scripts > scripts.sql`.
 
 ## Costs

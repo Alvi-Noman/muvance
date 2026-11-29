@@ -1,6 +1,5 @@
 'use server';
 
-import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import type { ScriptRow, VariationRow, Intro } from '@/db/schema';
@@ -33,19 +32,10 @@ import {
   setVideoTestStatus,
   updateBaseRows,
 } from '@/lib/data/production';
-import {
-  acceptInvite,
-  createInvite,
-  createWorkspace,
-  removeMember,
-  revokeInvite,
-  setMemberRole,
-  updateWorkspace,
-} from '@/lib/data/workspace';
-import { emailConfigured, escapeHtml, sendEmail } from '@/lib/email';
+import { updateWorkspace } from '@/lib/data/workspace';
 import { baseStartsCorrectly } from '@/lib/prompts/base';
 import { seedDemo } from '@/db/seed';
-import { ctxOrThrow, getUser, WORKSPACE_COOKIE, assertOwner } from '@/lib/session';
+import { ctxOrThrow, assertOwner } from '@/lib/session';
 
 export type Result<T = unknown> =
   { ok: true; data?: T; warning?: string } | { ok: false; error: string };
@@ -68,46 +58,6 @@ const num = z.number().finite().nullable();
 
 // ---------- Workspace ----------
 
-export async function createWorkspaceAction(name: string) {
-  return run(async () => {
-    const user = await getUser();
-    if (!user) throw new Error('Please sign in again.');
-    const ws = await createWorkspace(user.id, str(80).min(1, 'Give it a name').parse(name));
-    (await cookies()).set(WORKSPACE_COOKIE, ws.id, {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-    });
-    return ws.id;
-  });
-}
-
-export async function switchWorkspaceAction(workspaceId: string) {
-  (await cookies()).set(WORKSPACE_COOKIE, workspaceId, {
-    path: '/',
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-  });
-  revalidatePath('/', 'layout');
-}
-
-export async function acceptInviteAction(token: string) {
-  return run(async () => {
-    const user = await getUser();
-    if (!user) throw new Error('Please sign in first.');
-    const wsId = await acceptInvite(user, token);
-    (await cookies()).set(WORKSPACE_COOKIE, wsId, {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-    });
-    return wsId;
-  });
-}
-
 export async function updateWorkspaceAction(input: { name?: string; weekStartDay?: string }) {
   return run(async () => {
     const ctx = await ctxOrThrow();
@@ -119,42 +69,6 @@ export async function updateWorkspaceAction(input: { name?: string; weekStartDay
       .parse(input);
     await updateWorkspace(ctx, p);
   }, ['/settings']);
-}
-
-export async function inviteAction(email: string, role: 'owner' | 'strategist') {
-  return run(async () => {
-    const ctx = await ctxOrThrow();
-    const e = z.email('Enter a valid email').parse(email.trim());
-    const inv = await createInvite(ctx, e, z.enum(['owner', 'strategist']).parse(role));
-    const link = `${process.env.APP_URL ?? 'http://localhost:3100'}/invite/${inv.token}`;
-    let sent = false;
-    let warning: string | undefined;
-    if (emailConfigured()) {
-      try {
-        sent = await sendEmail(
-          e,
-          `${ctx.userName} invited you to ${ctx.workspaceName} on Muvance Script Studio`,
-          `${ctx.userName} invited you to join ${ctx.workspaceName} on Muvance Script Studio.\n\nAccept: ${link}\n\nThe link works for 14 days.`,
-          `<p>${escapeHtml(ctx.userName)} invited you to join <b>${escapeHtml(ctx.workspaceName)}</b> on Muvance Script Studio.</p><p><a href="${link}">Accept the invite</a></p><p style="color:#6b7280">The link works for 14 days.</p>`,
-        );
-      } catch (err) {
-        warning = `The email couldn't be sent (${err instanceof Error ? err.message : 'error'}). Share the link instead.`;
-      }
-    } else {
-      warning = 'Email isn’t set up on this server, so share the invite link yourself.';
-    }
-    return { ok: true as const, data: { link, sent }, warning };
-  }, ['/settings']);
-}
-
-export async function revokeInviteAction(id: string) {
-  return run(async () => revokeInvite(await ctxOrThrow(), id), ['/settings']);
-}
-export async function setMemberRoleAction(id: string, role: 'owner' | 'strategist') {
-  return run(async () => setMemberRole(await ctxOrThrow(), id, role), ['/settings']);
-}
-export async function removeMemberAction(id: string) {
-  return run(async () => removeMember(await ctxOrThrow(), id), ['/settings']);
 }
 
 export async function loadDemoAction() {

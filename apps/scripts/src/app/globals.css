@@ -36,22 +36,42 @@
 }
 
 @theme {
-  /* Inter for the UI; Bangla characters fall through to Noto Sans Bengali. */
+  /* The Muvance palette and type, as on accounts.muvance.com and Muvance Mail. Inter for the UI;
+     Bangla falls through to Noto Sans Bengali. Sora is the wordmark. */
   --font-sans: 'Inter', 'Noto Sans Bengali', ui-sans-serif, system-ui, sans-serif;
   --font-bn: 'Noto Sans Bengali', 'Inter', sans-serif;
-  --color-brand-50: #eff5ff;
-  --color-brand-100: #dbe7fe;
-  --color-brand-500: #3b6ef5;
-  --color-brand-600: #2554e6;
-  --color-brand-700: #1d42c2;
-  --color-ink: #0f172a;
+  --font-logo: 'Sora', 'Inter', ui-sans-serif, sans-serif;
+
+  --color-canvas: #f4f4f2;
+  --color-line: #e7e6e2;
+  --color-ink: #121212;
+  --color-muted: #6b6b68;
+
+  /* Accent blue. */
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #dfe6ff;
+  --color-brand-500: #4a70ff;
+  --color-brand-600: #2f5bff;
+  --color-brand-700: #2449d6;
+
+  /* Greys follow the warm Muvance neutrals instead of Tailwind's blue-greys. */
+  --color-slate-50: #f4f4f2;
+  --color-slate-100: #ecebe7;
+  --color-slate-200: #e7e6e2;
+  --color-slate-300: #d6d5d0;
+  --color-slate-400: #a3a29d;
+  --color-slate-500: #6b6b68;
+  --color-slate-600: #55554f;
+  --color-slate-700: #3d3d39;
+  --color-slate-800: #262624;
+  --color-slate-900: #121212;
 }
 
 html {
   color-scheme: light;
 }
 body {
-  background: #f7f8fa;
+  background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;

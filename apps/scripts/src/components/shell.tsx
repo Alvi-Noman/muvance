@@ -2,37 +2,31 @@
 
 import {
   CalendarCheck,
-  ChevronsUpDown,
+  LayoutGrid,
   LogOut,
   Menu as MenuIcon,
-  Plus,
   Settings,
   Users,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { switchWorkspaceAction } from '@/app/actions';
-import { authClient } from '@/lib/auth-client';
 import { cn } from '@/lib/utils';
-import { Menu, MenuItem } from './ui';
-
-type Ws = { id: string; name: string; role: string };
+import { Logo } from './logo';
 
 export function Shell({
   children,
   user,
-  workspace,
-  workspaces,
+  role,
+  accountsUrl,
 }: {
   children: React.ReactNode;
   user: { name: string; email: string };
-  workspace: Ws;
-  workspaces: Ws[];
+  role: string;
+  accountsUrl: string;
 }) {
   const path = usePathname();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const nav = [
     { href: '/', label: 'Today', icon: CalendarCheck, active: path === '/' },
@@ -47,42 +41,8 @@ export function Shell({
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2.5 px-4 pt-5 pb-4">
-        <img src="/icon.svg" alt="" className="h-8 w-8" />
-        <div className="min-w-0">
-          <div className="text-sm leading-tight font-semibold">Script Studio</div>
-          <div className="text-[11px] text-slate-500">Muvance</div>
-        </div>
-      </div>
-      <div className="px-3">
-        <Menu
-          align="left"
-          trigger={
-            <button className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-sm hover:bg-slate-50">
-              <span className="truncate font-medium">{workspace.name}</span>
-              <ChevronsUpDown className="h-4 w-4 text-slate-400" />
-            </button>
-          }
-        >
-          {workspaces.map((w) => (
-            <MenuItem
-              key={w.id}
-              onClick={async () => {
-                await switchWorkspaceAction(w.id);
-                router.push('/');
-                router.refresh();
-              }}
-            >
-              <span className={cn('truncate', w.id === workspace.id && 'font-semibold')}>
-                {w.name}
-              </span>
-            </MenuItem>
-          ))}
-          <div className="my-1 border-t border-slate-100" />
-          <MenuItem onClick={() => router.push('/onboarding?new=1')}>
-            <Plus className="h-4 w-4" /> New workspace
-          </MenuItem>
-        </Menu>
+      <div className="px-4 pt-5 pb-2">
+        <Logo product="Script Studio" />
       </div>
       <nav className="mt-4 flex-1 space-y-0.5 px-3">
         {nav.map((n) => (
@@ -93,7 +53,7 @@ export function Shell({
             className={cn(
               'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium',
               n.active
-                ? 'bg-brand-50 text-brand-700'
+                ? 'bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-line'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
             )}
           >
@@ -102,25 +62,31 @@ export function Shell({
           </Link>
         ))}
       </nav>
+      <div className="px-3 pb-2">
+        <a
+          href={accountsUrl}
+          className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+        >
+          <LayoutGrid className="h-4 w-4" />
+          All Muvance apps
+        </a>
+      </div>
       <div className="border-t border-slate-200 p-3">
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="min-w-0">
             <div className="truncate text-sm font-medium">{user.name}</div>
             <div className="truncate text-xs text-slate-500">
-              {user.email} · {workspace.role}
+              {user.email} · {role === 'owner' ? 'Owner' : 'Strategist'}
             </div>
           </div>
-          <button
-            title="Sign out"
-            className="rounded-md p-2 text-slate-500 hover:bg-slate-100"
-            onClick={async () => {
-              await authClient.signOut();
-              router.replace('/sign-in');
-              router.refresh();
-            }}
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
+          <form action="/api/sign-out" method="post">
+            <button
+              title="Sign out of Muvance"
+              className="rounded-md p-2 text-slate-500 hover:bg-slate-100"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </form>
         </div>
       </div>
     </div>
@@ -145,7 +111,7 @@ export function Shell({
         >
           {open ? <X className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}
         </button>
-        <span className="text-sm font-semibold">Script Studio</span>
+        <Logo product="Script Studio" />
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">{children}</main>
     </div>

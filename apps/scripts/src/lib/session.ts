@@ -1,9 +1,10 @@
-import { and, asc, eq } from 'drizzle-orm';
-import { cookies, headers } from 'next/headers';
+import { asc, eq, sql } from 'drizzle-orm';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
 import { getDb, schema } from '@/db';
-import { getAuth } from './auth';
 import type { WeekDay } from './dates';
+import { ACCOUNT_COOKIE, fetchMuvanceMe, signInUrl, type MuvanceMe } from './muvance-account';
 
 export type Role = 'owner' | 'strategist';
 export type Ctx = {
@@ -17,6 +18,8 @@ export type Ctx = {
 };
 
 export const WORKSPACE_COOKIE = 'scripts_ws';
+/** Everyone with a Muvance account works in this one workspace. */
+export const MUVANCE_WORKSPACE_ID = 'muvance';
 
 export class AuthError extends Error {
   constructor(
@@ -27,12 +30,44 @@ export class AuthError extends Error {
   }
 }
 
-export async function getUser() {
-  const h = await headers();
-  const auth = await getAuth();
-  const s = await auth.api.getSession({ headers: h });
-  return s?.user ?? null;
+const userIdOf = (me: MuvanceMe) => `mv_${me.id}`;
+const roleOf = (me: MuvanceMe): Role =>
+  me.role === 'owner' || me.role === 'admin' ? 'owner' : 'strategist';
+
+/** Keeps this app's copy of the Muvance account (and its place in the Muvance workspace) current. */
+async function syncAccount(me: MuvanceMe) {
+  const db = await getDb();
+  const id = userIdOf(me);
+  const email = (me.email ?? `${me.username ?? me.id}@accounts.muvance`).toLowerCase();
+  await db
+    .insert(schema.user)
+    .values({ id, name: me.name, email, emailVerified: true, image: me.avatarUrl })
+    .onConflictDoUpdate({
+      target: schema.user.id,
+      set: { name: me.name, email, image: me.avatarUrl, updatedAt: new Date() },
+    });
+  await db
+    .insert(schema.workspace)
+    .values({ id: MUVANCE_WORKSPACE_ID, name: 'Muvance' })
+    .onConflictDoNothing();
+  // Muvance owners and admins manage the workspace; everyone else is a strategist.
+  await db
+    .insert(schema.membership)
+    .values({ workspaceId: MUVANCE_WORKSPACE_ID, userId: id, role: roleOf(me) })
+    .onConflictDoUpdate({
+      target: [schema.membership.workspaceId, schema.membership.userId],
+      set: { role: sql`excluded.role` },
+    });
+  return { id, name: me.name, email };
 }
+
+/** The signed-in Muvance account, or null. Once per request. */
+export const getUser = cache(async () => {
+  const token = (await cookies()).get(ACCOUNT_COOKIE)?.value;
+  const me = await fetchMuvanceMe(token);
+  if (!me) return null;
+  return syncAccount(me);
+});
 
 /** The signed-in user and their current workspace, or null. */
 export async function getCtx(): Promise<Ctx | null> {
@@ -52,7 +87,10 @@ export async function getCtx(): Promise<Ctx | null> {
     .orderBy(asc(schema.membership.createdAt));
   if (!rows.length) return null;
   const wanted = (await cookies()).get(WORKSPACE_COOKIE)?.value;
-  const m = rows.find((r) => r.workspaceId === wanted) ?? rows[0]!;
+  const m =
+    rows.find((r) => r.workspaceId === wanted) ??
+    rows.find((r) => r.workspaceId === MUVANCE_WORKSPACE_ID) ??
+    rows[0]!;
   return {
     userId: user.id,
     userName: user.name,
@@ -64,12 +102,10 @@ export async function getCtx(): Promise<Ctx | null> {
   };
 }
 
-/** For pages: sends people to sign in or to create a workspace. */
+/** For pages: sends people to the Muvance sign-in. */
 export async function requireCtx(): Promise<Ctx> {
-  const user = await getUser();
-  if (!user) redirect('/sign-in');
   const ctx = await getCtx();
-  if (!ctx) redirect('/onboarding');
+  if (!ctx) redirect(signInUrl());
   return ctx;
 }
 
@@ -81,14 +117,5 @@ export async function ctxOrThrow(): Promise<Ctx> {
 }
 
 export function assertOwner(ctx: Ctx) {
-  if (ctx.role !== 'owner') throw new AuthError('Only the workspace owner can do this.', 403);
-}
-
-export async function membershipsOf(userId: string) {
-  const db = await getDb();
-  return db
-    .select({ id: schema.workspace.id, name: schema.workspace.name, role: schema.membership.role })
-    .from(schema.membership)
-    .innerJoin(schema.workspace, eq(schema.workspace.id, schema.membership.workspaceId))
-    .where(and(eq(schema.membership.userId, userId)));
+  if (ctx.role !== 'owner') throw new AuthError('Only owners and admins can do this.', 403);
 }

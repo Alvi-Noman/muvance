@@ -1,8 +1,8 @@
 import { PageHeader } from '@/components/shell';
-import { InviteForm, InviteRow, MemberRow, WorkspaceForm } from '@/components/settings';
-import { Card } from '@/components/ui';
+import { WorkspaceForm } from '@/components/settings';
+import { Badge, Card } from '@/components/ui';
 import { usageSummary } from '@/lib/data/usage';
-import { listInvites, listMembers } from '@/lib/data/workspace';
+import { listMembers } from '@/lib/data/workspace';
 import { MODEL, MODEL_FAST } from '@/lib/ai/client';
 import { requireCtx } from '@/lib/session';
 
@@ -20,13 +20,8 @@ const KIND_LABEL: Record<string, string> = {
 export default async function SettingsPage() {
   const ctx = await requireCtx();
   const owner = ctx.role === 'owner';
-  const [members, invites, usage] = await Promise.all([
-    listMembers(ctx),
-    owner ? listInvites(ctx) : [],
-    usageSummary(ctx),
-  ]);
+  const [members, usage] = await Promise.all([listMembers(ctx), usageSummary(ctx)]);
   const total = usage.byKind.reduce((s, k) => s + k.cost, 0);
-  const appUrl = process.env.APP_URL ?? 'http://localhost:3100';
 
   return (
     <>
@@ -88,38 +83,27 @@ export default async function SettingsPage() {
         </Card>
 
         <Card className="p-5 lg:col-span-2">
-          <h2 className="font-semibold">Members</h2>
+          <h2 className="font-semibold">People</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Owners manage members and settings. Strategists can do everything else.
+            Everyone with a Muvance account can use Script Studio. Add people on the Admin CRM’s
+            People page. Muvance owners and admins can change these settings.
           </p>
           <div className="mt-3 divide-y divide-slate-100">
             {members.map((m) => (
-              <MemberRow key={m.id} member={m} canManage={owner} isMe={m.userId === ctx.userId} />
+              <div key={m.id} className="flex items-center justify-between gap-2 py-2.5">
+                <div>
+                  <div className="text-sm font-medium">
+                    {m.name}{' '}
+                    {m.userId === ctx.userId ? (
+                      <span className="text-xs text-slate-400">(you)</span>
+                    ) : null}
+                  </div>
+                  <div className="text-xs text-slate-500">{m.email}</div>
+                </div>
+                <Badge>{m.role === 'owner' ? 'Owner' : 'Strategist'}</Badge>
+              </div>
             ))}
           </div>
-          {owner ? (
-            <div className="mt-6">
-              <h3 className="text-sm font-semibold">Invite someone</h3>
-              <div className="mt-2">
-                <InviteForm />
-              </div>
-              {invites.length ? (
-                <div className="mt-4 divide-y divide-slate-100">
-                  {invites.map((i) => (
-                    <InviteRow
-                      key={i.id}
-                      invite={{
-                        id: i.id,
-                        email: i.email,
-                        role: i.role,
-                        link: `${appUrl}/invite/${i.token}`,
-                      }}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
         </Card>
       </div>
     </>

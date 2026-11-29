@@ -1,19 +1,15 @@
 import { redirect } from 'next/navigation';
-import { AuthForm, AuthShell } from '@/components/auth-form';
-import { getUser } from '@/lib/session';
+import { signInUrl } from '@/lib/muvance-account';
 
-export const metadata = { title: 'Sign in' };
-
+// Sign-in happens on the Muvance account page (one sign-in for every Muvance app).
 export default async function SignIn({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; email?: string }>;
+  searchParams: Promise<{ next?: string }>;
 }) {
-  const sp = await searchParams;
-  if (await getUser()) redirect(sp.next?.startsWith('/') ? sp.next : '/');
-  return (
-    <AuthShell title="Sign in" subtitle="Welcome back.">
-      <AuthForm mode="sign-in" next={sp.next} email={sp.email} />
-    </AuthShell>
+  const { next } = await searchParams;
+  const app = (process.env.APP_URL ?? 'http://localhost:3100').replace(/\/$/, '');
+  redirect(
+    signInUrl(next?.startsWith('/') && !next.startsWith('//') ? `${app}${next}` : undefined),
   );
 }

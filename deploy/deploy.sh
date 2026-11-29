@@ -71,7 +71,8 @@ if [ -f runtime/mail.env ]; then
 else
   : > runtime/relay.env
 fi
-# Script Studio (scripts.<domain>): its database password and sign-in secret, made once and kept.
+# Script Studio (scripts.<domain>): its database password, made once and kept. (People sign in
+# with their Muvance account; AUTH_SECRET in scripts-app.env is no longer used.)
 # The Claude API key goes in runtime/scripts.env by hand (ANTHROPIC_API_KEY=...); until then the app
 # runs but can't generate.
 mkdir -p scripts-db

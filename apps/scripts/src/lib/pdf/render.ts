@@ -72,7 +72,7 @@ h3{font-size:12pt;margin:12pt 0 4pt}
 .page{page-break-after:always;break-after:page}
 .page:last-child{page-break-after:auto;break-after:auto}
 .chip{display:inline-block;border:1px solid #d1d5db;border-radius:99px;padding:1pt 7pt;font-size:8.5pt;margin-right:4pt;color:#374151}
-.brand{color:#1d4ed8;font-weight:700;letter-spacing:.02em}
+.brand{color:#121212;font-weight:700;letter-spacing:.08em}
 table{width:100%;border-collapse:collapse;margin-top:6pt}
 th,td{border:1px solid #e5e7eb;padding:5pt 6pt;vertical-align:top;text-align:left}
 th{background:#f3f4f6;font-size:8.5pt;text-transform:uppercase;letter-spacing:.04em;color:#4b5563}
