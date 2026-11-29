@@ -29,6 +29,8 @@ services:
       - '443:443/udp' # HTTP/3
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Muvance Browser installer and its download page (see deploy/downloads).
+      - ./downloads:/srv/downloads:ro
       # Certificates. Kept between deploys, so Caddy doesn't ask for new ones every time.
       - caddy_data:/data
       - caddy_config:/config

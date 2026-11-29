@@ -35,6 +35,15 @@
 	encode zstd gzip
 	import security_headers
 	import api
+	# Muvance Browser downloads: the page and installer in the server's downloads folder.
+	redir /download /download/ permanent
+	handle_path /download/* {
+		root * /srv/downloads
+		@installer path *.exe
+		header @installer Content-Disposition attachment
+		header X-Robots-Tag "noindex, nofollow"
+		file_server
+	}
 	handle {
 		reverse_proxy web:80
 	}
