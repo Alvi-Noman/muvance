@@ -1,4 +1,4 @@
-import { BrowserWindow, app, net, safeStorage, shell } from 'electron';
+import { BrowserWindow, app, net, safeStorage, session, shell } from 'electron';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -115,6 +115,7 @@ async function verify(): Promise<Check> {
     const me = toInfo((await res.json()) as Record<string, unknown>);
     store.update((s) => ({ ...s, me, verifiedAt: Date.now() }));
     accountEvents.emit('changed', me);
+    void ensureWebSession();
     return 'ok';
   } catch {
     return 'offline';
@@ -160,13 +161,23 @@ export async function signIn(
   store.flush();
   if (previous && previous !== me.id) accountEvents.emit('switched-user', previous, me.id);
   accountEvents.emit('changed', me);
+  void ensureWebSession();
   return { ok: true, me };
+}
+
+let beforeSignOut: (() => Promise<void>) | null = null;
+
+/** Runs before every sign-out, while the token still works (e.g. to upload the last activity). */
+export function setBeforeSignOut(fn: () => Promise<void>): void {
+  beforeSignOut = fn;
 }
 
 /** Signs out on this PC (and ends the sign-in on the server). */
 export async function signOut(): Promise<void> {
+  await beforeSignOut?.().catch(() => {});
   const token = readToken();
   clearSignIn();
+  await removeWebSession();
   if (token) {
     await net
       .fetch(`${API}/logout`, {
@@ -335,9 +346,11 @@ export async function continueAfterPasswordChange(): Promise<{ ok: boolean; mess
 }
 
 /** Signs out on this PC, closes the windows and shows the sign-in screen. */
-export async function signOutAndLock(): Promise<void> {
+export async function signOutAndLock(
+  reason = 'You signed out. Sign in to keep browsing.',
+): Promise<void> {
   await signOut();
-  await lock('You signed out. Sign in to keep browsing.');
+  await lock(reason);
 }
 
 /** True when browsing is allowed: signed in and no sign-in window up. */
@@ -349,5 +362,70 @@ export function focusSignInWindow(): void {
   if (signInWindow && !signInWindow.isDestroyed()) {
     if (signInWindow.isMinimized()) signInWindow.restore();
     signInWindow.focus();
+  }
+}
+
+// ---- Single sign-on: the Muvance web session in the browser's cookie jar ---------------------
+
+const WEB_COOKIE = 'muvance_account';
+
+/** Fetch to the accounts API with this browser's sign-in. Null when signed out or offline. */
+export async function accountFetch(path: string, init: RequestInit = {}): Promise<Response | null> {
+  const token = readToken();
+  if (!token) return null;
+  try {
+    return await net.fetch(`${ACCOUNTS_URL}/api${path}`, {
+      ...init,
+      headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    } as RequestInit);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Makes sure the browser holds a Muvance web session, so Admin, Mail, Chat and Meet open signed
+ * in. Asks the server for one when it is missing or about to expire.
+ */
+export async function ensureWebSession(): Promise<void> {
+  const me = currentAccount();
+  if (!me || me.mustChangePassword) return;
+  const jar = session.defaultSession.cookies;
+  const existing = (await jar.get({ url: `${ACCOUNTS_URL}/`, name: WEB_COOKIE }))[0];
+  const dayFromNow = Date.now() / 1000 + 24 * 60 * 60;
+  if (existing && (existing.expirationDate ?? 0) > dayFromNow) return;
+
+  const res = await accountFetch('/auth/browser/web-session', { method: 'POST' });
+  if (!res?.ok) return;
+  const body = (await res.json()) as {
+    name: string;
+    value: string;
+    expiresAt: string;
+    domain: string | null;
+  };
+  const secure = ACCOUNTS_URL.startsWith('https:');
+  await jar
+    .set({
+      url: `${ACCOUNTS_URL}/`,
+      name: body.name,
+      value: body.value,
+      ...(body.domain && { domain: `.${body.domain}` }),
+      path: '/',
+      secure,
+      httpOnly: true,
+      sameSite: 'strict',
+      expirationDate: Math.floor(Date.parse(body.expiresAt) / 1000),
+    })
+    .catch(() => {});
+}
+
+async function removeWebSession(): Promise<void> {
+  const jar = session.defaultSession.cookies;
+  for (const cookie of await jar.get({ name: WEB_COOKIE })) {
+    const host = (cookie.domain ?? '').replace(/^\./, '');
+    await jar
+      .remove(`${cookie.secure ? 'https' : 'http'}://${host}${cookie.path ?? '/'}`, WEB_COOKIE)
+      .catch(() => {});
   }
 }

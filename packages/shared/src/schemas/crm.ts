@@ -15,6 +15,8 @@ export const permissions = [
   'leads:export',
   'team:manage',
   'settings:manage',
+  /** See the team's work activity in Muvance Browser, and get its alerts. */
+  'activity:view',
 ] as const;
 export type Permission = (typeof permissions)[number];
 

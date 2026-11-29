@@ -38,7 +38,10 @@ export const canSendAsMuvance = () => Boolean(env.RELAY_USER && env.RELAY_PASSWO
 
 /** Emails from Muvance Chat itself (clients' sign-in codes), through the outgoing relay. */
 export const systemMailer = {
-  async send(message: { to: string; subject: string; html: string; text: string }) {
+  async send(
+    message: { to: string; subject: string; html: string; text: string },
+    fromName = 'Muvance Chat',
+  ) {
     const transport = nodemailer.createTransport({
       host: env.RELAY_HOST,
       port: env.RELAY_PORT,
@@ -49,7 +52,7 @@ export const systemMailer = {
     });
     try {
       await transport.sendMail({
-        from: { name: 'Muvance Chat', address: `no-reply@${env.MAIL_DOMAIN}` },
+        from: { name: fromName, address: `no-reply@${env.MAIL_DOMAIN}` },
         ...message,
       });
     } finally {

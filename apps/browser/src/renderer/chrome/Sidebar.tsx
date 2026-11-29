@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import {
+  Coffee,
   Columns2,
   Globe,
   PanelLeftClose,
@@ -10,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { AccountInfo, Bookmark, Space, TabState } from '../../shared/types';
+import type { AccountInfo, Bookmark, MonitorStatus, Space, TabState } from '../../shared/types';
 import { ui, useUiEvent } from '../common/api';
 import logo from '../common/logo.svg';
 import { spaceGradient } from '../common/spaces';
@@ -217,14 +218,52 @@ function initials(name: string): string {
 }
 
 /** The signed-in Muvance account; click for Manage account / Sign out. */
-function AccountButton({ account, collapsed }: { account: AccountInfo; collapsed: boolean }) {
+/** Take a break / end it (only during work hours, when activity is recorded). */
+function BreakButton({ monitor, collapsed }: { monitor: MonitorStatus; collapsed: boolean }) {
+  if (!monitor.tracking) return null;
+  const used = Math.floor(monitor.breakUsedSeconds / 60);
+  const left = monitor.breakMinutes - used;
+  const label = monitor.onBreak ? 'End break' : 'Take a break';
   return (
-    <div className="border-t border-line px-2.5 py-2">
+    <button
+      type="button"
+      title={`${label} · ${used} of ${monitor.breakMinutes} min used today`}
+      onClick={() => ui.send('ui:command', 'toggle-break')}
+      className={clsx(
+        'no-drag flex shrink-0 items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-medium transition',
+        collapsed ? 'size-8' : 'h-8 px-2.5',
+        monitor.onBreak
+          ? 'animate-pulse bg-amber-400/20 text-amber-300'
+          : 'text-muted hover:bg-hover hover:text-fg',
+      )}
+    >
+      <Coffee className="size-4" />
+      {!collapsed && (monitor.onBreak ? 'End break' : left < 0 ? `${-left}m over` : `${left}m`)}
+    </button>
+  );
+}
+
+function AccountButton({
+  account,
+  monitor,
+  collapsed,
+}: {
+  account: AccountInfo;
+  monitor: MonitorStatus;
+  collapsed: boolean;
+}) {
+  return (
+    <div
+      className={clsx(
+        'flex gap-1 border-t border-line px-2.5 py-2',
+        collapsed ? 'flex-col items-center' : 'items-center',
+      )}
+    >
       <button
         type="button"
         title={account.email ? `${account.name}\n${account.email}` : account.name}
         className={clsx(
-          'no-drag flex w-full items-center gap-2.5 rounded-xl p-1.5 text-left transition hover:bg-hover',
+          'no-drag flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-left transition hover:bg-hover',
           collapsed && 'justify-center',
         )}
         onClick={(e) => {
@@ -244,6 +283,7 @@ function AccountButton({ account, collapsed }: { account: AccountInfo; collapsed
           </span>
         )}
       </button>
+      <BreakButton monitor={monitor} collapsed={collapsed} />
     </div>
   );
 }
@@ -260,6 +300,7 @@ export function Sidebar({
   isPrivate,
   width,
   account,
+  monitor,
   onMouseLeave,
 }: {
   tabs: TabState[];
@@ -273,6 +314,7 @@ export function Sidebar({
   isPrivate: boolean;
   width: number;
   account: AccountInfo | null;
+  monitor: MonitorStatus;
   onMouseLeave?: () => void;
 }) {
   const [dragId, setDragId] = useState<number | null>(null);
@@ -458,7 +500,7 @@ export function Sidebar({
       </div>
 
       {!isPrivate && <SpaceSwitcher spaces={spaces} current={spaceId} collapsed={collapsed} />}
-      {account && <AccountButton account={account} collapsed={collapsed} />}
+      {account && <AccountButton account={account} monitor={monitor} collapsed={collapsed} />}
     </aside>
   );
 }

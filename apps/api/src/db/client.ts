@@ -37,6 +37,9 @@ import type {
   SettingsDoc,
   UnfinishedBookingDoc,
   UserDoc,
+  MonitoringConfigDoc,
+  WorkAlertDoc,
+  WorkSegmentDoc,
 } from './types';
 
 let client: MongoClient | undefined;
@@ -118,6 +121,9 @@ export const collections = {
   chatPushSubscriptions: () => getDb().collection<ChatPushSubscriptionDoc>('chatPushSubscriptions'),
   chatLinkPreviews: () => getDb().collection<ChatLinkPreviewCacheDoc>('chatLinkPreviews'),
   chatConfig: () => getDb().collection<ChatConfigDoc>('chatConfig'),
+  workSegments: () => getDb().collection<WorkSegmentDoc>('workSegments'),
+  workAlerts: () => getDb().collection<WorkAlertDoc>('workAlerts'),
+  monitoringConfig: () => getDb().collection<MonitoringConfigDoc>('monitoringConfig'),
 };
 
 /** Brings data from earlier versions up to date. Safe to run on every start. */
@@ -252,6 +258,12 @@ async function ensureIndexes(database: Db) {
       },
     ),
     database.collection('devices').createIndex({ token: 1 }, { unique: true }),
+    database.collection('workSegments').createIndex({ userId: 1, clientId: 1 }, { unique: true }),
+    database.collection('workSegments').createIndex({ day: 1, userId: 1, start: 1 }),
+    database.collection('workSegments').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    database.collection('workAlerts').createIndex({ userId: 1, key: 1 }, { unique: true }),
+    database.collection('workAlerts').createIndex({ at: -1 }),
+    database.collection('workAlerts').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection('devices').createIndex({ userId: 1 }),
     database.collection('sessions').createIndex({ tokenHash: 1 }, { unique: true }),
     // MongoDB deletes expired sessions and invites automatically.

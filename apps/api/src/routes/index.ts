@@ -6,6 +6,7 @@ import {
 } from '@/modules/applications/applications.routes';
 import { authRouter } from '@/modules/auth/auth.routes';
 import { browserAuthRouter } from '@/modules/auth/browser.routes';
+import { activityRouter, browserActivityRouter } from '@/modules/monitoring/monitoring.routes';
 import { availabilityRouter, bookingsRouter } from '@/modules/bookings/bookings.routes';
 import { dashboardRouter } from '@/modules/dashboard/dashboard.routes';
 import { devicesRouter } from '@/modules/devices/devices.routes';
@@ -30,6 +31,9 @@ apiRouter.use('/health', healthRouter);
 apiRouter.use('/availability', availabilityRouter);
 apiRouter.use('/bookings', bookingsRouter);
 apiRouter.use('/auth/browser', browserAuthRouter);
+// Muvance Browser's uploads (Bearer token) come before the managers' routes (cookie).
+apiRouter.use('/activity/browser', browserActivityRouter);
+apiRouter.use('/activity', activityRouter);
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/meta', metaRouter);
 apiRouter.use('/visits', recordingUploadRouter);

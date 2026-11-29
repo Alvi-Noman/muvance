@@ -9,6 +9,7 @@ import { chatAlerts } from './modules/chat/alerts';
 import { chatCalls } from './modules/chat/calls';
 import { hub } from './modules/chat/hub';
 import { callRecordingsService } from './modules/meet/call-recordings.service';
+import { monitoringService } from './modules/monitoring/monitoring.service';
 import { recordingsService } from './modules/recordings/recordings.service';
 
 async function main() {
@@ -49,6 +50,9 @@ async function main() {
         .catch((error: unknown) => logger.warn({ err: error }, 'Idle recording check failed')),
     60_000,
   ).unref();
+
+  // Every 5 minutes: work activity alerts, and the daily report after work hours.
+  setInterval(() => void monitoringService.run(), 5 * 60_000).unref();
 
   // Every minute: email clients about chat messages they haven't read.
   setInterval(

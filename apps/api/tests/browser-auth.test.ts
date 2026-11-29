@@ -25,7 +25,10 @@ describe('Muvance Browser sign-in', () => {
     expect(me.body.email).toBe(user.email);
 
     const session = await collections.sessions().findOne({ userId: user._id });
-    expect(session).toMatchObject({ kind: 'browser', device: 'Office PC', passwordEnc: null });
+    expect(session).toMatchObject({ kind: 'browser', device: 'Office PC' });
+    // Kept encrypted (never in plain text) so single sign-on can open Mail and Chat.
+    expect(typeof session?.passwordEnc).toBe('string');
+    expect(session?.passwordEnc).not.toContain(PASSWORD);
   });
 
   it('rejects wrong passwords and disabled accounts', async () => {

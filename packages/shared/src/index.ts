@@ -10,3 +10,4 @@ export * from './schemas/meet';
 export * from './schemas/mail';
 export * from './schemas/webmail';
 export * from './schemas/chat';
+export * from './schemas/monitoring';

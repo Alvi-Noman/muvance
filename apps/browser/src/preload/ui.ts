@@ -68,6 +68,7 @@ if (isUi) {
     'ui:toast',
     'ui:space-rename',
     'account:changed',
+    'monitor:changed',
     'signin:reason',
   ]);
 

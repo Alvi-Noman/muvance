@@ -10,7 +10,8 @@ let quitting = false;
 let saveTimer: NodeJS.Timeout | null = null;
 
 export function openWindow(options: WindowOptions = {}): ShellWindow {
-  const win = new ShellWindow(options);
+  // Muvance Browser is a work browser: no private windows.
+  const win = new ShellWindow({ ...options, isPrivate: false });
   lastFocused = win;
   return win;
 }

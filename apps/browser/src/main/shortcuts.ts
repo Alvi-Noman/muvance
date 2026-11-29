@@ -19,7 +19,7 @@ export function shortcutFor(input: Input): Shortcut | null {
       case 't':
         return cmd(shift ? 'reopen-closed-tab' : 'new-tab');
       case 'n':
-        return cmd(shift ? 'new-private-window' : 'new-window');
+        return shift ? null : cmd('new-window');
       case 'w':
       case 'F4':
         return cmd('close-tab');

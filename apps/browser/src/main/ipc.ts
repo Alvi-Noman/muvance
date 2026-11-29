@@ -24,6 +24,7 @@ import {
   signOutAndLock,
 } from './account';
 import { downloadAction, downloadEvents, listDownloads } from './downloads';
+import { monitorStatus } from './monitor';
 import {
   listExtensions,
   loadUnpackedExtension,
@@ -79,6 +80,7 @@ function sharedState() {
     downloads: listDownloads(),
     spaces: listSpaces(),
     account: currentAccount(),
+    monitor: monitorStatus(),
   };
 }
 

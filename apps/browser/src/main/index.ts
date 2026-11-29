@@ -6,8 +6,17 @@ import {
   initAccount,
   isLocking,
   isUnlocked,
+  ensureWebSession,
+  setBeforeSignOut,
 } from './account';
 import { downloadAction, initDownloads } from './downloads';
+import {
+  clearPendingActivity,
+  initMonitor,
+  monitorEvents,
+  onSignedIn,
+  onSigningOut,
+} from './monitor';
 import { setupExtensions } from './extensions';
 import { registerIpc } from './ipc';
 import {
@@ -67,7 +76,6 @@ if (!app.requestSingleInstanceLock()) {
       return;
     }
     if (argv.includes('--new-window')) openWindow({ urls });
-    else if (argv.includes('--private')) openWindow({ urls, isPrivate: true });
     else openUrls(urls);
   });
 
@@ -96,15 +104,26 @@ if (!app.requestSingleInstanceLock()) {
     configureSession(session.defaultSession, false);
     registerIpc();
     initWindowManager();
+    initMonitor();
+    setBeforeSignOut(onSigningOut);
+    monitorEvents.on('changed', (status) => {
+      for (const w of allWindows()) if (!w.ui.isDestroyed()) w.ui.send('monitor:changed', status);
+    });
+    monitorEvents.on('reminder', (text: string) => {
+      const target = getLastFocused();
+      target?.toast(text, 9000);
+    });
 
     // Someone else signed in on this PC: don't show them the previous person's browsing.
     accountEvents.on('switched-user', () => {
+      clearPendingActivity();
       clearHistory();
       clearAllBookmarks();
       saveSession([]);
       downloadAction('', 'clear');
-      void session.defaultSession.clearStorageData();
       void session.defaultSession.clearCache();
+      // Clearing removes cookies; then sign the new person in to the Muvance apps again.
+      void session.defaultSession.clearStorageData().then(() => ensureWebSession());
     });
 
     // Muvance Browser requires a Muvance account: nothing opens until someone is signed in.
@@ -123,10 +142,13 @@ if (!app.requestSingleInstanceLock()) {
 
     const argv = process.argv;
     openStartupWindows([...urlsFromArgs(argv), ...pendingUrls.splice(0)]);
-    if (argv.includes('--private')) openWindow({ isPrivate: true });
+    onSignedIn();
 
     // After signing out and back in, bring the tabs back.
-    accountEvents.on('unlocked', () => openStartupWindows(pendingUrls.splice(0)));
+    accountEvents.on('unlocked', () => {
+      openStartupWindows(pendingUrls.splice(0));
+      onSignedIn();
+    });
 
     app.setUserTasks([
       {
@@ -136,14 +158,6 @@ if (!app.requestSingleInstanceLock()) {
         iconIndex: 0,
         title: 'New window',
         description: 'Open a new Muvance Browser window',
-      },
-      {
-        program: process.execPath,
-        arguments: app.isPackaged ? '--private' : `${process.argv[1] ?? '.'} --private`,
-        iconPath: process.execPath,
-        iconIndex: 0,
-        title: 'New private window',
-        description: 'Browse without saving history',
       },
     ]);
   });

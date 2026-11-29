@@ -17,6 +17,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   AccountInfo,
+  MonitorStatus,
   Bookmark,
   DownloadInfo,
   FindResult,
@@ -52,6 +53,7 @@ interface InitialState {
   downloads: DownloadInfo[];
   spaces: Space[];
   account: AccountInfo | null;
+  monitor: MonitorStatus;
 }
 
 const TOPBAR = 44;
@@ -187,11 +189,13 @@ function FindBar({ onClose }: { onClose: () => void }) {
 
 /** Short confirmation shown over the top bar (pages cover the rest of the window). */
 function Toast({ left, top }: { left: string; top: number }) {
-  const [message, setMessage] = useState<{ text: string; key: number } | null>(null);
-  useUiEvent<[string]>('ui:toast', (text) => setMessage({ text, key: Date.now() }));
+  const [message, setMessage] = useState<{ text: string; key: number; ms: number } | null>(null);
+  useUiEvent<[string, number?]>('ui:toast', (text, ms) =>
+    setMessage({ text, key: Date.now(), ms: ms ?? 2600 }),
+  );
   useEffect(() => {
     if (!message) return;
-    const t = setTimeout(() => setMessage(null), 2600);
+    const t = setTimeout(() => setMessage(null), message.ms);
     return () => clearTimeout(t);
   }, [message]);
   if (!message) return null;
@@ -199,8 +203,8 @@ function Toast({ left, top }: { left: string; top: number }) {
     <div
       key={message.key}
       role="status"
-      style={{ left, top }}
-      className="pointer-events-none absolute z-20 -translate-x-1/2 animate-[toast_2.6s_ease_forwards] rounded-full border border-line bg-[var(--chrome-solid)] px-4 py-1.5 text-[12.5px] font-medium whitespace-nowrap shadow-pop"
+      style={{ left, top, animationDuration: `${message.ms}ms` }}
+      className="pointer-events-none absolute z-20 max-w-[70vw] -translate-x-1/2 animate-[toast_2.6s_ease_forwards] truncate rounded-full border border-line bg-[var(--chrome-solid)] px-4 py-1.5 text-[12.5px] font-medium whitespace-nowrap shadow-pop"
     >
       <span className="mr-2 inline-block size-1.5 rounded-full bg-[var(--space)] align-middle shadow-[0_0_8px_var(--space)]" />
       {message.text}
@@ -232,6 +236,9 @@ export function App() {
   useUiEvent<[Space[]]>('spaces:changed', (spaces) => setState((s) => (s ? { ...s, spaces } : s)));
   useUiEvent<[AccountInfo | null]>('account:changed', (account) =>
     setState((s) => (s ? { ...s, account } : s)),
+  );
+  useUiEvent<[MonitorStatus]>('monitor:changed', (monitor) =>
+    setState((s) => (s ? { ...s, monitor } : s)),
   );
   useUiEvent('find:open', () => setFindOpen(true));
   useUiEvent('find:close', () => setFindOpen(false));
@@ -309,6 +316,7 @@ export function App() {
           collapsed={!focusMode && collapsed}
           isPrivate={isPrivate}
           account={state.account}
+          monitor={state.monitor}
           width={focusMode ? SIDEBAR_WIDTH : sidebarWidth}
           onMouseLeave={focusMode ? () => setReveal(false) : undefined}
         />

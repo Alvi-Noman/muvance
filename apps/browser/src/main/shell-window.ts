@@ -27,6 +27,7 @@ import type {
 import { INTERNAL_SCHEME, NEW_TAB_URL, cleanUrl, resolveInput } from '../shared/url';
 import { ACCOUNTS_URL, currentAccount, signOutAndLock } from './account';
 import { getExtensions, getNewTabUrl } from './extensions';
+import { toggleBreak } from './monitor';
 import { OverlayView } from './overlay-view';
 import { paletteItems } from './palette';
 import { APP_ICON, CHROME_UI_URL, UI_PRELOAD } from './paths';
@@ -748,8 +749,8 @@ export class ShellWindow implements TabHost {
     if (!MICA) this.win.setBackgroundColor(solidBackground(this.isPrivate));
   }
 
-  toast(text: string): void {
-    if (!this.ui.isDestroyed()) this.ui.send('ui:toast', text);
+  toast(text: string, ms = 2600): void {
+    if (!this.ui.isDestroyed()) this.ui.send('ui:toast', text, ms);
   }
 
   private copyText(text: string, message: string): void {
@@ -801,8 +802,20 @@ export class ShellWindow implements TabHost {
         windowEvents.emit('open-window', { isPrivate: false });
         break;
       case 'new-private-window':
-        windowEvents.emit('open-window', { isPrivate: true });
+        // Muvance Browser is a work browser: no private windows.
+        this.toast('Private windows are turned off in Muvance Browser');
         break;
+      case 'toggle-break': {
+        const status = toggleBreak();
+        this.toast(
+          status.onBreak
+            ? 'Break started. Press the break button again when you are back.'
+            : status.tracking
+              ? 'Welcome back! Break ended.'
+              : 'Breaks are only needed during work hours.',
+        );
+        break;
+      }
       case 'close-tab':
         if (tab) this.closeTab(tab.id);
         break;
@@ -1245,11 +1258,6 @@ export class ShellWindow implements TabHost {
       { type: 'separator' },
       { label: 'New tab', accelerator: 'Ctrl+T', click: run('new-tab') },
       { label: 'New window', accelerator: 'Ctrl+N', click: run('new-window') },
-      {
-        label: 'New private window',
-        accelerator: 'Ctrl+Shift+N',
-        click: run('new-private-window'),
-      },
       ...(!this.isPrivate
         ? [{ label: 'New space', click: run('new-space') } as MenuItemConstructorOptions]
         : []),
@@ -1446,10 +1454,6 @@ export class ShellWindow implements TabHost {
       {
         label: 'Open in new window',
         click: () => windowEvents.emit('open-window', { urls: [url] }),
-      },
-      {
-        label: 'Open in private window',
-        click: () => windowEvents.emit('open-window', { urls: [url], isPrivate: true }),
       },
       { type: 'separator' },
       { label: 'Copy link', click: () => this.copyText(url, 'Link copied') },

@@ -18,6 +18,38 @@ Mail, Chat and Meet). People are added by a Muvance admin; there is no public si
 - If a different account signs in on the same PC, the previous person's history, favorites, open
   tabs, cookies and site data are cleared first.
 - Sign out from the account button at the bottom of the sidebar, the menu, or Settings.
+- **Single sign-on:** once signed in to the browser, Admin, Mail, Chat and Meet open already signed
+  in. The browser asks the server for a normal Muvance web session (`POST /api/auth/browser/web-session`)
+  and keeps it in its own cookie jar; signing out of the browser ends it too.
+- **Auto sign-out:** after 30 minutes without keyboard or mouse (any time of day), the browser signs
+  out and shows the sign-in screen. Tabs come back after signing in again.
+
+## Work activity monitoring
+
+During work hours (Admin → Activity → Settings; default every day 11:00–19:00 Bangladesh time) the
+browser records, every 15 seconds, what the person is doing and uploads it every minute
+(`POST /api/activity/browser/segments`; kept on disk while offline):
+
+| State     | Meaning                                                                           |
+| --------- | --------------------------------------------------------------------------------- |
+| Working   | Muvance Browser in front (site + page title noted), or a video/call playing in it |
+| Other app | Using the PC, but another program                                                 |
+| Idle      | No keyboard or mouse anywhere for the idle limit (default 5 minutes)              |
+| On break  | They pressed the break button (bottom of the sidebar, or Ctrl+K → break)          |
+| PC locked | Windows locked or asleep                                                          |
+| Offline   | No data: browser closed or PC off                                                 |
+
+- Addresses are stored without their query string or #fragment. Nothing is recorded outside work
+  hours. The owner is never monitored; managers can switch anyone else off.
+- People get a soft reminder that activity is shared: at the start of the work day, then every 3 hours.
+- Managers (Owner and Admin roles, permission `activity:view`) see Admin → Activity: who is doing what
+  right now, each person's day (timeline, sites and page titles, minute-by-minute log), and alerts.
+- Alerts (checked every 5 minutes): late start or not started, idle in a row, offline in a row, breaks
+  over the allowance, time on "not work" sites, and at the end of the day low activity and leaving
+  early. Managers get them by email as they happen (at most 6 per person per day) and a daily report
+  30 minutes after work ends. Emails need the API's outgoing relay (`RELAY_USER`/`RELAY_PASSWORD`).
+- Data is deleted automatically after 90 days.
+- Private windows are turned off.
 
 For development against a local API (in-memory database, dev owner `owner@muvance.local` /
 `muvance-dev-password`), use a separate profile folder so your own profile is untouched:
@@ -43,7 +75,7 @@ MUVANCE_PROFILE_DIR=/tmp/muvance-test MUVANCE_ACCOUNTS_URL=http://localhost:4010
 
 ### Everyday browsing
 
-- Tabs (drag to reorder, middle-click to close, mute, duplicate, reopen closed tab), multiple windows and private windows (private windows run without extensions)
+- Tabs (drag to reorder, middle-click to close, mute, duplicate, reopen closed tab), and multiple windows (no private windows: this is a work browser)
 - Address bar that searches or opens URLs, with suggestions from history, bookmarks and your search engine
 - Chrome extensions: install from the Chrome Web Store ("Add to Muvance Browser"), or load an unpacked folder.
   Extensions get toolbar buttons, popups, context menus and auto-updates

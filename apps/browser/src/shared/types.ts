@@ -181,7 +181,8 @@ export type BrowserCommand =
   | 'next-space'
   | 'previous-space'
   | 'screenshot'
-  | 'copy-clean-link';
+  | 'copy-clean-link'
+  | 'toggle-break';
 
 export interface TopSite {
   url: string;
@@ -197,4 +198,13 @@ export interface AccountInfo {
   username: string | null;
   /** Still on a starting password: they must set their own on the accounts site first. */
   mustChangePassword: boolean;
+}
+
+/** Work activity monitoring, as the browser UI shows it. */
+export interface MonitorStatus {
+  /** Recording right now (signed in, monitored, within work hours). */
+  tracking: boolean;
+  onBreak: boolean;
+  breakUsedSeconds: number;
+  breakMinutes: number;
 }

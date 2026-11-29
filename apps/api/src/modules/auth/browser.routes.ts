@@ -1,14 +1,17 @@
-import { Router, type Request } from 'express';
+import { Router } from 'express';
 import { loginSchema } from '@muvance/shared';
 import { z } from 'zod';
+import { env } from '@/config/env';
 import type { UserDoc } from '@/db/types';
+import { currentUser } from '@/middlewares/auth';
+import { bearerToken, requireBrowserSession } from '@/middlewares/browser-auth';
 import { loginLimiter } from '@/middlewares/rate-limit';
 import { validateBody } from '@/middlewares/validate';
 import { toMeDto } from '@/modules/team/team.mappers';
 import { HttpError } from '@/utils/http-error';
 import { mailboxOf } from './account';
 import { authService } from './auth.service';
-import { sessionsService } from './sessions.service';
+import { SESSION_COOKIE, sessionsService } from './sessions.service';
 
 /**
  * Muvance Browser sign-in. The desktop browser requires a Muvance account: it signs in here,
@@ -21,13 +24,6 @@ const browserLoginSchema = loginSchema.extend({
   /** The PC's name, shown to the person in their list of sign-ins. */
   device: z.string().trim().max(100).optional(),
 });
-
-function bearer(req: Request): string {
-  const header = req.get('authorization') ?? '';
-  const match = /^Bearer ([A-Za-z0-9_-]{20,200})$/.exec(header);
-  if (!match) throw HttpError.unauthorized();
-  return match[1]!;
-}
 
 const meOf = async (user: UserDoc) => toMeDto(user, await mailboxOf(user));
 
@@ -42,18 +38,36 @@ browserAuthRouter.post(
       user,
       req,
       input.device || 'Windows PC',
+      input.password,
     );
     res.json({ token, expiresAt, me: await meOf(user) });
   },
 );
 
-browserAuthRouter.get('/me', async (req, res) => {
-  const found = await sessionsService.resolveBrowser(bearer(req));
-  if (!found) throw HttpError.unauthorized('You were signed out. Please sign in again.');
-  res.json(await meOf(found.user));
+browserAuthRouter.get('/me', requireBrowserSession, async (req, res) => {
+  res.json(await meOf(currentUser(req)));
+});
+
+/**
+ * Single sign-on: a web session (the same cookie every Muvance app uses) for the browser to keep
+ * in its own cookie jar. Not while the account is still on a starting password.
+ */
+browserAuthRouter.post('/web-session', requireBrowserSession, async (req, res) => {
+  if (currentUser(req).mustChangePassword) {
+    throw HttpError.forbidden('Create your own password to continue.');
+  }
+  const created = await sessionsService.createWebFromBrowser(req.browserSession!.id, req);
+  if (!created) throw HttpError.unauthorized();
+  res.json({
+    name: SESSION_COOKIE,
+    value: created.token,
+    expiresAt: created.expiresAt,
+    /** The cookie's domain (e.g. "muvance.com"), or null for host-only (local development). */
+    domain: env.COOKIE_DOMAIN ?? null,
+  });
 });
 
 browserAuthRouter.post('/logout', async (req, res) => {
-  await sessionsService.destroyBrowser(bearer(req));
+  await sessionsService.destroyBrowser(bearerToken(req));
   res.status(204).end();
 });

@@ -128,6 +128,28 @@ export const router = createBrowserRouter([
           })),
       },
       {
+        path: 'activity',
+        lazy: () =>
+          import('@/features/activity/ActivityPage').then((m) => ({
+            Component: () => (
+              <RequirePermission permission="activity:view">
+                <m.ActivityPage />
+              </RequirePermission>
+            ),
+          })),
+      },
+      {
+        path: 'activity/:id',
+        lazy: () =>
+          import('@/features/activity/PersonActivityPage').then((m) => ({
+            Component: () => (
+              <RequirePermission permission="activity:view">
+                <m.PersonActivityPage />
+              </RequirePermission>
+            ),
+          })),
+      },
+      {
         path: 'settings',
         lazy: () =>
           import('@/features/settings/SettingsPage').then((m) => ({ Component: m.SettingsPage })),

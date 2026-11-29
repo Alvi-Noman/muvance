@@ -13,10 +13,9 @@ const COMMANDS: CommandDef[] = [
   { command: 'new-tab', title: 'New tab', hint: 'Ctrl+T' },
   { command: 'new-window', title: 'New window', hint: 'Ctrl+N' },
   {
-    command: 'new-private-window',
-    title: 'New private window',
-    hint: 'Ctrl+Shift+N',
-    keywords: 'incognito',
+    command: 'toggle-break',
+    title: 'Take a break / end break',
+    keywords: 'pause lunch prayer away',
   },
   {
     command: 'split-view',

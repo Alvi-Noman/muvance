@@ -1,5 +1,6 @@
 import type { Binary, ObjectId } from 'mongodb';
 import type {
+  ActivityAlertType,
   ActivityType,
   Application,
   ApplicationStatus,
@@ -10,11 +11,13 @@ import type {
   LostReason,
   MeetingStatus,
   MeetingType,
+  MonitoringSettings,
   OfferDto,
   RecordingDto,
   RecordingSource,
   Role,
   UserStatus,
+  WorkState,
 } from '@muvance/shared';
 
 export interface UserDoc {
@@ -75,6 +78,8 @@ export interface SessionDoc {
   kind?: 'browser';
   /** Name of the device (for Muvance Browser: the PC's name). */
   device?: string;
+  /** A web session that Muvance Browser started for itself (single sign-on); ends with it. */
+  fromBrowser?: ObjectId;
 }
 
 /** A one-time link: either a team invite or a password reset. */
@@ -553,4 +558,48 @@ export interface ChatConfigDoc {
   _id: string;
   value: Record<string, string>;
   createdAt: Date;
+}
+
+/** A stretch of a person's work time, sent by Muvance Browser. Deleted after 90 days. */
+export interface WorkSegmentDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  /** Id made by the browser (unique per person), so retried uploads replace instead of adding. */
+  clientId: string;
+  /** Work day in Bangladesh time, "YYYY-MM-DD". */
+  day: string;
+  start: Date;
+  end: Date;
+  state: WorkState;
+  /** "facebook.com" (www. removed), or null when not in the browser. */
+  domain: string | null;
+  /** Address without the query string or #fragment. */
+  url: string | null;
+  title: string | null;
+  device: string;
+  expiresAt: Date;
+}
+
+/** An alert about someone's work day, shown in Admin → Activity. Deleted after 90 days. */
+export interface WorkAlertDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  day: string;
+  type: ActivityAlertType;
+  /** Makes each alert happen once (e.g. one "idle" alert per idle stretch). */
+  key: string;
+  message: string;
+  at: Date;
+  seen: boolean;
+  emailed: boolean;
+  expiresAt: Date;
+}
+
+/** Monitoring settings (one document) and which daily reports were sent. */
+export interface MonitoringConfigDoc {
+  _id: 'monitoring';
+  settings: MonitoringSettings;
+  lastReportDay: string | null;
+  updatedAt: Date;
+  updatedBy: ObjectId | null;
 }
