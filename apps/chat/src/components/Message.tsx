@@ -253,8 +253,14 @@ export const MessageItem = memo(function MessageItem({
 
   if (message.deleted) {
     return (
-      <div className={cn('flex gap-3 px-4 sm:px-5', grouped ? 'py-0.5' : 'pt-3 pb-0.5')}>
-        <span className="w-9 shrink-0" />
+      <div
+        className={cn(
+          'flex gap-3 px-4 sm:px-5',
+          grouped ? 'py-0.5' : 'pt-3 pb-0.5',
+          mine && 'justify-end',
+        )}
+      >
+        {!mine && <span className="w-9 shrink-0" />}
         <p className="text-sm text-muted italic">This message was deleted.</p>
       </div>
     );
@@ -268,6 +274,8 @@ export const MessageItem = memo(function MessageItem({
       className={cn(
         'group relative flex gap-3 px-4 transition-colors hover:bg-black/[0.02] sm:px-5 [@media(hover:none)]:select-none',
         grouped ? 'py-0.5' : 'pt-3 pb-0.5',
+        // Yours on the right, like a phone's chat app; everyone else's on the left.
+        mine && 'justify-end',
         message.pinned && !inThread && 'bg-amber-50/50',
         highlight && 'animate-flash',
       )}
@@ -281,17 +289,35 @@ export const MessageItem = memo(function MessageItem({
         }
       }}
     >
-      <div className="w-9 shrink-0">
-        {grouped ? (
-          <span className="invisible block pt-1 text-right text-[10px] text-muted group-hover:visible">
-            {timeOf(message.createdAt)}
-          </span>
-        ) : (
-          <Avatar person={author} className="mt-0.5 size-9 text-sm" />
+      {mine ? (
+        // No picture of yourself: the time shows beside a follow-up message on hover.
+        <span className="invisible shrink-0 self-center text-[10px] whitespace-nowrap text-muted group-hover:visible">
+          {grouped && timeOf(message.createdAt)}
+        </span>
+      ) : (
+        <div className="w-9 shrink-0">
+          {grouped ? (
+            <span className="invisible block pt-2 text-right text-[10px] whitespace-nowrap text-muted group-hover:visible">
+              {timeOf(message.createdAt)}
+            </span>
+          ) : (
+            <Avatar person={author} className="mt-0.5 size-9 text-sm" />
+          )}
+        </div>
+      )}
+      <div
+        className={cn(
+          'min-w-0',
+          mine ? 'flex flex-col items-end' : 'flex-1 pr-6 sm:pr-16',
+          mine && (editing ? 'flex-1' : 'max-w-[85%] sm:max-w-[75%]'),
         )}
-      </div>
-      <div className="min-w-0 flex-1">
-        {!grouped && (
+      >
+        {mine && !grouped && (
+          <time className="mb-0.5 text-xs text-muted" title={longDate(message.createdAt)}>
+            {timeOf(message.createdAt)}
+          </time>
+        )}
+        {!grouped && !mine && (
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-sm font-semibold">{author.name}</span>
             <StatusEmoji person={author} />
@@ -331,7 +357,7 @@ export const MessageItem = memo(function MessageItem({
             onClick={() => {
               if (!scrollToMessage(message.quote!.id)) toast('That message is further up.');
             }}
-            className="mt-1 mb-0.5 block w-full max-w-md rounded-lg border-l-[3px] border-accent/60 bg-black/[0.035] px-3 py-1.5 text-left transition hover:bg-black/[0.06]"
+            className="mt-1 mb-0.5 block w-full max-w-md min-w-40 rounded-lg border-l-[3px] border-accent/60 bg-black/[0.035] px-3 py-1.5 text-left transition hover:bg-black/[0.06]"
           >
             <span className="block text-xs font-semibold text-accent">
               {personOf(people, message.quote.authorId).name}
@@ -355,7 +381,12 @@ export const MessageItem = memo(function MessageItem({
             <div
               className={cn(
                 'text-[15px] leading-relaxed break-words text-[#1f1f1d] [@media(hover:none)]:select-text',
-                isEmojiOnly(message.text) && 'text-4xl leading-tight',
+                isEmojiOnly(message.text)
+                  ? 'text-4xl leading-tight'
+                  : cn(
+                      'w-fit max-w-full rounded-2xl px-3 py-1.5',
+                      mine ? 'rounded-tr-md bg-accent-soft' : 'rounded-tl-md bg-canvas',
+                    ),
               )}
             >
               {renderMessage(message.text, mention)}
@@ -373,7 +404,7 @@ export const MessageItem = memo(function MessageItem({
         {message.linkPreview && !editing && <LinkPreview preview={message.linkPreview} />}
 
         {message.reactions.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <div className={cn('mt-1.5 flex flex-wrap gap-1.5', mine && 'justify-end')}>
             {message.reactions.map((r) => {
               const reacted = r.userIds.includes(me.id);
               const who = r.userIds.map((id) => (id === me.id ? 'You' : personOf(people, id).name));
@@ -429,7 +460,9 @@ export const MessageItem = memo(function MessageItem({
       {!editing && (
         <div
           className={cn(
-            'absolute -top-4 right-4 z-10 hidden items-center gap-0.5 rounded-xl border border-line bg-white p-0.5 shadow-sm group-focus-within:flex group-hover:flex [@media(hover:none)]:!hidden',
+            'absolute -top-4 z-10 hidden',
+            mine ? 'left-4' : 'right-4',
+            ' items-center gap-0.5 rounded-xl border border-line bg-white p-0.5 shadow-sm group-focus-within:flex group-hover:flex [@media(hover:none)]:!hidden',
             picker && 'flex',
           )}
         >
