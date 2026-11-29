@@ -24,7 +24,7 @@ it with its own (`CallAlerts.java`). The app plays the Muvance ringtone itself (
 `res/raw/ringtone.wav`, made from the same notes as the ringtone in the chat site) on the ringtone
 volume until the call is answered, declined or missed, and vibrates; the notification is silent.
 (Android's notification sound was muted just after a call, or after several alerts in a row, so a
-second call often rang silently.) Silent, vibrate and Do not disturb are respected. It also and wakes the phone with a full-screen Answer / Decline screen
+second call often rang silently.) Silent, vibrate and Do not disturb are respected. It wakes the phone with a full-screen Answer / Decline screen
 (`IncomingCallActivity`), even when it's locked. Answer opens the call in the app; Decline uses
 Chrome's own Decline button, so the site hears about it. "Call answered" / "Call declined" (on
 another device) and "Missed call" replace the ringing notification, which stops it. Android 14 and
