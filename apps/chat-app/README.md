@@ -18,6 +18,17 @@ but shows a small address bar at the top.
 Notifications: Chrome hands the site's notifications to the app (`DelegationService`), so they show
 with Muvance Chat's name and icon. The first time, the app asks to allow notifications.
 
+Calls ring like phone calls: when the site's notification is an incoming call (titled "Incoming
+voice call" or "Incoming video call", tagged `call:<conversation id>:<call id>`), the app replaces
+it with its own (`CallAlerts.java`). It rings the Muvance ringtone (`res/raw/ringtone.wav`, made
+from the same notes as the ringtone in the chat site) on the ringtone volume until the call is
+answered, declined or missed, vibrates, and wakes the phone with a full-screen Answer / Decline screen
+(`IncomingCallActivity`), even when it's locked. Answer opens the call in the app; Decline uses
+Chrome's own Decline button, so the site hears about it. "Call answered" / "Call declined" (on
+another device) and "Missed call" replace the ringing notification, which stops it. Android 14 and
+later may ask to allow full-screen notifications (Settings → Apps → Muvance Chat); without it the
+call still rings, as a pop-up instead of full screen.
+
 Phones without Chrome (or another browser that supports this) use a built-in web view instead, which
 has no push notifications.
 
