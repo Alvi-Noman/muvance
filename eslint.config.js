@@ -6,7 +6,16 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist', '**/coverage', '**/.turbo', 'apps/browser/release'] },
+  {
+    ignores: [
+      '**/dist',
+      '**/coverage',
+      '**/.turbo',
+      'apps/browser/release',
+      'apps/scripts/.next',
+      'apps/scripts/next-env.d.ts',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -33,6 +42,13 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
+  },
+  // Script Studio (Next.js): React hooks rules; server and browser code side by side.
+  {
+    files: ['apps/scripts/**/*.{ts,tsx}'],
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+    plugins: { 'react-hooks': reactHooks },
+    rules: reactHooks.configs.recommended.rules,
   },
   {
     files: [

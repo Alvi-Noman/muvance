@@ -76,6 +76,9 @@ jobs:
           - image: accounts
             file: docker/spa.Dockerfile
             app: accounts
+          - image: scripts
+            file: apps/scripts/Dockerfile
+            app: ''
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

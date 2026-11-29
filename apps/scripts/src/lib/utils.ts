@@ -1,0 +1,29 @@
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+export function formatTk(n: number | null | undefined) {
+  if (n == null || Number.isNaN(n)) return '–';
+  return `৳${Math.round(n).toLocaleString('en-US')}`;
+}
+
+export function cpaOf(spend: number | null | undefined, purchases: number | null | undefined) {
+  if (spend == null || !purchases) return null;
+  return spend / purchases;
+}
+
+export function timeAgo(d: Date | string) {
+  const date = typeof d === 'string' ? new Date(d) : d;
+  const s = Math.round((Date.now() - date.getTime()) / 1000);
+  if (s < 60) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const days = Math.round(h / 24);
+  if (days < 30) return `${days}d ago`;
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}

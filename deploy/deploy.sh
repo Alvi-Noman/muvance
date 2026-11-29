@@ -71,6 +71,23 @@ if [ -f runtime/mail.env ]; then
 else
   : > runtime/relay.env
 fi
+# Script Studio (scripts.<domain>): its database password and sign-in secret, made once and kept.
+# The Claude API key goes in runtime/scripts.env by hand (ANTHROPIC_API_KEY=...); until then the app
+# runs but can't generate.
+mkdir -p scripts-db
+if [ ! -f runtime/scripts-db.env ]; then
+  DB_PASSWORD="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  (
+    umask 077
+    printf 'POSTGRES_USER=scripts\nPOSTGRES_DB=scripts\nPOSTGRES_PASSWORD=%s\n' "$DB_PASSWORD" > runtime/scripts-db.env
+    printf 'DATABASE_URL=postgres://scripts:%s@scripts-db:5432/scripts\nAUTH_SECRET=%s\n' \
+      "$DB_PASSWORD" "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" > runtime/scripts-app.env
+  )
+  echo "Created runtime/scripts-db.env and runtime/scripts-app.env (Script Studio)"
+fi
+[ -f runtime/scripts.env ] || (umask 077 && echo '# ANTHROPIC_API_KEY=sk-ant-...' > runtime/scripts.env)
+grep -q '^ANTHROPIC_API_KEY=.' runtime/scripts.env || echo "Script Studio: add ANTHROPIC_API_KEY to runtime/scripts.env to turn on generation"
+
 # "Continue with Google" in Muvance Chat: the release writes it from the GOOGLE_CLIENT_ID variable.
 [ -f runtime/google.env ] || : > runtime/google.env
 

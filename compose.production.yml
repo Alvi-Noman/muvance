@@ -22,6 +22,7 @@ services:
       MAIL_ADDRESS: mail.${SITE_DOMAIN}
       CHAT_ADDRESS: chat.${SITE_DOMAIN}
       ACCOUNTS_ADDRESS: accounts.${SITE_DOMAIN}
+      SCRIPTS_ADDRESS: scripts.${SITE_DOMAIN}
       SITE_URL: https://${SITE_DOMAIN}
     ports:
       - '80:80'
@@ -127,6 +128,43 @@ services:
   # Muvance Account (accounts.<site domain>): sign-in, password and apps for every Muvance account.
   accounts:
     image: ${IMAGE_PREFIX}/muvance-accounts:${IMAGE_TAG:-prod}
+    restart: unless-stopped
+    logging: *logging
+
+  # Muvance Script Studio (scripts.<site domain>): hook testing and video scripts. Its own Next.js
+  # app with its own Postgres. The Claude API key lives only in runtime/scripts.env on the server.
+  scripts:
+    image: ${IMAGE_PREFIX}/muvance-scripts:${IMAGE_TAG:-prod}
+    env_file:
+      # ANTHROPIC_API_KEY (and optionally ANTHROPIC_MODEL). Written by hand on the server.
+      - ./runtime/scripts.env
+      # AUTH_SECRET and DATABASE_URL, made once by deploy.sh.
+      - ./runtime/scripts-app.env
+      # The outgoing relay's login, for invite emails.
+      - ./runtime/relay.env
+    environment:
+      APP_URL: https://scripts.${SITE_DOMAIN}
+      SMTP_HOST: smtp-relay.brevo.com
+      SMTP_PORT: '587'
+      EMAIL_FROM: Muvance Script Studio <no-reply@${SITE_DOMAIN}>
+    depends_on:
+      scripts-db:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+
+  # Script Studio's database. Kept in ./scripts-db on the server.
+  scripts-db:
+    image: postgres:17-alpine
+    env_file:
+      - ./runtime/scripts-db.env
+    volumes:
+      - ./scripts-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U scripts -d scripts']
+      interval: 10s
+      timeout: 5s
+      retries: 6
     restart: unless-stopped
     logging: *logging
 
