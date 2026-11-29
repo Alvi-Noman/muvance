@@ -1,5 +1,5 @@
 /* Muvance Chat's service worker: push notifications, and "Share to Muvance Chat" from the phone. */
-/* global self, URL, caches, Response */
+/* global self, URL, caches, Response, fetch */
 
 const SHARE_CACHE = 'muvance-share';
 
