@@ -329,15 +329,13 @@ export const chatService = {
           { ...unreadFilter, mentions: { $in: [me.toHexString(), 'all'] } },
           { projection: { _id: 1 } },
         ),
-      collections
-        .chatMessages()
-        .findOne(
-          { spaceId: space._id, deletedAt: null },
-          {
-            sort: { createdAt: -1 },
-            projection: { authorId: 1, text: 1, attachments: 1, call: 1 },
-          },
-        ),
+      collections.chatMessages().findOne(
+        { spaceId: space._id, deletedAt: null },
+        {
+          sort: { createdAt: -1 },
+          projection: { authorId: 1, text: 1, attachments: 1, call: 1 },
+        },
+      ),
     ]);
     return {
       id: space._id.toHexString(),
