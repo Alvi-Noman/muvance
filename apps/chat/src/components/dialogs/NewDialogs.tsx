@@ -225,7 +225,7 @@ export function NewSpaceDialog({ open, onClose }: { open: boolean; onClose: () =
   };
 
   return (
-    <Dialog open={open} onClose={onClose} title="Create a space">
+    <Dialog open={open} onClose={onClose} title="Create a group">
       <form onSubmit={submit} className="space-y-4">
         <Field label="Name">
           <Input
@@ -237,7 +237,7 @@ export function NewSpaceDialog({ open, onClose }: { open: boolean; onClose: () =
             placeholder="e.g. Brand Co — Meta ads"
           />
         </Field>
-        <Field label="Description" hint="Optional. What this space is for.">
+        <Field label="Description" hint="Optional. What this group is for.">
           <Input
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -248,7 +248,7 @@ export function NewSpaceDialog({ open, onClose }: { open: boolean; onClose: () =
           <div>
             <p className="text-sm font-medium">The team can find it</p>
             <p className="text-xs text-muted">
-              Anyone at Muvance can find and join it in Browse spaces. Guests never can.
+              Anyone at Muvance can find and join it in Browse groups. Guests never can.
             </p>
           </div>
           <Switch checked={discoverable} onChange={setDiscoverable} label="The team can find it" />
@@ -300,8 +300,8 @@ export function BrowseSpacesDialog({ open, onClose }: { open: boolean; onClose: 
   };
 
   return (
-    <Dialog open={open} onClose={onClose} title="Browse spaces">
-      <SearchBox value={q} onChange={setQ} placeholder="Search spaces" />
+    <Dialog open={open} onClose={onClose} title="Browse groups">
+      <SearchBox value={q} onChange={setQ} placeholder="Search groups" />
       <div className="scrollbar-thin -mx-2 mt-3 max-h-[55dvh] overflow-y-auto">
         {list.isLoading ? (
           <div className="flex justify-center p-6">
@@ -325,7 +325,7 @@ export function BrowseSpacesDialog({ open, onClose }: { open: boolean; onClose: 
           ))
         ) : (
           <p className="px-3 py-6 text-center text-sm text-muted">
-            {list.data?.length ? 'No spaces match.' : "You're in every space the team can find."}
+            {list.data?.length ? 'No groups match.' : "You're in every group the team can find."}
           </p>
         )}
       </div>

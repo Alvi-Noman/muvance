@@ -2,8 +2,8 @@
 
 Team and client conversations at `https://chat.muvance.com`, in the style of Google Chat.
 
-- **Spaces:** group conversations for a project or a client. Teammates create them, add teammates,
-  and invite clients by email. A space can be findable by the whole team (Browse spaces).
+- **Groups:** group conversations for a project or a client. Teammates create them, add teammates,
+  and invite clients by email. A group can be findable by the whole team (Browse groups).
 - **Direct messages** between two people.
 - **Threads** (reply to a message), **quote in reply**, **reactions**, **@mentions** (`@all` in
   spaces), editing and deleting, formatting (`*bold*`, `_italic_`, `~strike~`, `` `code` ``,
@@ -32,7 +32,7 @@ Team and client conversations at `https://chat.muvance.com`, in the style of Goo
 - **Clients (guests)** come first on the sign-in page and never need a password: **Continue with
   Google**, or their email and a 6-digit code we email them (or the link in that email). Their
   invite link signs them straight in. **Anyone** can sign in: someone new gets a conversation of
-  their own with the whole team (everyone is notified when they write). Clients see only the spaces
+  their own with the whole team (everyone is notified when they write). Clients see only the groups
   they're in. Teammates can send a sign-in link another way, or remove access, in Settings → Guests.
 
 ## Where things are kept

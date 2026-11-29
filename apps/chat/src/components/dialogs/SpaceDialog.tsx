@@ -195,7 +195,7 @@ function MembersTab({ space }: { space: ChatSpaceDto }) {
                               void remove(m.userId);
                             }}
                           >
-                            Remove from space
+                            Remove from group
                           </MenuItem>
                         </>
                       )}
@@ -242,7 +242,7 @@ function InviteGuest({ space, onDone }: { space: ChatSpaceDto; onDone: () => voi
       <form onSubmit={submit} className="space-y-3">
         <p className="text-sm text-muted">
           They get an email from your address with a link to join: no password or account needed.
-          Clients only see the spaces they're added to.
+          Clients only see the groups they're added to.
         </p>
         <Field label="Client's email">
           <Input
@@ -366,7 +366,7 @@ function SettingsTab({ space, onClose }: { space: ChatSpaceDto; onClose: () => v
         )}
         <p className="text-xs text-muted">Only the space's managers can change its settings.</p>
         <Button variant="secondary" onClick={() => void leave()}>
-          Leave space
+          Leave group
         </Button>
       </div>
     );
@@ -400,14 +400,14 @@ function SettingsTab({ space, onClose }: { space: ChatSpaceDto; onClose: () => v
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
         <Button variant="secondary" onClick={() => void leave()}>
-          Leave space
+          Leave group
         </Button>
         <Button
           variant="ghost"
           className="text-red-600 hover:bg-red-50"
           onClick={() => void remove()}
         >
-          <Trash2 /> Delete space
+          <Trash2 /> Delete group
         </Button>
       </div>
     </form>

@@ -402,7 +402,7 @@ function GuestsTab() {
   const remove = async (g: ChatGuestDto) => {
     if (
       !window.confirm(
-        `Remove ${g.name}'s access? They're taken out of every space and signed out. Their old messages stay.`,
+        `Remove ${g.name}'s access? They're taken out of every group and signed out. Their old messages stay.`,
       )
     )
       return;
@@ -428,7 +428,7 @@ function GuestsTab() {
   if (!guests.data?.length) {
     return (
       <p className="py-6 text-center text-sm text-muted">
-        No clients yet. Invite one from a space's members list.
+        No clients yet. Invite one from a group's members list.
       </p>
     );
   }
@@ -451,7 +451,7 @@ function GuestsTab() {
                 {[g.company, g.email].filter(Boolean).join(' · ')}
               </p>
               <p className="truncate text-xs text-muted">
-                {g.spaceNames.length ? g.spaceNames.join(', ') : 'In no spaces'}
+                {g.spaceNames.length ? g.spaceNames.join(', ') : 'In no groups'}
                 {g.lastSeenAt && ` · Last seen ${shortDate(g.lastSeenAt)}`}
                 {g.invitedByName && ` · Invited by ${g.invitedByName}`}
               </p>

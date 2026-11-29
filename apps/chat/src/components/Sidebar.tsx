@@ -85,7 +85,7 @@ export function Sidebar({ className, onNavigate }: { className?: string; onNavig
                       setDialog('space');
                     }}
                   >
-                    Create a space
+                    Create a group
                   </MenuItem>
                   <MenuItem
                     icon={<Compass />}
@@ -94,7 +94,7 @@ export function Sidebar({ className, onNavigate }: { className?: string; onNavig
                       setDialog('browse');
                     }}
                   >
-                    Browse spaces
+                    Browse groups
                   </MenuItem>
                 </>
               )}
@@ -133,9 +133,9 @@ export function Sidebar({ className, onNavigate }: { className?: string; onNavig
           )}
         </Section>
         <Section
-          title="Spaces"
+          title="Groups"
           onAdd={me.canManage ? () => setDialog('space') : undefined}
-          addLabel="Create a space"
+          addLabel="Create a group"
         >
           {groups.length ? (
             groups.map((s) => (
@@ -149,8 +149,8 @@ export function Sidebar({ className, onNavigate }: { className?: string; onNavig
           ) : (
             <Empty>
               {me.canManage
-                ? 'Create a space for a project or a client.'
-                : "Spaces you're added to will appear here."}
+                ? 'Create a group for a project or a client.'
+                : "Groups you're added to will appear here."}
             </Empty>
           )}
           {me.canManage && (
@@ -160,7 +160,7 @@ export function Sidebar({ className, onNavigate }: { className?: string; onNavig
               className="mt-0.5 flex w-full items-center gap-3 rounded-full px-3 py-2 text-sm text-muted transition hover:bg-black/[0.04] hover:text-ink"
             >
               <Compass className="size-4" />
-              Browse spaces
+              Browse groups
             </button>
           )}
         </Section>

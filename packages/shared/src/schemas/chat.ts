@@ -50,7 +50,7 @@ export const chatProfileSchema = z.object({
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
 
 export const chatCreateSpaceSchema = z.object({
-  name: z.string().trim().min(1, 'Name the space').max(80),
+  name: z.string().trim().min(1, 'Name the group').max(80),
   description: z.string().trim().max(300).default(''),
   /** Anyone on the team can find and join it. Guests never can. */
   discoverable: z.boolean().default(true),
@@ -58,7 +58,7 @@ export const chatCreateSpaceSchema = z.object({
 });
 
 export const chatUpdateSpaceSchema = z.object({
-  name: z.string().trim().min(1, 'Name the space').max(80).optional(),
+  name: z.string().trim().min(1, 'Name the group').max(80).optional(),
   description: z.string().trim().max(300).optional(),
   discoverable: z.boolean().optional(),
 });

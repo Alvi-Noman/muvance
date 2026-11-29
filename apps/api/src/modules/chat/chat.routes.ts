@@ -757,7 +757,7 @@ chatRouter.post('/spaces/:id/join', async (req, res) => {
     kind: 'space',
     discoverable: true,
   });
-  if (!space) throw HttpError.notFound('Space not found');
+  if (!space) throw HttpError.notFound('Group not found');
   await chatService.addMembers(space, [meId(req)], 'member');
   await chatService.announceSpaces(await chatService.memberIds(space._id));
   res.json(await chatService.spaceDto(space, meId(req)));
@@ -766,7 +766,7 @@ chatRouter.post('/spaces/:id/join', async (req, res) => {
 function requireManager(req: Request, member: { role: string }, space: ChatSpaceDoc) {
   if (space.kind !== 'space') throw HttpError.badRequest("Direct messages can't be changed.");
   if (me(req).kind !== 'team' || member.role !== 'manager') {
-    throw HttpError.forbidden('Only space managers can do that.');
+    throw HttpError.forbidden('Only group managers can do that.');
   }
 }
 
@@ -842,7 +842,7 @@ chatRouter.post('/spaces/:id/members', validateBody(chatAddMembersSchema), async
 chatRouter.post('/spaces/:id/guests', validateBody(chatInviteGuestSchema), async (req, res) => {
   requireTeam(req);
   const { space } = await chatService.requireMember(String(req.params.id), meId(req));
-  if (space.kind !== 'space') throw HttpError.badRequest('Invite guests to a space.');
+  if (space.kind !== 'space') throw HttpError.badRequest('Invite clients to a group.');
   const { email, name } = req.body as { email: string; name: string };
   if (isTeamEmail(email)) {
     throw HttpError.badRequest('That is a team address: add them as a teammate instead.');

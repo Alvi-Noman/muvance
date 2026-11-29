@@ -321,7 +321,7 @@ function Header({
             <span className="truncate font-semibold">{spaceTitle(space, me.id, people)}</span>
             {partner?.kind === 'guest' && <Badge tone="guest">Guest</Badge>}
             {!partner && guests && (
-              <span title="Clients (guests) are in this space">
+              <span title="Clients (guests) are in this group">
                 <Badge tone="guest">
                   <Globe className="mr-1 size-3" /> Guests
                 </Badge>
@@ -387,7 +387,7 @@ function Header({
                     onOpen('settings');
                   }}
                 >
-                  {isManager ? 'Space settings' : 'About this space'}
+                  {isManager ? 'Group settings' : 'About this group'}
                 </MenuItem>
                 <MenuItem
                   icon={<LogOut />}
@@ -397,7 +397,7 @@ function Header({
                     void leave();
                   }}
                 >
-                  Leave space
+                  Leave group
                 </MenuItem>
               </>
             )}
