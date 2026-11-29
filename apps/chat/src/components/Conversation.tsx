@@ -35,6 +35,7 @@ import { describeFiles } from '@/lib/notify';
 import { isWatching, useTyping, view } from '@/lib/live';
 import { cn, dayLabel, firstName, sameDay } from '@/lib/utils';
 import { Composer, type ComposerHandle } from './Composer';
+import { CallBanner, CallButtons } from './calls/CallLayer';
 import { MessageItem, scrollToMessage } from './Message';
 import { SharedPanel, type PanelTab } from './SharedPanel';
 import { SpaceIcon } from './Sidebar';
@@ -48,6 +49,8 @@ function continues(prev: ChatMessageDto | undefined, m: ChatMessageDto) {
   return Boolean(
     prev &&
     !prev.deleted &&
+    !prev.call &&
+    !m.call &&
     prev.authorId === m.authorId &&
     sameDay(prev.createdAt, m.createdAt) &&
     new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() < GROUP_MS &&
@@ -162,6 +165,7 @@ export function Conversation({ spaceId }: { spaceId: string }) {
             setPanel((p) => (p ? null : 'media'));
           }}
         />
+        <CallBanner spaceId={space.id} />
         <PinnedBar space={space} onOpen={() => setPanel('pins')} />
         <MessageList
           space={space}
@@ -344,6 +348,7 @@ function Header({
         </span>
       </button>
       <div className="ml-auto flex items-center gap-0.5">
+        <CallButtons spaceId={space.id} />
         <IconButton label="Shared media, files and pins" onClick={onPanel} active={panelOpen}>
           <Images />
         </IconButton>

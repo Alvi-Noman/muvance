@@ -61,6 +61,33 @@ export const livekit = {
     );
   },
 
+  /**
+   * A Muvance Chat call's room: no limit on how many people join (Meet rooms set their own cap).
+   * It closes a minute after the last person leaves.
+   */
+  async ensureChatRoom(name: string) {
+    await call('createRoom', () =>
+      rooms().createRoom({ name, maxParticipants: 0, emptyTimeout: 60, departureTimeout: 30 }),
+    );
+  },
+
+  /** A token for someone in a Muvance Chat call (identity: their chat user id). */
+  async chatToken(room: string, identity: string, name: string) {
+    const token = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, {
+      identity,
+      name,
+      ttl: '6h',
+    });
+    token.addGrant({
+      room,
+      roomJoin: true,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: true,
+    });
+    return token.toJwt();
+  },
+
   /** Who is in the call now. An empty list if the call hasn't started. */
   async participants(code: string): Promise<LiveParticipant[]> {
     try {

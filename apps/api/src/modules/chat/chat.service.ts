@@ -51,6 +51,21 @@ export function describeAttachment(a: { name: string; contentType: string; voice
   return `📎 ${a.name}`;
 }
 
+/** A finished call, in words: "Missed voice call", "Video call · 12 min". */
+export function describeCall(call: NonNullable<ChatMessageDoc['call']>) {
+  const kind = call.video ? 'video call' : 'voice call';
+  if (call.outcome === 'missed') return `📞 Missed ${kind}`;
+  if (call.outcome === 'declined') return `📞 Declined ${kind}`;
+  return `📞 ${call.video ? 'Video' : 'Voice'} call · ${callLength(call.seconds)}`;
+}
+
+export function callLength(seconds: number) {
+  if (seconds < 60) return `${Math.max(1, seconds)} sec`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
 export function toMessageDto(doc: ChatMessageDoc): ChatMessageDto {
   const deleted = Boolean(doc.deletedAt);
   return {
@@ -99,6 +114,7 @@ export function toMessageDto(doc: ChatMessageDoc): ChatMessageDto {
         ? { byId: doc.pinnedBy.toHexString(), at: doc.pinnedAt.toISOString() }
         : null,
     linkPreview: deleted ? null : (doc.linkPreview ?? null),
+    call: doc.call ?? null,
   };
 }
 
@@ -302,6 +318,8 @@ export const chatService = {
       authorId: { $ne: me },
       deletedAt: null,
       createdAt: { $gt: since },
+      // A call you talked on isn't something new to read; a missed one is.
+      'call.outcome': { $ne: 'ended' },
     };
     const [unread, mention, last] = await Promise.all([
       collections.chatMessages().countDocuments(unreadFilter, { limit: 100 }),
@@ -315,7 +333,10 @@ export const chatService = {
         .chatMessages()
         .findOne(
           { spaceId: space._id, deletedAt: null },
-          { sort: { createdAt: -1 }, projection: { authorId: 1, text: 1, attachments: 1 } },
+          {
+            sort: { createdAt: -1 },
+            projection: { authorId: 1, text: 1, attachments: 1, call: 1 },
+          },
         ),
     ]);
     return {
@@ -338,6 +359,7 @@ export const chatService = {
             authorId: last.authorId.toHexString(),
             text:
               last.text.slice(0, 200) ||
+              (last.call ? describeCall(last.call) : '') ||
               (last.attachments.length
                 ? `${describeAttachment(last.attachments[0]!)}${last.attachments.length > 1 ? ` +${last.attachments.length - 1}` : ''}`
                 : ''),

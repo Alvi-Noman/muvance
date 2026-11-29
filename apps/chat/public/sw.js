@@ -6,7 +6,10 @@ const SHARE_CACHE = 'muvance-share';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
-/** A new message. Skipped when you're already looking at that conversation. */
+/**
+ * A new message (skipped when you're already looking at that conversation), a call ringing
+ * (skipped when the app is in front: it rings itself), or the "missed call" a ringing call becomes.
+ */
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -18,6 +21,41 @@ self.addEventListener('push', (event) => {
     (async () => {
       const url = data.spaceId ? `/c/${data.spaceId}` : '/';
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      if (data.kind === 'call' || data.kind === 'call-over') {
+        const ringing = data.kind === 'call';
+        const inFront = windows.some((c) => c.focused && c.visibilityState === 'visible');
+        if (ringing && inFront) {
+          // Push messages must show something; the app is already ringing, so this goes quietly.
+          await self.registration.showNotification(data.title || 'Incoming call', {
+            body: data.body || '',
+            tag: data.tag,
+            silent: true,
+            icon: data.icon || '/icons/icon-192.png',
+            badge: '/icons/badge-96.png',
+            data: { url, callId: data.callId },
+          });
+          return;
+        }
+        await self.registration.showNotification(data.title || 'Muvance Chat', {
+          body: data.body || '',
+          tag: data.tag,
+          renotify: ringing,
+          requireInteraction: ringing,
+          silent: !ringing,
+          vibrate: ringing ? [600, 300, 600, 300, 600, 300, 600, 300, 600] : undefined,
+          icon: data.icon || '/icons/icon-192.png',
+          badge: '/icons/badge-96.png',
+          timestamp: Date.now(),
+          actions: ringing
+            ? [
+                { action: 'answer', title: 'Answer' },
+                { action: 'decline', title: 'Decline' },
+              ]
+            : [{ action: 'call-back', title: 'Call back' }],
+          data: { url, callId: data.callId, kind: data.kind },
+        });
+        return;
+      }
       const watching = windows.some(
         (c) => c.focused && c.visibilityState === 'visible' && new URL(c.url).pathname === url,
       );
@@ -39,7 +77,22 @@ self.addEventListener('push', (event) => {
 /** Opens the conversation: in a Muvance Chat window that's already open, if there is one. */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/';
+  const info = event.notification.data || {};
+  if (event.action === 'decline' && info.callId) {
+    event.waitUntil(
+      fetch(`/api/chat/calls/${info.callId}/decline`, { method: 'POST', credentials: 'include' })
+        .then(() => undefined)
+        .catch(() => undefined),
+    );
+    return;
+  }
+  // Answering (the button, or tapping a ringing call) opens the call; "Call back" starts one.
+  let url = info.url || '/';
+  if (info.callId && info.kind !== 'call-over' && event.action !== 'call-back') {
+    url += `?answer=${info.callId}`;
+  } else if (event.action === 'call-back') {
+    url += '?call=back';
+  }
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

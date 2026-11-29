@@ -16,6 +16,8 @@
   --animate-fade-up: fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-slide-in: slide-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-flash: flash 1.8s ease-out both;
+  /* The answer button on an incoming call: a little shake every second or so. */
+  --animate-wiggle: wiggle 1.2s ease-in-out infinite;
 
   @keyframes fade-up {
     from {
@@ -36,6 +38,23 @@
     to {
       opacity: 1;
       translate: 0 0;
+    }
+  }
+
+  @keyframes wiggle {
+    0%,
+    60%,
+    100% {
+      rotate: 0deg;
+    }
+    10%,
+    30%,
+    50% {
+      rotate: -12deg;
+    }
+    20%,
+    40% {
+      rotate: 12deg;
     }
   }
 

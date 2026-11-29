@@ -65,6 +65,7 @@ import {
 } from './chat.service';
 import { chatFiles, INLINE_TYPES } from './files';
 import { firstLink, linkPreviews } from './previews';
+import { chatCalls, chatCallsRouter } from './calls';
 import { chatPush } from './push';
 import { hub } from './hub';
 import { canSendAsMuvance, chatEmail, chatMailer, systemMailer } from './mailer';
@@ -467,6 +468,7 @@ chatRouter.post(
 
 // Everything below needs a sign-in.
 chatRouter.use(requireChatSession);
+chatRouter.use(chatCallsRouter);
 
 // --- You -----------------------------------------------------------------------------------
 
@@ -481,7 +483,7 @@ chatRouter.get('/bootstrap', async (req, res) => {
     chatService.spacesFor(user._id),
     chatService.visiblePeople(user),
   ]);
-  const [saved, pushKey] = await Promise.all([
+  const [saved, pushKey, calls] = await Promise.all([
     collections
       .chatSaved()
       .find({ userId: user._id }, { projection: { messageId: 1 } })
@@ -489,6 +491,7 @@ chatRouter.get('/bootstrap', async (req, res) => {
       .limit(1000)
       .toArray(),
     chatPush.publicKey(),
+    chatCalls.active(spaces.map((s) => new ObjectId(s.id))),
   ]);
   const body: ChatBootstrapDto = {
     me: meDto(user),
@@ -496,6 +499,7 @@ chatRouter.get('/bootstrap', async (req, res) => {
     people: people.map(toPersonDto),
     savedIds: saved.map((s) => s.messageId.toHexString()),
     pushKey,
+    calls,
   };
   res.json(body);
 });

@@ -398,6 +398,22 @@ export interface ChatCodeDoc {
   expiresAt: Date;
 }
 
+/** A voice or video call in a conversation. Its audio and video go through LiveKit (room `room`). */
+export interface ChatCallDoc {
+  _id: ObjectId;
+  spaceId: ObjectId;
+  room: string;
+  video: boolean;
+  startedBy: ObjectId;
+  startedAt: Date;
+  /** When someone other than the caller first joined: talking time counts from here. */
+  answeredAt: Date | null;
+  joinedIds: ObjectId[];
+  declinedIds: ObjectId[];
+  /** Set when the call is over; a conversation has at most one call without it. */
+  endedAt: Date | null;
+}
+
 /** A group conversation ("space") or a direct message between two people. */
 export interface ChatSpaceDoc {
   _id: ObjectId;
@@ -461,6 +477,8 @@ export interface ChatMessageDoc {
     image: string | null;
     siteName: string | null;
   } | null;
+  /** The record a call leaves in the conversation when it ends. */
+  call?: { video: boolean; outcome: 'missed' | 'declined' | 'ended'; seconds: number } | null;
 }
 
 /** A file shared in chat, stored on disk at CHAT_FILES_DIR/<id>. */

@@ -13,6 +13,7 @@ import type {
   ChatSavedDoc,
   ChatFileDoc,
   ChatInviteDoc,
+  ChatCallDoc,
   ChatCodeDoc,
   ChatMemberDoc,
   ChatMessageDoc,
@@ -107,6 +108,7 @@ export const collections = {
   chatSessions: () => getDb().collection<ChatSessionDoc>('chatSessions'),
   chatInvites: () => getDb().collection<ChatInviteDoc>('chatInvites'),
   chatCodes: () => getDb().collection<ChatCodeDoc>('chatCodes'),
+  chatCalls: () => getDb().collection<ChatCallDoc>('chatCalls'),
   chatSpaces: () => getDb().collection<ChatSpaceDoc>('chatSpaces'),
   chatMembers: () => getDb().collection<ChatMemberDoc>('chatMembers'),
   chatMessages: () => getDb().collection<ChatMessageDoc>('chatMessages'),
@@ -291,6 +293,14 @@ async function ensureIndexes(database: Db) {
     database.collection('chatInvites').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection('chatCodes').createIndex({ email: 1 }),
     database.collection('chatCodes').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    // One call at a time per conversation.
+    database
+      .collection('chatCalls')
+      .createIndex(
+        { spaceId: 1 },
+        { unique: true, partialFilterExpression: { endedAt: null }, name: 'one_live_call' },
+      ),
+    database.collection('chatCalls').createIndex({ endedAt: 1, startedAt: 1 }),
     database
       .collection('chatSpaces')
       .createIndex(

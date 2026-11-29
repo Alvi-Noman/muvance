@@ -19,6 +19,7 @@ import { stopPushForSignOut, usePushSetup } from '@/lib/push';
 import { takeShared, type SharedItems } from '@/lib/share';
 import { cn } from '@/lib/utils';
 import { Avatar, IconButton, LogoMark, Menu, MenuItem } from '@/components/ui';
+import { CallLayer } from '@/components/calls/CallLayer';
 import { Conversation } from '@/components/Conversation';
 import { SavedView } from '@/components/SavedView';
 import { SearchResults } from '@/components/SearchResults';
@@ -269,6 +270,7 @@ export function ChatApp() {
         onClose={() => setStatusOpen(false)}
       />
       {shared && <ShareDialog items={shared} onClose={() => setShared(null)} />}
+      <CallLayer />
     </div>
   );
 }

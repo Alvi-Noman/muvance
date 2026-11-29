@@ -48,8 +48,11 @@ export function setSoundOn(on: boolean) {
 
 export const notificationsSupported = () => typeof Notification !== 'undefined';
 
-/** A message's files in words: "🎤 Voice message", "📷 3 photos". */
-export function describeFiles(message: Pick<ChatMessageDto, 'attachments'>) {
+/** A message's files (or the call it records) in words: "🎤 Voice message", "📷 3 photos". */
+export function describeFiles(
+  message: Pick<ChatMessageDto, 'attachments'> & { call?: ChatMessageDto['call'] },
+) {
+  if (message.call) return describeCall(message.call);
   const files = message.attachments;
   if (!files.length) return '';
   if (files[0]!.voice) return '🎤 Voice message';
@@ -62,8 +65,25 @@ export function describeFiles(message: Pick<ChatMessageDto, 'attachments'>) {
   return files.length > 1 ? `📎 ${files.length} files` : `📎 ${files[0]!.name}`;
 }
 
+/** A finished call, in words: "📞 Missed voice call", "📞 Video call · 12 min". */
+export function describeCall(call: NonNullable<ChatMessageDto['call']>) {
+  const kind = call.video ? 'video call' : 'voice call';
+  if (call.outcome === 'missed') return `📞 Missed ${kind}`;
+  if (call.outcome === 'declined') return `📞 Declined ${kind}`;
+  return `📞 ${call.video ? 'Video' : 'Voice'} call · ${callLength(call.seconds)}`;
+}
+
+export function callLength(seconds: number) {
+  if (seconds < 60) return `${Math.max(1, seconds)} sec`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
 /** Plays a sound, and shows a desktop notification when the app isn't in front. */
 export function notifyMessage(qc: QueryClient, message: ChatMessageDto, meId: string) {
+  // A call's record: the call already rang (and push says "Missed call").
+  if (message.call) return;
   const data = qc.getQueryData<ChatBootstrapDto>(keys.bootstrap);
   if (!data) return;
   // Notifications paused.

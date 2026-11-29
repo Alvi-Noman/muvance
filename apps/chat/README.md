@@ -19,6 +19,14 @@ Team and client conversations at `https://chat.muvance.com`, in the style of Goo
 - **Notifications:** push notifications on computers and phones, even with the app closed
   (standard Web Push; the keys are made by the API and kept in MongoDB), unread counts on the tab
   and the app icon, a sound; mute per conversation.
+- **Calls:** voice and video calls in any direct message or group, with no limit on how many people
+  join. Everyone else in the conversation is rung (an incoming-call screen with a ringtone made in
+  the app with Web Audio, and a push notification with Answer / Decline when the app is closed;
+  muted groups and Do not disturb don't ring). Screen sharing on computers, camera switching on
+  phones, and a minimise button to keep chatting during a call. A finished call leaves a record in
+  the conversation ("Missed voice call", "Video call · 12 min") with Call back. Audio and video go
+  through the same LiveKit server as Meet (`/rtc` on chat.muvance.com); the API ends calls nobody
+  answers within 45 seconds, and calls everyone has left.
 - **Search** across messages and file names.
 - **Phones:** hold a message for its actions; installable as an app (Android app in
   `apps/chat-app`, or Add to Home Screen on iPhone); "Share to Muvance Chat" from other apps when

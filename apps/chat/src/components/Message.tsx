@@ -9,19 +9,24 @@ import {
   MessageSquareReply,
   MoreVertical,
   Pencil,
+  Phone,
+  PhoneMissed,
   Pin,
   PinOff,
   Quote,
   SmilePlus,
   Trash2,
+  Video,
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import type { ChatMessageDto, ChatSpaceDto } from '@muvance/shared';
 import { api, errorMessage } from '@/lib/api';
+import { calls } from '@/lib/calls';
 import { patchSpace, personOf, setSaved, upsertMessage, useChat } from '@/lib/data';
 import { isEmojiOnly, plainText, QUICK_REACTIONS, renderMessage } from '@/lib/format';
 import { toEditable, toStored } from '@/lib/mentions';
-import { describeFiles } from '@/lib/notify';
+import { callLength, describeFiles } from '@/lib/notify';
+import { unlockAudio } from '@/lib/ringtone';
 import { cn, longDate, shortDate, timeOf } from '@/lib/utils';
 import { EmojiPicker } from './EmojiPicker';
 import { ForwardDialog } from './dialogs/ForwardDialog';
@@ -250,6 +255,8 @@ export const MessageItem = memo(function MessageItem({
     }, 450);
   };
   const touchEnd = () => window.clearTimeout(press.current);
+
+  if (message.call) return <CallRecord message={message} mine={mine} space={space} />;
 
   if (message.deleted) {
     return (
@@ -553,6 +560,82 @@ export const MessageItem = memo(function MessageItem({
     </div>
   );
 });
+
+/** What a finished call leaves in the conversation, with a button to call again. */
+function CallRecord({
+  message,
+  mine,
+  space,
+}: {
+  message: ChatMessageDto;
+  mine: boolean;
+  space: ChatSpaceDto;
+}) {
+  const { people } = useChat();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const call = message.call!;
+  const kind = call.video ? 'video call' : 'voice call';
+  const Kind = call.video ? 'Video call' : 'Voice call';
+  const missed = call.outcome !== 'ended';
+  const title =
+    call.outcome === 'ended'
+      ? Kind
+      : mine
+        ? Kind
+        : call.outcome === 'declined'
+          ? `Declined ${kind}`
+          : `Missed ${kind}`;
+  const detail =
+    call.outcome === 'ended'
+      ? callLength(call.seconds)
+      : mine
+        ? call.outcome === 'declined'
+          ? 'Declined'
+          : 'No answer'
+        : null;
+  const who = space.kind === 'space' ? personOf(people, message.authorId).name : null;
+  const Icon = call.video ? Video : Phone;
+  return (
+    <div
+      id={`m-${message.id}`}
+      className={cn('flex px-4 py-1.5 sm:px-5', mine ? 'justify-end' : 'justify-start')}
+    >
+      <div className="flex items-center gap-3 rounded-2xl border border-line bg-white py-2 pr-2 pl-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+        <span
+          className={cn(
+            'inline-flex size-9 shrink-0 items-center justify-center rounded-full',
+            missed && !mine ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700',
+          )}
+        >
+          {missed && !mine ? <PhoneMissed className="size-4" /> : <Icon className="size-4" />}
+        </span>
+        <span className="min-w-0">
+          <span className={cn('block text-sm font-medium', missed && !mine && 'text-red-700')}>
+            {title}
+          </span>
+          <span className="block text-xs text-muted">
+            {[who && !mine ? who : null, timeOf(message.createdAt), detail]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            unlockAudio();
+            calls
+              .start(qc, message.spaceId, call.video)
+              .catch((error: unknown) => toast(errorMessage(error)));
+          }}
+          className="ml-2 rounded-full px-3 py-1.5 text-sm font-medium text-accent transition hover:bg-accent-soft"
+        >
+          {mine ? 'Call again' : 'Call back'}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function ActionSheet({
   onClose,

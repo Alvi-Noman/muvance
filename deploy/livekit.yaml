@@ -1,4 +1,5 @@
-# LiveKit: the media server behind meet.muvance.com (audio, video, screen sharing, chat).
+# LiveKit: the media server behind meet.muvance.com and Muvance Chat calls (audio, video, screen
+# sharing).
 # Keys are not in this file: they come from LIVEKIT_KEYS in runtime/livekit.env, which deploy.sh
 # creates on the server the first time.
 #
@@ -14,8 +15,9 @@ rtc:
   # Find the server's public IP and give that to browsers (it's behind Docker's network).
   use_external_ip: true
 room:
-  # 5 people (the API checks that before letting anyone in) + the hidden call recorder.
-  max_participants: 6
+  # No limit by default: Muvance Chat calls take as many people as join. Meet rooms set their own
+  # cap (5 people + the hidden call recorder) when the API creates them.
+  max_participants: 0
   # Close a call 5 minutes after the last person leaves. There is no time limit while people are in it.
   empty_timeout: 300
   departure_timeout: 60

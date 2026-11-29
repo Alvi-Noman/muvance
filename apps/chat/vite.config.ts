@@ -13,6 +13,8 @@ export default defineConfig({
     port: 5177,
     proxy: {
       '/api': 'http://localhost:4000',
+      // Calls: LiveKit, when it runs locally.
+      '/rtc': { target: 'ws://localhost:7880', ws: true },
     },
   },
   test: {

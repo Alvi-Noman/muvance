@@ -6,6 +6,7 @@ import { logger } from './lib/logger';
 import { accounts } from './modules/auth/account';
 import { mailService } from './modules/mail/mail.service';
 import { chatAlerts } from './modules/chat/alerts';
+import { chatCalls } from './modules/chat/calls';
 import { hub } from './modules/chat/hub';
 import { callRecordingsService } from './modules/meet/call-recordings.service';
 import { recordingsService } from './modules/recordings/recordings.service';
@@ -56,6 +57,14 @@ async function main() {
         .run()
         .catch((error: unknown) => logger.warn({ err: error }, 'Chat email alerts failed')),
     60_000,
+  ).unref();
+  // Every 10 seconds: end chat calls nobody answered, or everyone has left.
+  setInterval(
+    () =>
+      void chatCalls
+        .sweep()
+        .catch((error: unknown) => logger.warn({ err: error }, 'Chat call check failed')),
+    10_000,
   ).unref();
   // Hourly: delete chat files that were attached but never sent.
   setInterval(

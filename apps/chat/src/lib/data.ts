@@ -39,7 +39,14 @@ export function useChat() {
   const people = useMemo(() => new Map(data?.people.map((p) => [p.id, p]) ?? []), [data?.people]);
   const savedIds = useMemo(() => new Set(data?.savedIds ?? []), [data?.savedIds]);
   if (!data) throw new Error('useChat before the chat loaded');
-  return { me: data.me, spaces: data.spaces, people, savedIds, pushKey: data.pushKey };
+  return {
+    me: data.me,
+    spaces: data.spaces,
+    people,
+    savedIds,
+    pushKey: data.pushKey,
+    calls: data.calls ?? [],
+  };
 }
 
 export const UNKNOWN_PERSON: ChatPersonDto = {

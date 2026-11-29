@@ -123,6 +123,37 @@ export const chatPushUnsubscribeSchema = z.object({ endpoint: z.url().max(1000) 
 
 export const chatTypingSchema = z.object({ threadId: objectId.nullable().default(null) });
 
+/** Starting a call in a conversation: voice only, or with cameras on. */
+export const chatStartCallSchema = z.object({ video: z.boolean().default(false) });
+
+/** A call going on in a conversation now. */
+export interface ChatCallDto {
+  id: string;
+  spaceId: string;
+  video: boolean;
+  startedBy: string;
+  startedAt: string;
+  /** Everyone who has joined so far (they stop ringing). */
+  joinedIds: string[];
+  /** People who said no (they stop ringing; in a direct message, the call ends). */
+  declinedIds: string[];
+}
+
+/** The record a finished call leaves in the conversation. */
+export interface ChatCallLogDto {
+  video: boolean;
+  /** missed: nobody answered; declined: a direct call was turned down; ended: people talked. */
+  outcome: 'missed' | 'declined' | 'ended';
+  /** How long people were talking, in seconds (0 when nobody answered). */
+  seconds: number;
+}
+
+/** What you need to connect to a call's audio and video. */
+export interface ChatCallJoinDto {
+  call: ChatCallDto;
+  token: string;
+}
+
 export interface ChatPersonDto {
   id: string;
   kind: ChatUserKind;
@@ -227,6 +258,8 @@ export interface ChatMessageDto {
   forwarded: boolean;
   pinned: { byId: string; at: string } | null;
   linkPreview: ChatLinkPreviewDto | null;
+  /** Set on the record a call leaves when it ends ("Missed voice call", "Video call · 12 min"). */
+  call: ChatCallLogDto | null;
 }
 
 export interface ChatBootstrapDto {
@@ -238,6 +271,8 @@ export interface ChatBootstrapDto {
   savedIds: string[];
   /** This server's key for browser push notifications (null: not available). */
   pushKey: string | null;
+  /** Calls going on now in your conversations. */
+  calls: ChatCallDto[];
 }
 
 export interface ChatMessagePage {
@@ -295,7 +330,9 @@ export type ChatEvent =
   | { type: 'typing'; spaceId: string; threadId: string | null; userId: string }
   | { type: 'presence'; userId: string; online: boolean }
   | { type: 'read'; spaceId: string; userId: string; lastReadAt: string }
-  | { type: 'person'; person: ChatPersonDto };
+  | { type: 'person'; person: ChatPersonDto }
+  | { type: 'call'; call: ChatCallDto }
+  | { type: 'call-ended'; callId: string; spaceId: string };
 
 /** The mention token for a person, as stored in message text. */
 export const chatMention = (userId: string) => `<@${userId}>`;

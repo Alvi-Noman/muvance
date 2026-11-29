@@ -2,7 +2,7 @@ import { ObjectId } from 'mongodb';
 import webpush from 'web-push';
 import { env } from '@/config/env';
 import { collections } from '@/db/client';
-import type { ChatMessageDoc, ChatSpaceDoc, ChatUserDoc } from '@/db/types';
+import type { ChatCallDoc, ChatMessageDoc, ChatSpaceDoc, ChatUserDoc } from '@/db/types';
 import { logger } from '@/lib/logger';
 import { describeAttachment, dndOn, plainText } from './chat.service';
 
@@ -15,7 +15,10 @@ export interface ChatPushPayload {
   title: string;
   body: string;
   spaceId: string;
-  messageId: string;
+  messageId?: string;
+  /** A call ringing (the phone rings until it's answered), or the "missed call" it turns into. */
+  kind?: 'message' | 'call' | 'call-over';
+  callId?: string;
   /** Notifications for one conversation replace each other. */
   tag: string;
   icon: string | null;
@@ -73,6 +76,51 @@ export const pushTransport = {
   },
 };
 
+async function sendAll(userIds: ObjectId[], payload: ChatPushPayload) {
+  if (!userIds.length) return;
+  const subs = await collections
+    .chatPushSubscriptions()
+    .find({ userId: { $in: userIds } })
+    .toArray();
+  if (!subs.length) return;
+  const results = await Promise.all(subs.map((s) => pushTransport.send(s, payload)));
+  const gone = subs.filter((_, i) => !results[i]).map((s) => s._id);
+  if (gone.length) await collections.chatPushSubscriptions().deleteMany({ _id: { $in: gone } });
+}
+
+/** Who a call rings: everyone else in the conversation, except people on do-not-disturb and
+ * (in a group) people who muted it. */
+async function ringTargets(call: ChatCallDoc, space: ChatSpaceDoc) {
+  const members = await collections
+    .chatMembers()
+    .find({ spaceId: space._id, userId: { $ne: call.startedBy } })
+    .toArray();
+  const users = await collections
+    .chatUsers()
+    .find(
+      { _id: { $in: members.map((m) => m.userId) }, status: { $ne: 'removed' } },
+      { projection: { dndUntil: 1 } },
+    )
+    .toArray();
+  return users
+    .filter((u) => !dndOn(u))
+    .filter((u) => space.kind === 'dm' || !members.find((m) => m.userId.equals(u._id))?.muted)
+    .map((u) => u._id);
+}
+
+function callPayload(call: ChatCallDoc, space: ChatSpaceDoc, caller: ChatUserDoc) {
+  const kind = call.video ? 'video call' : 'voice call';
+  return {
+    spaceId: space._id.toHexString(),
+    callId: call._id.toHexString(),
+    tag: `call-${call._id.toHexString()}`,
+    icon:
+      caller.teamAvatarAt || caller.avatar ? `/api/chat/avatars/${caller._id.toHexString()}` : null,
+    kind,
+    where: space.kind === 'space' ? ` in ${space.name}` : '',
+  };
+}
+
 export const chatPush = {
   async publicKey() {
     try {
@@ -100,6 +148,48 @@ export const chatPush = {
 
   async unsubscribe(userId: ObjectId, endpoint: string) {
     await collections.chatPushSubscriptions().deleteOne({ endpoint, userId });
+  },
+
+  /** Rings everyone a call is for, on every device they turned notifications on for. */
+  async ring(call: ChatCallDoc, space: ChatSpaceDoc, caller: ChatUserDoc) {
+    try {
+      const p = callPayload(call, space, caller);
+      await sendAll(await ringTargets(call, space), {
+        kind: 'call',
+        title: `Incoming ${p.kind}`,
+        body: `${caller.name}${p.where}`,
+        spaceId: p.spaceId,
+        callId: p.callId,
+        tag: p.tag,
+        icon: p.icon,
+      });
+    } catch (error) {
+      logger.error({ err: error }, 'Could not ring a chat call');
+    }
+  },
+
+  /** A call nobody picked up: the ringing notification becomes "Missed call". */
+  async callOver(call: ChatCallDoc, space: ChatSpaceDoc, caller: ChatUserDoc) {
+    try {
+      const p = callPayload(call, space, caller);
+      const answered = new Set(
+        [...call.joinedIds, ...call.declinedIds].map((id) => id.toHexString()),
+      );
+      const missed = (await ringTargets(call, space)).filter(
+        (id) => !answered.has(id.toHexString()),
+      );
+      await sendAll(missed, {
+        kind: 'call-over',
+        title: `Missed ${p.kind}`,
+        body: `${caller.name}${p.where}`,
+        spaceId: p.spaceId,
+        callId: p.callId,
+        tag: p.tag,
+        icon: p.icon,
+      });
+    } catch (error) {
+      logger.error({ err: error }, 'Could not send a missed call notification');
+    }
   },
 
   /**

@@ -1,8 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ChatBootstrapDto, ChatEvent, ChatMessageDto } from '@muvance/shared';
+import { calls, closeCallNotification, currentCall, removeCall, upsertCall } from './calls';
 import { keys, patchBootstrap, patchPerson, patchSpace, upsertMessage } from './data';
 import { describeFiles, notifyMessage } from './notify';
+import { callSounds } from './ringtone';
 
 /* What's on screen ------------------------------------------------------------------------- */
 
@@ -92,7 +94,8 @@ export function useLiveUpdates(meId: string) {
       }
       upsertMessage(qc, message);
       if (!isNew) return;
-      const fromOthers = message.authorId !== meId;
+      // A call you talked on isn't something new to read; a missed one is.
+      const fromOthers = message.authorId !== meId && message.call?.outcome !== 'ended';
       const watching = isWatching(message.spaceId);
       patchSpace(qc, message.spaceId, (s) => ({
         ...s,
@@ -158,6 +161,24 @@ export function useLiveUpdates(meId: string) {
           break;
         case 'person':
           patchPerson(qc, event.person);
+          break;
+        case 'call': {
+          upsertCall(qc, event.call);
+          const mine = currentCall();
+          if (mine?.callId === event.call.id && event.call.joinedIds.length > 1) calls.answered();
+          // Answered or declined on another of your devices: stop ringing here.
+          if (event.call.joinedIds.includes(meId) || event.call.declinedIds.includes(meId)) {
+            closeCallNotification(event.call.id);
+          }
+          break;
+        }
+        case 'call-ended':
+          removeCall(qc, event.callId);
+          closeCallNotification(event.callId);
+          if (currentCall()?.callId === event.callId) {
+            callSounds.ended();
+            calls.closed(event.callId);
+          }
           break;
       }
     };
