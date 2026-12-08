@@ -44,6 +44,13 @@ export const router = createBrowserRouter([
           import('@/features/leads/PipelinePage').then((m) => ({ Component: m.PipelinePage })),
       },
       {
+        path: 'checkouts',
+        lazy: () =>
+          import('@/features/checkouts/CheckoutsPage').then((m) => ({
+            Component: m.CheckoutsPage,
+          })),
+      },
+      {
         path: 'meetings',
         lazy: () =>
           import('@/features/meetings/MeetingsPage').then((m) => ({ Component: m.MeetingsPage })),

@@ -1,10 +1,16 @@
 import { ObjectId, type Filter, type Sort } from 'mongodb';
 import {
+  GUIDELINE_PRICE,
+  guidelinePaymentStatusLabels,
   leadStageLabels,
+  leadTrackLabels,
   lostReasonLabels,
   meetingTypeLabels,
+  paymentMethodLabels,
+  type GuidelinePaymentInput,
   salesChannelLabels,
   type BulkUpdateLeadsInput,
+  type CheckoutsDto,
   type CreateActivityInput,
   type LeadDetailDto,
   type LeadListDto,
@@ -40,6 +46,9 @@ import {
 } from './leads.helpers';
 
 type ListQuery = z.output<typeof leadListQuerySchema>;
+
+/** A checkout left this long without paying counts as abandoned. */
+const ABANDONED_AFTER_MINUTES = 30;
 type CreateInput = z.output<typeof createLeadSchema>;
 type ScheduleInput = z.output<typeof scheduleMeetingSchema>;
 
@@ -57,7 +66,8 @@ const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
 function buildFilter(query: Omit<ListQuery, 'page' | 'pageSize' | 'sort'>, actor: UserDoc) {
   const filter: Filter<LeadDoc> = {};
   if (query.stage) filter.stage = query.stage;
-  else if (query.excludeLost) filter.stage = { $ne: 'lost' };
+  else if (query.excludeLost) filter.stage = { $nin: ['lost', 'disqualified'] };
+  if (query.track) filter.track = query.track;
   if (query.tag) filter.tags = query.tag;
   if (query.assignee === 'me') filter.assigneeId = actor._id;
   else if (query.assignee === 'unassigned') filter.assigneeId = null;
@@ -199,6 +209,11 @@ export const leadsService = {
       set[`discovery.${key}`] = value;
     for (const [key, value] of Object.entries(input.offer ?? {})) set[`offer.${key}`] = value;
     if (assignee !== undefined) set.assigneeId = assignee?._id ?? null;
+    for (const [key, value] of Object.entries(input.trial ?? {})) set[`trial.${key}`] = value;
+    if (input.trial?.adAccess !== undefined && input.trial.adAccess !== !!lead.trial?.adAccess) {
+      set['trial.adAccessAt'] = input.trial.adAccess ? new Date() : null;
+    }
+    if (input.track !== undefined && input.track !== (lead.track ?? null)) set.track = input.track;
     if (lead.stage === 'lost' && input.lostNote !== undefined && !input.stage)
       set.lostNote = input.lostNote;
 
@@ -221,8 +236,28 @@ export const leadsService = {
         .map((key) => CONTACT_LABELS[key]);
       if (input.discovery && Object.keys(input.discovery).length) edited.push('the discovery form');
       if (input.offer && Object.keys(input.offer).length) edited.push('the offer');
+      const trialFields = Object.keys(input.trial ?? {}).filter((k) => k !== 'adAccess');
+      if (trialFields.length) edited.push('the test campaign');
       if (edited.length)
         await logActivity(lead._id, 'updated', `Updated ${edited.join(', ')}`, actor._id);
+      if (set['trial.adAccessAt'] !== undefined) {
+        await logActivity(
+          lead._id,
+          'updated',
+          input.trial!.adAccess
+            ? 'Ad account access received'
+            : 'Ad account access marked as not received',
+          actor._id,
+        );
+      }
+      if (set.track !== undefined) {
+        await logActivity(
+          lead._id,
+          'updated',
+          input.track ? `Marked as ${leadTrackLabels[input.track].toLowerCase()}` : 'Track cleared',
+          actor._id,
+        );
+      }
 
       if (assignee !== undefined && !lead.assigneeId?.equals(assignee?._id ?? null)) {
         await logActivity(
@@ -240,6 +275,7 @@ export const leadsService = {
       lead = await changeStage(lead, input.stage, actor._id, {
         lostReason: input.lostReason,
         lostNote: input.lostNote,
+        note: input.disqualifyNote,
       });
     }
     return (await toLeadDtos([lead]))[0]!;
@@ -323,16 +359,111 @@ export const leadsService = {
     );
     await refreshNextMeeting(lead._id);
 
-    const next: LeadStage | null =
-      input.type === 'proposal' &&
-      ['discovery_booked', 'discovery_done', 'team_review', 'lost'].includes(lead.stage)
-        ? 'proposal_booked'
-        : input.type === 'discovery' && lead.stage === 'lost'
-          ? 'discovery_booked'
-          : null;
-    if (next) await changeStage(lead, next, actor._id);
+    // Scheduling a meeting moves the lead to the stage that waits for it.
+    const movesFrom: Record<typeof input.type, LeadStage[]> = {
+      discovery: ['lost', 'disqualified'],
+      proposal: [
+        'discovery_booked',
+        'discovery_done',
+        'ad_access',
+        'test_running',
+        'team_review',
+        'disqualified',
+        'lost',
+      ],
+      intake: ['discovery_booked', 'disqualified', 'guideline_offered', 'lost'],
+      presentation: [
+        'guideline_offered',
+        'intake_booked',
+        'guideline_prep',
+        'disqualified',
+        'lost',
+      ],
+    };
+    const stageFor: Record<typeof input.type, LeadStage> = {
+      discovery: 'discovery_booked',
+      proposal: 'proposal_booked',
+      intake: 'intake_booked',
+      presentation: 'presentation_booked',
+    };
+    if (movesFrom[input.type].includes(lead.stage)) {
+      const moved = await changeStage(lead, stageFor[input.type], actor._id);
+      // A new call after the call back means they turned out to be an established business.
+      if (input.type === 'discovery' && lead.stage === 'disqualified') {
+        await collections.leads().updateOne({ _id: moved._id }, { $set: { track: 'established' } });
+      }
+    }
 
     return (await toMeetingDtos([meeting]))[0]!;
+  },
+
+  /**
+   * Records the Growth Guideline payment: confirms one they sent from the checkout, records one
+   * made another way, or agrees they pay after the presentation.
+   */
+  async setGuidelinePayment(id: string, input: GuidelinePaymentInput, actor: UserDoc) {
+    let lead = await findLead(id);
+    const now = new Date();
+    const current = lead.guideline ?? {};
+    const set: Record<string, unknown> = {
+      'guideline.payment': input.status,
+      'guideline.amount': input.amount ?? current.amount ?? GUIDELINE_PRICE,
+      updatedAt: now,
+    };
+    if (input.method !== undefined) set['guideline.method'] = input.method;
+    if (input.reference !== undefined) set['guideline.reference'] = input.reference;
+    set['guideline.paidAt'] = input.status === 'paid' ? (current.paidAt ?? now) : null;
+    if (!lead.track) set.track = 'early_stage';
+    lead =
+      (await collections
+        .leads()
+        .findOneAndUpdate({ _id: lead._id }, { $set: set }, { returnDocument: 'after' })) ?? lead;
+
+    const amount = `৳${(set['guideline.amount'] as number).toLocaleString('en-US')}`;
+    const method = lead.guideline?.method
+      ? ` by ${paymentMethodLabels[lead.guideline.method]}`
+      : '';
+    const reference = lead.guideline?.reference ? ` (${lead.guideline.reference})` : '';
+    const body =
+      input.status === 'paid'
+        ? `Guideline payment of ${amount} received${method}${reference}`
+        : input.status === 'pay_later'
+          ? 'Agreed: they pay for the guideline after the presentation'
+          : `Guideline payment set to “${guidelinePaymentStatusLabels[input.status]}”`;
+    await logActivity(lead._id, 'updated', body, actor._id);
+
+    // Once paid (or agreed to pay later), a lead still at the payment step can book its intake.
+    if (
+      (input.status === 'paid' || input.status === 'pay_later') &&
+      (lead.stage === 'disqualified' || lead.stage === 'lost')
+    ) {
+      lead = await changeStage(lead, 'guideline_offered', actor._id);
+    }
+    return (await toLeadDtos([lead]))[0]!;
+  },
+
+  /**
+   * The guideline checkout lists: payments people say they sent (to check), checkouts started
+   * but not paid (to call back), and people who pay after the presentation.
+   */
+  async checkouts(): Promise<CheckoutsDto> {
+    // Someone still on the payment step isn't "abandoned" yet.
+    const settled = new Date(Date.now() - ABANDONED_AFTER_MINUTES * 60_000);
+    const find = (filter: Filter<LeadDoc>, sort: Sort) =>
+      collections.leads().find(filter).sort(sort).limit(300).toArray().then(toLeadDtos);
+    const [toCheck, abandoned, payLater] = await Promise.all([
+      find({ 'guideline.payment': 'claimed' }, { updatedAt: -1 }),
+      find(
+        {
+          'guideline.payment': { $in: ['unpaid', null] },
+          'guideline.checkoutStartedAt': { $lte: settled },
+          stage: { $ne: 'lost' },
+        },
+        { 'guideline.checkoutStartedAt': -1 },
+      ),
+      find({ 'guideline.payment': 'pay_later', stage: { $ne: 'lost' } }, { updatedAt: -1 }),
+    ]);
+    return { toCheck, abandoned, payLater };
   },
 
   async tags() {
@@ -354,6 +485,8 @@ export const leadsService = {
       'Business',
       'Website',
       'Stage',
+      'Track',
+      'Guideline payment',
       'Lost reason',
       'Business type',
       'Products',
@@ -383,6 +516,8 @@ export const leadsService = {
       l.businessName,
       l.website,
       leadStageLabels[l.stage],
+      l.track ? leadTrackLabels[l.track] : '',
+      l.track === 'early_stage' ? guidelinePaymentStatusLabels[l.guideline.payment] : '',
       l.lostReason ? lostReasonLabels[l.lostReason] : '',
       l.discovery.businessType,
       l.discovery.products.map(describeProduct).join('; '),

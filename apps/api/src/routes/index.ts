@@ -10,6 +10,7 @@ import { activityRouter, browserActivityRouter } from '@/modules/monitoring/moni
 import { availabilityRouter, bookingsRouter } from '@/modules/bookings/bookings.routes';
 import { dashboardRouter } from '@/modules/dashboard/dashboard.routes';
 import { devicesRouter } from '@/modules/devices/devices.routes';
+import { guidelineRouter } from '@/modules/guideline/guideline.routes';
 import { healthRouter } from '@/modules/health/health.routes';
 import { leadsRouter } from '@/modules/leads/leads.routes';
 import { metaRouter } from '@/modules/meta/meta.routes';
@@ -30,6 +31,7 @@ export const apiRouter = Router();
 apiRouter.use('/health', healthRouter);
 apiRouter.use('/availability', availabilityRouter);
 apiRouter.use('/bookings', bookingsRouter);
+apiRouter.use('/guideline', guidelineRouter);
 apiRouter.use('/auth/browser', browserAuthRouter);
 // Muvance Browser's uploads (Bearer token) come before the managers' routes (cookie).
 apiRouter.use('/activity/browser', browserActivityRouter);

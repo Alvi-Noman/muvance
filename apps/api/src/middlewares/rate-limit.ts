@@ -45,3 +45,13 @@ export const applicationLimiter = rateLimit({
   message,
   skip: () => isTest,
 });
+
+/** The guideline checkout's three steps (details, payment, meeting time): 30 per hour per IP. */
+export const checkoutLimiter = rateLimit({
+  windowMs: 60 * 60_000,
+  limit: 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message,
+  skip: () => isTest,
+});

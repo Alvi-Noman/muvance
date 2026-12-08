@@ -5,7 +5,9 @@ import {
   meetingStatusLabels,
   meetingTypeLabels,
   updateMeetingSchema,
+  type LeadStage,
   type MeetingStatus,
+  type MeetingType,
 } from '@muvance/shared';
 import { collections, isDuplicateKeyError } from '@/db/client';
 import type { MeetingDoc } from '@/db/types';
@@ -81,12 +83,16 @@ meetingsRouter.patch(
       );
       await refreshNextMeeting(meeting.leadId);
 
-      // Finishing the discovery call moves the lead on to "Discovery done".
-      if ((meeting.type ?? 'discovery') === 'discovery' && status === 'completed') {
+      // Finishing a meeting moves the lead on to the step after it.
+      const after: Partial<Record<MeetingType, [LeadStage, LeadStage]>> = {
+        discovery: ['discovery_booked', 'discovery_done'],
+        intake: ['intake_booked', 'guideline_prep'],
+        presentation: ['presentation_booked', 'guideline_delivered'],
+      };
+      const step = after[meeting.type ?? 'discovery'];
+      if (step && status === 'completed') {
         const lead = await collections.leads().findOne({ _id: meeting.leadId });
-        if (lead?.stage === 'discovery_booked') {
-          await changeStage(lead, 'discovery_done', currentUser(req)._id);
-        }
+        if (lead?.stage === step[0]) await changeStage(lead, step[1], currentUser(req)._id);
       }
     }
     res.json((await toMeetingDtos([updated]))[0]);

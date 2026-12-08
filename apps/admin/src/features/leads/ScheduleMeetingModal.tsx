@@ -79,7 +79,7 @@ function ScheduleForm({
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-neutral-800">Meeting</legend>
         <div className="grid grid-cols-2 gap-2">
-          {(['proposal', 'discovery'] as const).map((t) => (
+          {(['discovery', 'proposal', 'intake', 'presentation'] as const).map((t) => (
             <button
               key={t}
               type="button"
@@ -140,7 +140,7 @@ function ScheduleForm({
           <span className="font-medium text-neutral-900">
             {formatDateTime(startsAt!.toISOString())}
           </span>
-          .{type === 'proposal' && ' The lead moves to "Proposal booked".'}
+          .
         </p>
       )}
       {schedule.isError && (

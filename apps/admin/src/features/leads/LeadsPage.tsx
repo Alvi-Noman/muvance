@@ -3,9 +3,10 @@ import { ChevronLeft, ChevronRight, Download, Plus, Search, Users, UserX, X } fr
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import {
+  disqualifiableStages,
   leadSorts,
   lostReasonLabels,
-  openStages,
+  meetingTypeShortLabels,
   type LeadDto,
   type LeadListQuery,
   type LeadStage,
@@ -30,7 +31,8 @@ import {
 import { LeadFormModal } from './LeadFormModal';
 import { LostReasonModal } from './LostReasonModal';
 import { useBulkUpdate, useLeads, useMoveLead, useTags } from './leads-api';
-import { StageBadge } from './stage-badges';
+import { DisqualifyModal } from './OnboardingModals';
+import { StageBadge, TrackBadge } from './stage-badges';
 import { stageOptions } from './stages';
 
 const sortLabels: Record<(typeof leadSorts)[number], string> = {
@@ -96,6 +98,7 @@ export function LeadsPage() {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filtered = !!(query.q || query.stage || query.tag);
   const lostView = query.stage === 'lost';
+  const callBackView = query.stage === 'disqualified';
   const allSelected = items.length > 0 && items.every((l) => selected.has(l.id));
 
   const toggle = (id: string) =>
@@ -156,8 +159,9 @@ export function LeadsPage() {
         className="mb-3 inline-flex gap-1 rounded-xl border border-hud/20 bg-void/60 p-1"
       >
         {[
-          { label: 'Active', stage: null, on: !lostView },
-          { label: 'Disqualified', stage: 'lost', on: lostView },
+          { label: 'Active', stage: null, on: !lostView && !callBackView },
+          { label: 'Call back', stage: 'disqualified', on: callBackView },
+          { label: 'Lost', stage: 'lost', on: lostView },
         ].map((tab) => (
           <button
             key={tab.label}
@@ -316,7 +320,9 @@ export function LeadsPage() {
                   <th className="py-3 pr-4">Website</th>
                   <th className="py-3 pr-4">Monthly sales</th>
                   <th className="py-3 pr-4">{lostView ? 'Reason' : 'Stage'}</th>
-                  <th className="py-3 pr-4">{lostView ? 'Disqualified on' : 'Call time'}</th>
+                  <th className="py-3 pr-4">
+                    {lostView ? 'Lost on' : callBackView ? 'Disqualified on' : 'Next meeting'}
+                  </th>
                   <th className="hidden py-3 pr-4 lg:table-cell">Phone</th>
                   <th className={cn('hidden py-3 lg:table-cell', canWrite ? 'pr-2' : 'pr-5')}>
                     Booked on
@@ -366,10 +372,17 @@ export function LeadsPage() {
                       <MonthlySales lead={lead} />
                     </td>
                     <td className="max-w-56 py-3 pr-4">
-                      {lostView ? <LostReason lead={lead} /> : <StageBadge stage={lead.stage} />}
+                      {lostView ? (
+                        <LostReason lead={lead} />
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <StageBadge stage={lead.stage} />
+                          {lead.track && !callBackView && <TrackBadge track={lead.track} />}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 pr-4 whitespace-nowrap text-neutral-700">
-                      {lostView ? (
+                      {lostView || callBackView ? (
                         <DisqualifiedOn lead={lead} />
                       ) : (
                         <>
@@ -377,9 +390,9 @@ export function LeadsPage() {
                             <>
                               <p className="font-medium tabular-nums">
                                 {formatTime(lead.nextMeetingAt)}
-                                {lead.nextMeetingType === 'proposal' && (
+                                {lead.nextMeetingType && lead.nextMeetingType !== 'discovery' && (
                                   <span className="ml-1.5 rounded-md bg-neutral-950 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                                    Proposal
+                                    {meetingTypeShortLabels[lead.nextMeetingType]}
                                   </span>
                                 )}
                               </p>
@@ -453,7 +466,7 @@ export function LeadsPage() {
                             </dd>
                           </div>
                           <div className="min-w-0">
-                            <dt className="text-neutral-400">Disqualified on</dt>
+                            <dt className="text-neutral-400">Lost on</dt>
                             <dd className="text-neutral-700">
                               <DisqualifiedOn lead={lead} />
                             </dd>
@@ -463,7 +476,9 @@ export function LeadsPage() {
                         <>
                           <div className="min-w-0">
                             <dt className="text-neutral-400">
-                              {lead.nextMeetingType === 'proposal' ? 'Proposal' : 'Call time'}
+                              {lead.nextMeetingType && lead.nextMeetingType !== 'discovery'
+                                ? meetingTypeShortLabels[lead.nextMeetingType]
+                                : 'Call time'}
                             </dt>
                             <dd className="font-medium text-neutral-700">
                               {lead.nextMeetingAt
@@ -524,24 +539,18 @@ export function LeadsPage() {
       </Card>
 
       <LeadFormModal open={adding} onClose={() => setAdding(false)} />
-      <LostReasonModal
+      <DisqualifyModal
+        lead={disqualifying}
         open={!!disqualifying}
-        title={disqualifying ? `Disqualify ${disqualifying.name}?` : undefined}
-        description={
-          disqualifying?.nextMeetingAt
-            ? 'They move to Lost and leave this list. Their booked time opens up on the website for someone else.'
-            : 'They move to Lost and leave this list.'
-        }
-        confirmLabel="Disqualify"
         onClose={() => setDisqualifying(null)}
-        onConfirm={(lostReason, lostNote) => {
+        onConfirm={(note) => {
           if (!disqualifying) return;
           const { id, name, nextMeetingAt } = disqualifying;
-          move.mutate({ id, stage: 'lost', lostReason, lostNote });
+          move.mutate({ id, stage: 'disqualified', ...(note && { disqualifyNote: note }) });
           toast.success(
             nextMeetingAt
-              ? `${name} disqualified. Their time is open again.`
-              : `${name} disqualified.`,
+              ? `${name} disqualified. Their time is open again; call them back.`
+              : `${name} disqualified. Call them back.`,
           );
           setDisqualifying(null);
         }}
@@ -586,7 +595,7 @@ function WebsiteLink({ website }: { website: string }) {
   );
 }
 
-/** Row shortcut: disqualify an underqualified lead, which also frees their booked time. */
+/** Row shortcut: disqualify a new or low-revenue business, which frees their booked time. */
 function DisqualifyButton({
   lead,
   onClick,
@@ -596,7 +605,7 @@ function DisqualifyButton({
   onClick: () => void;
   className?: string;
 }) {
-  if (!openStages.includes(lead.stage)) return null;
+  if (!disqualifiableStages.includes(lead.stage)) return null;
   return (
     <button
       type="button"
@@ -629,8 +638,10 @@ function LostReason({ lead }: { lead: LeadDto }) {
   );
 }
 
+/** When they were lost, or disqualified (in the Call back list). */
 function DisqualifiedOn({ lead }: { lead: LeadDto }) {
-  const at = lead.decidedAt ?? lead.updatedAt;
+  const at =
+    (lead.stage === 'disqualified' ? lead.disqualifiedAt : lead.decidedAt) ?? lead.updatedAt;
   return (
     <>
       <p>{formatDate(at)}</p>

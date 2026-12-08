@@ -39,6 +39,9 @@ dashboardRouter.get('/', requirePermission('leads:read'), async (_req, res) => {
     decidedAfterProposal,
     commission,
     recent,
+    paymentsToCheck,
+    abandonedCheckouts,
+    guidelinesSold,
   ] = await Promise.all([
     leads.countDocuments(),
     leads.countDocuments({ createdAt: { $gte: weekAgo } }),
@@ -71,6 +74,15 @@ dashboardRouter.get('/', requirePermission('leads:read'), async (_req, res) => {
       ])
       .toArray(),
     collections.activities().find().sort({ createdAt: -1 }).limit(10).toArray(),
+    leads.countDocuments({ 'guideline.payment': 'claimed' }),
+    leads.countDocuments({
+      'guideline.payment': { $in: ['unpaid', null] },
+      'guideline.checkoutStartedAt': { $lte: new Date(now.getTime() - 30 * 60_000) },
+      stage: { $ne: 'lost' },
+    }),
+    leads.countDocuments({
+      $or: [{ 'guideline.payment': 'paid' }, { stage: 'guideline_delivered' }],
+    }),
   ]);
 
   const byStage = Object.fromEntries(leadStages.map((s) => [s, 0])) as Record<LeadStage, number>;
@@ -99,6 +111,11 @@ dashboardRouter.get('/', requirePermission('leads:read'), async (_req, res) => {
       // Of proposals that got an answer, how many said yes.
       closeRate: ratio(byStage.won, decidedAfterProposal),
       avgCommission: commission[0]?.avg ?? null,
+      toCallBack: byStage.disqualified,
+      testing: byStage.ad_access + byStage.test_running,
+      paymentsToCheck,
+      abandonedCheckouts,
+      guidelinesSold,
     },
     byStage,
     lostReasons: lostByReason,

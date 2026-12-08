@@ -4,7 +4,9 @@ import {
   ArrowRightLeft,
   CalendarCheck,
   CalendarPlus,
+  CircleCheck,
   ExternalLink,
+  KeyRound,
   PartyPopper,
   PencilLine,
   Phone,
@@ -20,8 +22,15 @@ import {
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import {
+  disqualifiableStages,
+  earlyStageStages,
+  establishedStages,
+  guidelinePaymentStatusLabels,
+  leadStageLabels,
+  leadTrackLabels,
   lostReasonLabels,
   meetingTypeLabels,
+  paymentMethodLabels,
   salesChannelLabels,
   salesChannels,
   type ActivityDto,
@@ -32,7 +41,6 @@ import {
   type MeetingDto,
   type MeetingType,
   calculateRoas,
-  openStages,
   partnerStatusLabels,
   partnerStatuses,
   type ProductDto,
@@ -63,24 +71,50 @@ import {
 import {
   useAddActivity,
   useDeleteLead,
+  useGuidelinePayment,
   useLead,
   useUpdateLead,
   useUpdateMeeting,
 } from './leads-api';
 import { LostReasonModal } from './LostReasonModal';
+import {
+  CopyGuidelineLinkButton,
+  DisqualifyModal,
+  GUIDELINE_URL,
+  RecordPaymentModal,
+} from './OnboardingModals';
 import { ScheduleMeetingModal } from './ScheduleMeetingModal';
-import { MeetingStatusBadge, MeetingTypeBadge } from './stage-badges';
-import { stageOptions, stageStyles } from './stages';
+import { MeetingStatusBadge, MeetingTypeBadge, PaymentBadge, TrackBadge } from './stage-badges';
+import { earlyStageSteps, establishedSteps, stageStyles } from './stages';
 import { fromNumber, toNumber, useSyncedForm } from './use-synced-form';
 import { WebsiteVisitsCard } from '@/features/recordings/WebsiteVisitsCard';
 
-type LoseState = LostReason | 'pick' | 'disqualify' | null;
+type LoseState = LostReason | 'pick' | null;
+
+/** Which track's screens to show: its own, or the one its stage belongs to. */
+const isEarlyStage = (lead: LeadDto) =>
+  lead.track === 'early_stage' ||
+  lead.stage === 'disqualified' ||
+  earlyStageStages.includes(lead.stage);
+const isEstablished = (lead: LeadDto) =>
+  lead.track === 'established' || establishedStages.includes(lead.stage);
+
+/** The meeting you'd most likely schedule next at each stage. */
+function nextMeetingType(lead: LeadDto): MeetingType {
+  if (lead.stage === 'discovery_booked' || lead.stage === 'disqualified') return 'discovery';
+  if (lead.stage === 'guideline_offered') return 'intake';
+  if (lead.stage === 'intake_booked' || lead.stage === 'guideline_prep') return 'presentation';
+  if (lead.stage === 'presentation_booked') return 'presentation';
+  return 'proposal';
+}
 
 export function LeadDetailPage() {
   const { id = '' } = useParams();
   const { data, isPending, error } = useLead(id);
   const [schedule, setSchedule] = useState<MeetingType | null>(null);
   const [losing, setLosing] = useState<LoseState>(null);
+  const [disqualifying, setDisqualifying] = useState(false);
+  const [recordingPayment, setRecordingPayment] = useState(false);
   const [params, setParams] = useSearchParams();
 
   if (isPending) return <PageLoader />;
@@ -100,30 +134,37 @@ export function LeadDetailPage() {
   }
 
   const { lead, meetings, activities } = data;
+  const early = isEarlyStage(lead);
   return (
     <>
       <LeadHeader
         lead={lead}
         onLose={() => setLosing('pick')}
-        onDisqualify={() => setLosing('disqualify')}
+        onDisqualify={() => setDisqualifying(true)}
       />
       <NextStep
         lead={lead}
         meetings={meetings}
         onSchedule={setSchedule}
         onLose={(reason) => setLosing(reason ?? 'pick')}
+        onDisqualify={() => setDisqualifying(true)}
+        onRecordPayment={() => setRecordingPayment(true)}
       />
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
+          {early && <GuidelineCard lead={lead} onRecordPayment={() => setRecordingPayment(true)} />}
+          {!early && isEstablished(lead) && lead.stage !== 'discovery_done' && (
+            <TrialCard lead={lead} />
+          )}
           <DiscoveryCard lead={lead} />
-          <OfferCard lead={lead} />
+          {!early && <OfferCard lead={lead} />}
           <Can permission="leads:write">
             <ActivityComposer leadId={lead.id} />
           </Can>
           <Timeline activities={activities} />
         </div>
         <div className="space-y-6">
-          <MeetingsCard meetings={meetings} onSchedule={() => setSchedule('proposal')} />
+          <MeetingsCard meetings={meetings} onSchedule={() => setSchedule(nextMeetingType(lead))} />
           <ContactCard lead={lead} />
           <WebsiteVisitsCard leadId={lead.id} />
         </div>
@@ -136,19 +177,23 @@ export function LeadDetailPage() {
         defaultType={schedule ?? 'proposal'}
         onClose={() => setSchedule(null)}
       />
-      <LoseLead
+      <LoseLead lead={lead} state={losing} onClose={() => setLosing(null)} />
+      <DisqualifyLead
         lead={lead}
         // Arriving from the notification's Disqualify button opens the dialog straight away.
-        state={
-          losing ??
-          (params.get('disqualify') === '1' && openStages.includes(lead.stage)
-            ? 'disqualify'
-            : null)
+        open={
+          disqualifying ||
+          (params.get('disqualify') === '1' && disqualifiableStages.includes(lead.stage))
         }
         onClose={() => {
-          setLosing(null);
+          setDisqualifying(false);
           if (params.has('disqualify')) setParams({}, { replace: true });
         }}
+      />
+      <RecordPaymentModal
+        lead={lead}
+        open={recordingPayment}
+        onClose={() => setRecordingPayment(false)}
       />
     </>
   );
@@ -157,6 +202,14 @@ export function LeadDetailPage() {
 /* ------------------------------------------------------------------ */
 /* Header                                                              */
 /* ------------------------------------------------------------------ */
+
+/** The stage picker, grouped by track. */
+const stageGroups: { label: string; stages: LeadStage[] }[] = [
+  { label: 'Start', stages: ['discovery_booked', 'disqualified'] },
+  { label: leadTrackLabels.established, stages: [...establishedStages] },
+  { label: leadTrackLabels.early_stage, stages: [...earlyStageStages] },
+  { label: 'Closed', stages: ['lost'] },
+];
 
 function LeadHeader({
   lead,
@@ -176,6 +229,7 @@ function LeadHeader({
 
   const changeStage = (stage: LeadStage) => {
     if (stage === 'lost') return onLose();
+    if (stage === 'disqualified') return onDisqualify();
     update.mutate({ stage }, { onSuccess: () => toast.success('Stage updated') });
   };
 
@@ -190,8 +244,9 @@ function LeadHeader({
       </Link>
       <div className="mt-4 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <h1 className="font-serif text-4xl leading-none tracking-tight sm:text-5xl">
+          <h1 className="flex flex-wrap items-center gap-3 font-serif text-4xl leading-none tracking-tight sm:text-5xl">
             {lead.name}
+            {lead.track && <TrackBadge track={lead.track} className="font-sans" />}
           </h1>
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-neutral-600">
             {lead.businessName && (
@@ -216,8 +271,12 @@ function LeadHeader({
               </a>
             )}
             <span className="text-neutral-400">
-              {lead.source === 'website' ? 'Booked on the website' : 'Added manually'} ·{' '}
-              {formatRelative(lead.createdAt)}
+              {lead.source === 'website'
+                ? 'Booked on the website'
+                : lead.source === 'guideline'
+                  ? 'Came from the guideline checkout'
+                  : 'Added manually'}{' '}
+              · {formatRelative(lead.createdAt)}
             </span>
           </div>
         </div>
@@ -238,14 +297,18 @@ function LeadHeader({
               onChange={(e) => changeStage(e.target.value as LeadStage)}
               className="h-10 cursor-pointer appearance-none rounded-xl border border-black/10 bg-white pr-4 pl-7 text-sm font-medium disabled:cursor-default"
             >
-              {stageOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
+              {stageGroups.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.stages.map((stage) => (
+                    <option key={stage} value={stage}>
+                      {leadStageLabels[stage]}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
-          {canWrite && openStages.includes(lead.stage) && (
+          {canWrite && disqualifiableStages.includes(lead.stage) && (
             <Button variant="danger" onClick={onDisqualify}>
               <UserX className="size-4" aria-hidden />
               Disqualify
@@ -304,28 +367,51 @@ function LoseLead({
   onClose: () => void;
 }) {
   const update = useUpdateLead(lead.id);
-  const disqualifying = state === 'disqualify';
   return (
     <LostReasonModal
       open={!!state}
       onClose={onClose}
-      defaultReason={state && state !== 'pick' && !disqualifying ? state : undefined}
-      title={disqualifying ? `Disqualify ${lead.name}?` : undefined}
-      description={
-        disqualifying
-          ? lead.nextMeetingAt
-            ? 'They move to Disqualified. Their booked time opens up on the website for someone else.'
-            : 'They move to Disqualified.'
-          : undefined
-      }
-      confirmLabel={disqualifying ? 'Disqualify' : undefined}
+      defaultReason={state && state !== 'pick' ? state : undefined}
       loading={update.isPending}
       onConfirm={(lostReason, lostNote) =>
         update.mutate(
           { stage: 'lost', lostReason, lostNote },
           {
             onSuccess: () => {
-              toast.success(disqualifying ? 'Disqualified' : 'Marked as lost');
+              toast.success('Marked as lost');
+              onClose();
+            },
+          },
+        )
+      }
+    />
+  );
+}
+
+function DisqualifyLead({
+  lead,
+  open,
+  onClose,
+}: {
+  lead: LeadDto;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const update = useUpdateLead(lead.id);
+  return (
+    <DisqualifyModal
+      lead={lead}
+      open={open}
+      onClose={onClose}
+      loading={update.isPending}
+      onConfirm={(note) =>
+        update.mutate(
+          { stage: 'disqualified', ...(note && { disqualifyNote: note }) },
+          {
+            onSuccess: () => {
+              toast.success(
+                lead.nextMeetingAt ? 'Disqualified. Their time is open again.' : 'Disqualified',
+              );
               onClose();
             },
           },
@@ -339,108 +425,222 @@ function LoseLead({
 /* Next step: guides you through the process                           */
 /* ------------------------------------------------------------------ */
 
-const steps: { stage: LeadStage; label: string }[] = [
-  { stage: 'discovery_booked', label: 'Discovery call' },
-  { stage: 'discovery_done', label: 'Discovery done' },
-  { stage: 'team_review', label: 'Team review' },
-  { stage: 'proposal_booked', label: 'Proposal' },
-  { stage: 'won', label: 'Decision' },
-];
+const taka = (n: number) => `৳${n.toLocaleString('en-US')}`;
 
 function NextStep({
   lead,
   meetings,
   onSchedule,
   onLose,
+  onDisqualify,
+  onRecordPayment,
 }: {
   lead: LeadDto;
   meetings: MeetingDto[];
   onSchedule: (type: MeetingType) => void;
   onLose: (reason?: LostReason) => void;
+  onDisqualify: () => void;
+  onRecordPayment: () => void;
 }) {
   const canWrite = useCan('leads:write');
   const update = useUpdateLead(lead.id);
   const updateMeeting = useUpdateMeeting();
+  const pay = useGuidelinePayment(lead.id);
+  // Read the clock once (for "day N of the test"), not on every render.
+  const [now] = useState(() => Date.now());
   const upcoming = (type: MeetingType) =>
     meetings
       .filter((m) => m.type === type && m.status === 'scheduled')
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+  const missed = (type: MeetingType) =>
+    !upcoming(type) && meetings.some((m) => m.type === type && m.status === 'no_show');
   const discovery = upcoming('discovery');
   const proposal = upcoming('proposal');
-  const missedDiscovery =
-    !discovery && meetings.some((m) => m.type === 'discovery' && m.status === 'no_show');
+  const intake = upcoming('intake');
+  const presentation = upcoming('presentation');
+  const { guideline, trial } = lead;
+  const paid = guideline.payment === 'paid';
 
   const move = (stage: LeadStage, message: string) =>
     update.mutate({ stage }, { onSuccess: () => toast.success(message) });
-  const finishProposal = () => {
-    if (proposal) updateMeeting.mutate({ id: proposal.id, status: 'completed' });
+  const finish = (meeting: MeetingDto | undefined) => {
+    if (meeting) updateMeeting.mutate({ id: meeting.id, status: 'completed' });
   };
+  const setPayment = (status: 'paid' | 'pay_later' | 'unpaid', message: string) =>
+    pay.mutate({ status }, { onSuccess: () => toast.success(message) });
+
+  /** "Mark done" and "No-show" for a scheduled meeting. */
+  const meetingActions = (meeting: MeetingDto, doneLabel: string, doneMessage: string) => (
+    <>
+      <Button
+        onClick={() =>
+          updateMeeting.mutate(
+            { id: meeting.id, status: 'completed' },
+            { onSuccess: () => toast.success(doneMessage) },
+          )
+        }
+      >
+        {doneLabel}
+      </Button>
+      <Button
+        variant="secondary"
+        onClick={() => updateMeeting.mutate({ id: meeting.id, status: 'no_show' })}
+      >
+        They didn&apos;t show up
+      </Button>
+    </>
+  );
+  const at = (m: MeetingDto) => `${formatWhen(m.startsAt)} at ${formatTime(m.startsAt)}`;
 
   let title: ReactNode;
   let body: ReactNode = null;
   let actions: ReactNode = null;
 
   switch (lead.stage) {
+    /* ---------------- Start ---------------- */
     case 'discovery_booked':
       if (discovery) {
-        title = `Discovery call ${formatWhen(discovery.startsAt)} at ${formatTime(discovery.startsAt)}`;
-        body = 'After the call, mark it done and fill in the discovery form below.';
+        title = `Discovery call ${at(discovery)}`;
+        body =
+          'After the call, mark it done and fill in the discovery form. New business or very low revenue? Disqualify them now to free the slot, and call them back.';
         actions = (
           <>
-            <Button
-              onClick={() =>
-                updateMeeting.mutate(
-                  { id: discovery.id, status: 'completed' },
-                  { onSuccess: () => toast.success('Discovery call done') },
-                )
-              }
-            >
-              Mark call done
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => updateMeeting.mutate({ id: discovery.id, status: 'no_show' })}
-            >
-              They didn&apos;t show up
+            {meetingActions(discovery, 'Mark call done', 'Discovery call done')}
+            <Button variant="ghost" onClick={onDisqualify}>
+              Disqualify
             </Button>
           </>
         );
       } else {
-        title = missedDiscovery ? 'They missed the discovery call' : 'No discovery call scheduled';
-        body = missedDiscovery
+        const missedIt = missed('discovery');
+        title = missedIt ? 'They missed the discovery call' : 'No discovery call scheduled';
+        body = missedIt
           ? 'They can rebook on the website (the lead stays open), or you can schedule a call yourself.'
           : 'Schedule the discovery call, or mark the lead as lost.';
         actions = (
           <>
             <Button onClick={() => onSchedule('discovery')}>Schedule discovery call</Button>
-            <Button
-              variant="secondary"
-              onClick={() => onLose(missedDiscovery ? 'no_show' : undefined)}
-            >
+            <Button variant="secondary" onClick={() => onLose(missedIt ? 'no_show' : undefined)}>
               Mark as lost
             </Button>
           </>
         );
       }
       break;
-    case 'discovery_done':
-      title = 'Fill in the discovery form, then send it to the team';
-      body = 'The team uses these numbers to decide the sales target and your percentage.';
+    case 'disqualified':
+      title = 'Call them back: established business or new business?';
+      body = (
+        <>
+          Disqualified{lead.disqualifiedAt ? ` ${formatRelative(lead.disqualifiedAt)}` : ''}.{' '}
+          <strong className="font-medium text-neutral-700">Established</strong> (already selling):
+          book a new call, then get ad account access and run a few days of test campaigns.{' '}
+          <strong className="font-medium text-neutral-700">New business</strong>: offer the{' '}
+          {taka(guideline.amount)} Growth Guideline.
+        </>
+      );
       actions = (
-        <Button onClick={() => move('team_review', 'Sent to team review')}>
-          Send to team review
+        <>
+          <Button onClick={() => onSchedule('discovery')}>
+            <CalendarPlus className="size-4" aria-hidden />
+            Established: schedule a call
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => move('guideline_offered', 'Guideline offered. Send them the link.')}
+          >
+            New business: offer guideline
+          </Button>
+          <Button variant="ghost" onClick={() => onLose('not_interested')}>
+            Not interested
+          </Button>
+        </>
+      );
+      break;
+
+    /* ---------------- Established track ---------------- */
+    case 'discovery_done':
+      title = 'Fill in the discovery form. Does the product have potential?';
+      body =
+        'If it does, ask for access to their ad account so you can run a few days of test campaigns.';
+      actions = (
+        <>
+          <Button onClick={() => move('ad_access', 'Next: get ad account access')}>
+            <KeyRound className="size-4" aria-hidden />
+            Next: ad account access
+          </Button>
+          <Button variant="secondary" onClick={onDisqualify}>
+            It&apos;s a new business
+          </Button>
+          <Button variant="ghost" onClick={() => onLose('not_a_fit')}>
+            Not a fit
+          </Button>
+        </>
+      );
+      break;
+    case 'ad_access':
+      title = trial.adAccess ? 'Ad account access: done' : 'Ad account access: not yet';
+      body = trial.adAccess
+        ? `Received ${trial.adAccessAt ? formatRelative(trial.adAccessAt) : ''}. Start the test campaigns.`
+        : 'Ask them to add Muvance as a partner in their Meta Business Manager, then mark it done.';
+      actions = trial.adAccess ? (
+        <Button
+          onClick={() =>
+            update.mutate(
+              {
+                stage: 'test_running',
+                trial: { startDate: trial.startDate ?? new Date().toISOString().slice(0, 10) },
+              },
+              { onSuccess: () => toast.success('Test campaign started') },
+            )
+          }
+        >
+          Start test campaign
+        </Button>
+      ) : (
+        <Button
+          onClick={() =>
+            update.mutate(
+              { trial: { adAccess: true } },
+              { onSuccess: () => toast.success('Ad account access: done') },
+            )
+          }
+        >
+          <CircleCheck className="size-4" aria-hidden />
+          Access received
         </Button>
       );
       break;
+    case 'test_running': {
+      const day =
+        trial.startDate &&
+        Math.floor((now - Date.parse(`${trial.startDate}T00:00:00`)) / 86_400_000) + 1;
+      title =
+        day && day > 0
+          ? `Test campaign: day ${day}${trial.days ? ` of ${trial.days}` : ''}`
+          : 'Test campaign running';
+      body =
+        'Write what the test shows in the Test campaign section. If the product has potential, send it to the team to agree the offer.';
+      actions = (
+        <>
+          <Button onClick={() => move('team_review', 'Sent to team review')}>
+            Results are in: team review
+          </Button>
+          <Button variant="secondary" onClick={() => onLose('no_potential')}>
+            No potential
+          </Button>
+        </>
+      );
+      break;
+    }
     case 'team_review':
       title = 'Agree the offer with the team';
       body =
-        'Set the sales target and your percentage in the Offer section, then schedule the proposal meeting.';
+        'Look at the test results, set the sales target and your percentage in the Offer section, then schedule the offer meeting.';
       actions = (
         <>
           <Button onClick={() => onSchedule('proposal')}>
             <CalendarPlus className="size-4" aria-hidden />
-            Schedule proposal meeting
+            Schedule offer meeting
           </Button>
           <Button variant="secondary" onClick={() => onLose('not_pitched')}>
             Don&apos;t pitch
@@ -449,9 +649,7 @@ function NextStep({
       );
       break;
     case 'proposal_booked':
-      title = proposal
-        ? `Proposal meeting ${formatWhen(proposal.startsAt)} at ${formatTime(proposal.startsAt)}`
-        : 'Record their answer';
+      title = proposal ? `Offer meeting ${at(proposal)}` : 'Record their answer';
       body = proposal
         ? 'After the meeting, record their answer.'
         : 'Did they say yes to the offer?';
@@ -460,16 +658,16 @@ function NextStep({
           <Button
             className="bg-emerald-600 hover:bg-emerald-500"
             onClick={() => {
-              finishProposal();
-              move('won', 'Won! They’re now a client');
+              finish(proposal);
+              move('won', 'Onboarded! They’re now a client');
             }}
           >
-            They said yes
+            They said yes: onboard
           </Button>
           <Button
             variant="secondary"
             onClick={() => {
-              finishProposal();
+              finish(proposal);
               onLose('declined_offer');
             }}
           >
@@ -487,7 +685,7 @@ function NextStep({
       title = (
         <span className="inline-flex items-center gap-2">
           <PartyPopper className="size-5 text-emerald-600" aria-hidden />
-          Client since {lead.decidedAt ? formatDate(lead.decidedAt) : 'recently'}
+          Onboarded {lead.decidedAt ? `on ${formatDate(lead.decidedAt)}` : 'recently'}
         </span>
       );
       body =
@@ -495,6 +693,136 @@ function NextStep({
           ? `Sales target ${lead.offer.salesTarget != null ? `${formatMoney(lead.offer.salesTarget)}/month` : 'not set'} · ${lead.offer.commissionPercent ?? '–'}% of sales.`
           : 'Add the agreed sales target and percentage in the Offer section.';
       break;
+
+    /* ---------------- Early-stage track ---------------- */
+    case 'guideline_offered':
+      if (guideline.payment === 'claimed') {
+        title = `They say they paid ${taka(guideline.amount)}${guideline.method ? ` by ${paymentMethodLabels[guideline.method]}` : ''}`;
+        body = `From ${guideline.senderNumber || 'an unknown number'}, transaction ${guideline.reference || 'not given'}. Check it arrived, then confirm.`;
+        actions = (
+          <>
+            <Button onClick={() => setPayment('paid', 'Payment confirmed')}>
+              <CircleCheck className="size-4" aria-hidden />
+              Confirm payment
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setPayment('unpaid', 'Marked as not received')}
+            >
+              Not received
+            </Button>
+          </>
+        );
+      } else if (paid || guideline.payment === 'pay_later') {
+        title = 'Schedule the intake meeting';
+        body = paid
+          ? 'Paid. In the intake meeting they tell you about their business. (They may already pick a time on the checkout page.)'
+          : `They pay the ${taka(guideline.amount)} after the presentation. In the intake meeting they tell you about their business.`;
+        actions = (
+          <Button onClick={() => onSchedule('intake')}>
+            <CalendarPlus className="size-4" aria-hidden />
+            Schedule intake meeting
+          </Button>
+        );
+      } else {
+        title = `Waiting for the ${taka(guideline.amount)} payment`;
+        body = guideline.checkoutStartedAt ? (
+          <>
+            They opened the checkout {formatRelative(guideline.checkoutStartedAt)} but didn&apos;t
+            pay. Call them: they can book the intake now and pay after the presentation.
+          </>
+        ) : (
+          <>
+            Send them the payment link ({GUIDELINE_URL.replace('https://', '')}). They pay, then
+            pick a time for the intake meeting themselves.
+          </>
+        );
+        actions = (
+          <>
+            <CopyGuidelineLinkButton variant="primary" />
+            <Button variant="secondary" onClick={onRecordPayment}>
+              Record payment
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setPayment('pay_later', 'They pay after the presentation')}
+            >
+              Pay after presentation
+            </Button>
+            <Button variant="ghost" onClick={() => onLose('not_interested')}>
+              Not interested
+            </Button>
+          </>
+        );
+      }
+      break;
+    case 'intake_booked':
+      if (intake) {
+        title = `Intake meeting ${at(intake)}`;
+        body =
+          'They tell you about their business: products, prices, customers and goals. Note it in the discovery form.';
+        actions = meetingActions(intake, 'Intake done', 'Intake done. Now prepare the guideline.');
+      } else {
+        title = missed('intake') ? 'They missed the intake meeting' : 'No intake meeting scheduled';
+        body = 'Schedule the intake meeting, or mark it done if it already happened.';
+        actions = (
+          <>
+            <Button onClick={() => onSchedule('intake')}>Schedule intake meeting</Button>
+            <Button variant="secondary" onClick={() => move('guideline_prep', 'Intake done')}>
+              Intake done
+            </Button>
+          </>
+        );
+      }
+      break;
+    case 'guideline_prep':
+      title = 'Prepare their growth guideline';
+      body =
+        'Take a few days to put the guideline and presentation together, then schedule the presentation.';
+      actions = (
+        <Button onClick={() => onSchedule('presentation')}>
+          <CalendarPlus className="size-4" aria-hidden />
+          Schedule presentation
+        </Button>
+      );
+      break;
+    case 'presentation_booked':
+      title = presentation ? `Presentation ${at(presentation)}` : 'Present the guideline';
+      body = paid
+        ? 'Present the guideline. After the meeting, mark it done.'
+        : `They still need to pay ${taka(guideline.amount)} (${guidelinePaymentStatusLabels[guideline.payment].toLowerCase()}). Collect it after the presentation.`;
+      actions = presentation ? (
+        meetingActions(presentation, 'Presentation done', 'Guideline delivered')
+      ) : (
+        <>
+          <Button onClick={() => move('guideline_delivered', 'Guideline delivered')}>
+            Presentation done
+          </Button>
+          <Button variant="secondary" onClick={() => onSchedule('presentation')}>
+            Reschedule
+          </Button>
+        </>
+      );
+      break;
+    case 'guideline_delivered':
+      title = (
+        <span className="inline-flex items-center gap-2">
+          <PartyPopper className="size-5 text-emerald-600" aria-hidden />
+          Guideline delivered
+          {guideline.deliveredAt ? ` on ${formatDate(guideline.deliveredAt)}` : ''}
+        </span>
+      );
+      body = paid
+        ? `Paid ${taka(guideline.amount)}. When the business grows, it can move to the established track.`
+        : `Payment due: ${taka(guideline.amount)}.`;
+      actions = !paid && (
+        <Button onClick={onRecordPayment}>
+          <CircleCheck className="size-4" aria-hidden />
+          Record payment
+        </Button>
+      );
+      break;
+
     case 'lost':
       title = `Lost: ${lead.lostReason ? lostReasonLabels[lead.lostReason] : 'no reason given'}`;
       body = (
@@ -512,13 +840,15 @@ function NextStep({
       break;
   }
 
-  const current = lead.stage === 'lost' ? -1 : steps.findIndex((s) => s.stage === lead.stage);
+  const steps = isEarlyStage(lead) ? earlyStageSteps : establishedSteps;
+  const current = steps.findIndex((s) => s.stage === lead.stage);
+  const done = lead.stage === 'won' || lead.stage === 'guideline_delivered';
 
   return (
     <Card
       className={cn(
         'overflow-hidden',
-        lead.stage === 'won' && 'border-emerald-200',
+        done && 'border-emerald-200',
         lead.stage === 'lost' && 'bg-neutral-50',
       )}
     >
@@ -529,12 +859,10 @@ function NextStep({
               key={step.stage}
               aria-current={i === current ? 'step' : undefined}
               className={cn(
-                'flex-1 border-r border-black/[0.06] px-3 py-2.5 text-center text-xs font-medium last:border-r-0',
+                'flex-1 border-r border-black/[0.06] px-2 py-2.5 text-center text-xs font-medium last:border-r-0',
                 i < current && 'bg-neutral-950/[0.03] text-neutral-500',
                 i === current &&
-                  (lead.stage === 'won'
-                    ? 'bg-emerald-50 text-emerald-800'
-                    : 'bg-neutral-950 text-white'),
+                  (done ? 'bg-emerald-50 text-emerald-800' : 'bg-neutral-950 text-white'),
                 i > current && 'text-neutral-400',
               )}
             >
@@ -547,13 +875,214 @@ function NextStep({
       <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-medium tracking-[0.12em] text-neutral-400 uppercase">
-            {lead.stage === 'won' || lead.stage === 'lost' ? 'Outcome' : 'Next step'}
+            {done || lead.stage === 'lost' ? 'Outcome' : 'Next step'}
           </p>
           <p className="mt-1 font-semibold">{title}</p>
           {body && <p className="mt-1 text-sm text-neutral-500">{body}</p>}
         </div>
-        {canWrite && actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
+        {canWrite && actions && (
+          <div className="flex shrink-0 flex-wrap gap-2 sm:max-w-[55%] sm:justify-end">
+            {actions}
+          </div>
+        )}
       </div>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Test campaign (established) and guideline payment (early-stage)     */
+/* ------------------------------------------------------------------ */
+
+function TrialCard({ lead }: { lead: LeadDto }) {
+  const canWrite = useCan('leads:write');
+  const update = useUpdateLead(lead.id);
+  const form = useSyncedForm({
+    startDate: lead.trial.startDate ?? '',
+    days: fromNumber(lead.trial.days),
+    budget: fromNumber(lead.trial.budget),
+    results: lead.trial.results,
+  });
+  const v = form.values;
+
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    update.mutate(
+      {
+        trial: {
+          startDate: v.startDate || null,
+          days: toNumber(v.days),
+          budget: toNumber(v.budget),
+          results: v.results,
+        },
+      },
+      { onSuccess: () => toast.success('Test campaign saved') },
+    );
+  };
+
+  return (
+    <Card>
+      <CardHeader
+        title="Test campaign"
+        description="A few days of ads in their account, to see if the product has potential before the offer."
+      />
+      <div className="flex items-center justify-between gap-4 border-b border-black/[0.06] px-5 py-4">
+        <div>
+          <p className="text-sm font-medium text-neutral-800">Ad account access</p>
+          <p className="text-xs text-neutral-500">
+            {lead.trial.adAccess
+              ? `Done${lead.trial.adAccessAt ? ` · ${formatDateTime(lead.trial.adAccessAt)}` : ''}`
+              : 'Not yet'}
+          </p>
+        </div>
+        <div
+          role="group"
+          aria-label="Ad account access"
+          className="inline-flex rounded-xl border border-black/10 p-1"
+        >
+          {[
+            { label: 'Not yet', value: false },
+            { label: 'Done', value: true },
+          ].map((o) => (
+            <button
+              key={o.label}
+              type="button"
+              disabled={!canWrite}
+              aria-pressed={lead.trial.adAccess === o.value}
+              onClick={() =>
+                lead.trial.adAccess !== o.value && update.mutate({ trial: { adAccess: o.value } })
+              }
+              className={cn(
+                'rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors',
+                lead.trial.adAccess === o.value
+                  ? o.value
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-neutral-950 text-white'
+                  : 'text-neutral-500 hover:text-neutral-900',
+              )}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <form onSubmit={save} className="space-y-4 p-5">
+        <fieldset disabled={!canWrite} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Started on">
+              {(p) => (
+                <Input
+                  {...p}
+                  type="date"
+                  value={v.startDate}
+                  onChange={(e) => form.set('startDate', e.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="Run for">
+              {(p) => (
+                <SuffixInput
+                  {...p}
+                  suffix="days"
+                  className="pr-14"
+                  type="number"
+                  min={1}
+                  max={60}
+                  inputMode="numeric"
+                  value={v.days}
+                  onChange={(e) => form.set('days', e.target.value)}
+                />
+              )}
+            </Field>
+            <MoneyField
+              label="Test budget"
+              value={v.budget}
+              onChange={(x) => form.set('budget', x)}
+            />
+          </div>
+          <Field
+            label="What the test showed"
+            hint="Spend, orders, cost per purchase, ROAS, and what you think of the product."
+          >
+            {(p) => (
+              <Textarea
+                {...p}
+                rows={3}
+                value={v.results}
+                onChange={(e) => form.set('results', e.target.value)}
+              />
+            )}
+          </Field>
+        </fieldset>
+        {canWrite && (
+          <SaveBar
+            dirty={form.dirty}
+            onReset={form.reset}
+            loading={update.isPending}
+            label="Save test campaign"
+          />
+        )}
+      </form>
+    </Card>
+  );
+}
+
+function GuidelineCard({ lead, onRecordPayment }: { lead: LeadDto; onRecordPayment: () => void }) {
+  const canWrite = useCan('leads:write');
+  const pay = useGuidelinePayment(lead.id);
+  const { guideline: g } = lead;
+  const rows: [string, ReactNode][] = [
+    ['Amount', taka(g.amount)],
+    ['Status', <PaymentBadge key="s" status={g.payment} />],
+  ];
+  if (g.method) rows.push(['Paid by', paymentMethodLabels[g.method]]);
+  if (g.senderNumber) rows.push(['From', g.senderNumber]);
+  if (g.reference) rows.push(['Transaction', g.reference]);
+  if (g.paidAt) rows.push(['Confirmed', formatDateTime(g.paidAt)]);
+  if (g.checkoutStartedAt) rows.push(['Opened checkout', formatDateTime(g.checkoutStartedAt)]);
+
+  return (
+    <Card>
+      <CardHeader
+        title="Growth Guideline"
+        description="For early-stage businesses: a guideline on how to grow over the next few months."
+        action={canWrite && g.payment !== 'paid' && <CopyGuidelineLinkButton />}
+      />
+      <dl className="grid gap-x-6 gap-y-3 px-5 pb-5 text-sm sm:grid-cols-2">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-center justify-between gap-3">
+            <dt className="text-neutral-500">{label}</dt>
+            <dd className="text-right font-medium text-neutral-900">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {canWrite && g.payment !== 'paid' && (
+        <div className="flex flex-wrap gap-2 border-t border-black/[0.06] px-5 py-4">
+          {g.payment === 'claimed' ? (
+            <Button size="sm" onClick={() => pay.mutate({ status: 'paid' })}>
+              Confirm payment
+            </Button>
+          ) : (
+            <Button size="sm" onClick={onRecordPayment}>
+              Record payment
+            </Button>
+          )}
+          {g.payment !== 'pay_later' && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                pay.mutate(
+                  { status: 'pay_later' },
+                  { onSuccess: () => toast.success('They pay after the presentation') },
+                )
+              }
+            >
+              Pay after presentation
+            </Button>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
@@ -1150,7 +1679,10 @@ function OfferCard({ lead }: { lead: LeadDto }) {
 
   return (
     <Card>
-      <CardHeader title="Offer" description="Decided with the team before the proposal meeting." />
+      <CardHeader
+        title="Offer"
+        description="Decided with the team after the test campaign, before the offer meeting."
+      />
       <form onSubmit={save} className="space-y-4 p-5">
         <fieldset disabled={!canWrite} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">

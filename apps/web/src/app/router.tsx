@@ -20,6 +20,22 @@ export const router = createBrowserRouter([
       },
     ],
   },
+  // Growth Guideline checkout: sent to early-stage businesses, not linked, hidden from search.
+  {
+    path: '/guideline',
+    // The header button scrolls to the checkout (#checkout) instead of booking a call.
+    element: (
+      <BookingTargetContext value="checkout">
+        <RootLayout minimal ctaLabel="Get the guideline" />
+      </BookingTargetContext>
+    ),
+    children: [
+      {
+        index: true,
+        lazy: () => import('@/pages/GuidelinePage').then((m) => ({ Component: m.GuidelinePage })),
+      },
+    ],
+  },
   {
     path: '/',
     element: <RootLayout />,

@@ -7,6 +7,11 @@ import {
   Percent,
   Sparkles,
   Users,
+  PhoneCall,
+  FlaskConical,
+  Wallet,
+  ShoppingBag,
+  BookOpenCheck,
 } from 'lucide-react';
 import { Link } from 'react-router';
 import {
@@ -155,7 +160,7 @@ export function DashboardPage() {
           hint="Discovery done or in review"
         />
         <Stat
-          label="Clients won"
+          label="Clients onboarded"
           value={formatNumber(totals.clients)}
           icon={<Handshake className="size-4" />}
           to="/leads?stage=won"
@@ -166,6 +171,48 @@ export function DashboardPage() {
           value={totals.avgCommission == null ? '–' : `${Number(totals.avgCommission.toFixed(1))}%`}
           icon={<Percent className="size-4" />}
           hint="Agreed with won clients"
+        />
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat
+          label="To call back"
+          value={formatNumber(totals.toCallBack)}
+          icon={<PhoneCall className="size-4" />}
+          to="/leads?stage=disqualified"
+          tone={totals.toCallBack ? 'bg-rose-50 text-rose-700' : undefined}
+          hint="Disqualified, not sorted yet"
+        />
+        <Stat
+          label="Test campaigns"
+          value={formatNumber(totals.testing)}
+          icon={<FlaskConical className="size-4" />}
+          to="/pipeline"
+          tone="bg-cyan-50 text-cyan-700"
+          hint="Getting ad access or testing"
+        />
+        <Stat
+          label="Payments to check"
+          value={formatNumber(totals.paymentsToCheck)}
+          icon={<Wallet className="size-4" />}
+          to="/checkouts"
+          tone={totals.paymentsToCheck ? 'bg-amber-50 text-amber-700' : undefined}
+          hint="Guideline payments"
+        />
+        <Stat
+          label="Abandoned checkouts"
+          value={formatNumber(totals.abandonedCheckouts)}
+          icon={<ShoppingBag className="size-4" />}
+          to="/checkouts"
+          tone={totals.abandonedCheckouts ? 'bg-rose-50 text-rose-700' : undefined}
+          hint="Call them back"
+        />
+        <Stat
+          label="Guidelines sold"
+          value={formatNumber(totals.guidelinesSold)}
+          icon={<BookOpenCheck className="size-4" />}
+          to="/pipeline?track=early_stage"
+          tone="bg-lime-50 text-lime-800"
         />
       </div>
 

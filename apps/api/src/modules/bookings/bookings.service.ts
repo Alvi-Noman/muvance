@@ -71,6 +71,24 @@ async function slotsByStatus(rules: AvailabilitySettings) {
   };
 }
 
+/**
+ * Checks that a time from the website is still bookable (inside the booking hours and free),
+ * and returns when that call would end.
+ */
+export async function assertBookable(startsAt: Date) {
+  const rules = await settingsService.getAvailability();
+  const endsAt = new Date(startsAt.getTime() + rules.durationMinutes * MINUTE);
+  if (
+    !candidateSlots(rules, await settingsService.blockedWindows()).includes(
+      startsAt.toISOString(),
+    ) ||
+    (await overlapsScheduledMeeting(startsAt, endsAt))
+  ) {
+    throw HttpError.conflict('Sorry, that time is no longer available. Please pick another.');
+  }
+  return endsAt;
+}
+
 export const bookingsService = {
   async getAvailability(): Promise<Availability> {
     const rules = await settingsService.getAvailability();
@@ -87,17 +105,8 @@ export const bookingsService = {
    * example after a no-show), it's re-opened so they can try again.
    */
   async create(input: CreateBookingInput) {
-    const rules = await settingsService.getAvailability();
     const startsAt = new Date(input.startsAt);
-    const endsAt = new Date(startsAt.getTime() + rules.durationMinutes * MINUTE);
-    if (
-      !candidateSlots(rules, await settingsService.blockedWindows()).includes(
-        startsAt.toISOString(),
-      ) ||
-      (await overlapsScheduledMeeting(startsAt, endsAt))
-    ) {
-      throw HttpError.conflict('Sorry, that time is no longer available. Please pick another.');
-    }
+    const endsAt = await assertBookable(startsAt);
 
     const now = new Date();
     const existing = await collections.leads().findOne({ phoneKey: phoneKey(input.phone) });
@@ -140,7 +149,7 @@ export const bookingsService = {
           $set: { ...details, ...(input.message && { message: input.message }), updatedAt: now },
         },
       );
-      if (existing.stage === 'lost') {
+      if (existing.stage === 'lost' || existing.stage === 'disqualified') {
         await changeStage(existing, 'discovery_booked', null);
       }
     } else {

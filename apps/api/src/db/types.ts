@@ -7,7 +7,10 @@ import type {
   AppAccess,
   AvailabilitySettings,
   DiscoveryDto,
+  GuidelinePaymentStatus,
   LeadStage,
+  LeadTrack,
+  PaymentMethod,
   LostReason,
   MeetingStatus,
   MeetingType,
@@ -108,17 +111,24 @@ export interface LeadDoc {
   monthlySales: string;
   message: string;
   stage: LeadStage;
+  /** Established or early-stage once known. Older leads don't have it (treated as null). */
+  track?: LeadTrack | null;
   lostReason: LostReason | null;
   lostNote: string;
   tags: string[];
   assigneeId: ObjectId | null;
-  source: 'website' | 'manual';
+  source: 'website' | 'manual' | 'guideline';
   /** Filled in during the discovery call (fields are added as they're known). */
   discovery: Partial<DiscoveryDto>;
   /** Decided by the team before the proposal meeting. */
   offer: Partial<OfferDto>;
+  /** Established track: ad account access and the test campaigns. */
+  trial?: Partial<TrialDoc>;
+  /** Early-stage track: the Growth Guideline's payment and checkout. */
+  guideline?: Partial<GuidelineDoc>;
   nextMeetingAt: Date | null;
   nextMeetingType: MeetingType | null;
+  disqualifiedAt?: Date | null;
   /** Milestones, set the first time a lead gets there. Used for conversion rates. */
   discoveryDoneAt: Date | null;
   proposalAt: Date | null;
@@ -126,6 +136,28 @@ export interface LeadDoc {
   createdAt: Date;
   updatedAt: Date;
   lastActivityAt: Date;
+}
+
+export interface TrialDoc {
+  adAccess: boolean;
+  adAccessAt: Date | null;
+  startDate: string | null;
+  days: number | null;
+  budget: number | null;
+  results: string;
+}
+
+export interface GuidelineDoc {
+  payment: GuidelinePaymentStatus;
+  amount: number;
+  method: PaymentMethod | null;
+  reference: string;
+  senderNumber: string;
+  paidAt: Date | null;
+  /** SHA-256 of the checkout page's token, which lets that visitor pay and pick a time. */
+  checkoutTokenHash: string | null;
+  checkoutStartedAt: Date | null;
+  deliveredAt: Date | null;
 }
 
 export interface MeetingDoc {

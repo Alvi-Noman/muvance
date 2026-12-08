@@ -11,23 +11,66 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { CalendarClock } from 'lucide-react';
-import { Link } from 'react-router';
-import { leadStageLabels, leadStages, type LeadDto, type LeadStage } from '@muvance/shared';
+import { CalendarClock, KeyRound } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { toast } from 'sonner';
+import {
+  leadStageLabels,
+  leadTrackLabels,
+  meetingTypeShortLabels,
+  type LeadDto,
+  type LeadStage,
+  type LeadTrack,
+} from '@muvance/shared';
 import { PageHeader, Spinner } from '@/components/ui/misc';
 import { useCan } from '@/features/auth/auth';
 import { cn } from '@/lib/cn';
 import { formatDay, formatTakaShort, formatTime } from '@/lib/format';
 import { useLeads, useMoveLead } from './leads-api';
 import { LostReasonModal } from './LostReasonModal';
+import { DisqualifyModal } from './OnboardingModals';
+import { PaymentBadge } from './stage-badges';
 import { stageStyles } from './stages';
+
+/** Each track has its own board. Lost sits at the end of both. */
+const boards: Record<LeadTrack, { stages: LeadStage[]; hint: string }> = {
+  established: {
+    stages: [
+      'discovery_booked',
+      'discovery_done',
+      'ad_access',
+      'test_running',
+      'team_review',
+      'proposal_booked',
+      'won',
+      'lost',
+    ],
+    hint: 'Discovery call, ad account access, a few days of test campaigns, then the offer.',
+  },
+  early_stage: {
+    stages: [
+      'disqualified',
+      'guideline_offered',
+      'intake_booked',
+      'guideline_prep',
+      'presentation_booked',
+      'guideline_delivered',
+      'lost',
+    ],
+    hint: 'Call back, Growth Guideline payment, intake meeting, preparing, then the presentation.',
+  },
+};
 
 export function PipelinePage() {
   const canWrite = useCan('leads:write');
   const move = useMoveLead();
   const [dragging, setDragging] = useState<LeadDto | null>(null);
-  // A card dropped on Lost waits here until a reason is chosen.
+  // A card dropped on Lost (or Disqualified) waits here until the dialog is answered.
   const [losing, setLosing] = useState<LeadDto | null>(null);
+  const [disqualifying, setDisqualifying] = useState<LeadDto | null>(null);
+  const [params, setParams] = useSearchParams();
+  const track: LeadTrack = params.get('track') === 'early_stage' ? 'early_stage' : 'established';
+  const board = boards[track];
   const sensors = useSensors(
     // A small distance threshold so clicks still open the lead.
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -41,6 +84,7 @@ export function PipelinePage() {
     const stage = e.over?.id as LeadStage | undefined;
     if (!lead || !stage || stage === lead.stage) return;
     if (stage === 'lost') setLosing(lead);
+    else if (stage === 'disqualified') setDisqualifying(lead);
     else move.mutate({ id: lead.id, stage });
   };
 
@@ -48,12 +92,28 @@ export function PipelinePage() {
     <>
       <PageHeader
         title="Pipeline"
-        description={
-          canWrite
-            ? 'Drag leads between stages. Revenue is per month; % is your agreed share.'
-            : 'Leads by stage.'
-        }
+        description={canWrite ? `${board.hint} Drag leads between stages.` : board.hint}
       />
+      <div
+        role="group"
+        aria-label="Track"
+        className="mb-4 inline-flex gap-1 rounded-xl border border-hud/20 bg-void/60 p-1"
+      >
+        {(['established', 'early_stage'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={track === t}
+            onClick={() => setParams(t === 'established' ? {} : { track: t }, { replace: true })}
+            className={cn(
+              'rounded-lg px-4 py-1.5 text-sm font-medium transition-colors',
+              track === t ? 'bg-hud/15 text-hud' : 'text-neutral-500 hover:text-neutral-950',
+            )}
+          >
+            {leadTrackLabels[t]}
+          </button>
+        ))}
+      </div>
       <DndContext
         sensors={sensors}
         onDragStart={onDragStart}
@@ -62,8 +122,13 @@ export function PipelinePage() {
       >
         {/* Scrolls sideways on small screens. */}
         <div className="-mx-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
-          <div className="grid min-w-[68rem] grid-cols-6 gap-3">
-            {leadStages.map((stage) => (
+          <div
+            className="grid gap-3"
+            style={{
+              gridTemplateColumns: `repeat(${board.stages.length}, minmax(10.5rem, 1fr))`,
+            }}
+          >
+            {board.stages.map((stage) => (
               <Column key={stage} stage={stage} draggable={canWrite} />
             ))}
           </div>
@@ -74,6 +139,22 @@ export function PipelinePage() {
           onConfirm={(lostReason) => {
             if (losing) move.mutate({ id: losing.id, stage: 'lost', lostReason });
             setLosing(null);
+          }}
+        />
+        <DisqualifyModal
+          lead={disqualifying}
+          open={!!disqualifying}
+          onClose={() => setDisqualifying(null)}
+          onConfirm={(note) => {
+            if (disqualifying) {
+              move.mutate({
+                id: disqualifying.id,
+                stage: 'disqualified',
+                ...(note && { disqualifyNote: note }),
+              });
+              toast.success(`${disqualifying.name} disqualified. Call them back.`);
+            }
+            setDisqualifying(null);
           }}
         />
         <DragOverlay dropAnimation={null}>
@@ -152,11 +233,29 @@ function LeadCard({ lead, overlay }: { lead: LeadDto; overlay?: boolean }) {
       {lead.nextMeetingAt && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-sky-700">
           <CalendarClock className="size-3.5" aria-hidden />
-          {lead.nextMeetingType === 'proposal' ? 'Proposal ' : ''}
+          {lead.nextMeetingType && lead.nextMeetingType !== 'discovery'
+            ? `${meetingTypeShortLabels[lead.nextMeetingType]} `
+            : ''}
           {formatDay(lead.nextMeetingAt)}, {formatTime(lead.nextMeetingAt)}
         </p>
       )}
-      {(revenue != null || percent != null) && (
+      {lead.stage === 'ad_access' && (
+        <p
+          className={cn(
+            'mt-2 flex items-center gap-1.5 text-xs',
+            lead.trial.adAccess ? 'text-emerald-700' : 'text-neutral-500',
+          )}
+        >
+          <KeyRound className="size-3.5" aria-hidden />
+          {lead.trial.adAccess ? 'Access: done' : 'Access: not yet'}
+        </p>
+      )}
+      {lead.track === 'early_stage' && lead.stage !== 'lost' && (
+        <div className="mt-2">
+          <PaymentBadge status={lead.guideline.payment} />
+        </div>
+      )}
+      {lead.track !== 'early_stage' && (revenue != null || percent != null) && (
         <div className="mt-2.5 flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-neutral-700 tabular-nums">
             {revenue != null && `৳${formatTakaShort(revenue)}/mo`}

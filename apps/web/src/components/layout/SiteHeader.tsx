@@ -10,9 +10,11 @@ import { BookingLink } from '@/components/ui/BookingLink';
 type SiteHeaderProps = {
   /** Ad landing pages: logo and Book a call only, no way to wander off. */
   minimal?: boolean;
+  /** Replaces "Book a call" on the header button. */
+  ctaLabel?: string;
 };
 
-export function SiteHeader({ minimal = false }: SiteHeaderProps) {
+export function SiteHeader({ minimal = false, ctaLabel = 'Book a call' }: SiteHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -80,7 +82,7 @@ export function SiteHeader({ minimal = false }: SiteHeaderProps) {
               minimal ? 'inline-flex' : 'hidden sm:inline-flex',
             )}
           >
-            Book a call
+            {ctaLabel}
             <ArrowUpRight className="size-4" aria-hidden />
           </BookingLink>
           <button

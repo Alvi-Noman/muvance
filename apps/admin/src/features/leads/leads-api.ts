@@ -2,9 +2,11 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type {
   ActivityDto,
   BulkUpdateLeadsInput,
+  CheckoutsDto,
   CreateActivityInput,
   CreateLeadInput,
   DashboardDto,
+  GuidelinePaymentInput,
   LeadDetailDto,
   LeadDto,
   LeadListDto,
@@ -98,12 +100,14 @@ export function useMoveLead() {
       stage,
       lostReason,
       lostNote,
+      disqualifyNote,
     }: {
       id: string;
       stage: LeadDto['stage'];
       lostReason?: LostReason;
       lostNote?: string;
-    }) => api.patch<LeadDto>(`/leads/${id}`, { stage, lostReason, lostNote }),
+      disqualifyNote?: string;
+    }) => api.patch<LeadDto>(`/leads/${id}`, { stage, lostReason, lostNote, disqualifyNote }),
     onMutate: async ({ id, stage }) => {
       await queryClient.cancelQueries({ queryKey: keys.leads });
       const snapshot = queryClient.getQueriesData<LeadListDto>({ queryKey: ['leads', 'list'] });
@@ -173,5 +177,22 @@ export function useScheduleMeeting(leadId: string) {
       api.post<MeetingDto>(`/leads/${leadId}/meetings`, input),
     onSuccess: invalidate,
     onError: () => {}, // Shown inline in the dialog.
+  });
+}
+
+export function useCheckouts() {
+  return useQuery({
+    queryKey: [...keys.leads, 'checkouts'],
+    queryFn: () => api.get<CheckoutsDto>('/leads/checkouts'),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useGuidelinePayment(leadId: string) {
+  const invalidate = useInvalidateLeads();
+  return useMutation({
+    mutationFn: (input: GuidelinePaymentInput) =>
+      api.post<LeadDto>(`/leads/${leadId}/guideline-payment`, input),
+    onSuccess: invalidate,
   });
 }

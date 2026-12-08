@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateRoas } from '@muvance/shared';
+import { calculateRoas, leadStages } from '@muvance/shared';
 import { signedIn } from './helpers';
 
 const inHours = (hours: number) => new Date(Date.now() + hours * 60 * 60_000).toISOString();
@@ -198,14 +198,9 @@ describe('leads', () => {
     expect(res.body.totals.clients).toBeGreaterThanOrEqual(1);
     expect(res.body.totals.closeRate).toBeGreaterThan(0);
     expect(res.body.totals.avgCommission).toBe(10);
-    expect(Object.keys(res.body.byStage)).toEqual([
-      'discovery_booked',
-      'discovery_done',
-      'team_review',
-      'proposal_booked',
-      'won',
-      'lost',
-    ]);
+    expect(Object.keys(res.body.byStage)).toEqual([...leadStages]);
+    expect(res.body.totals).toHaveProperty('paymentsToCheck');
+    expect(res.body.totals).toHaveProperty('abandonedCheckouts');
     expect(res.body.lostReasons.declined_offer).toBeGreaterThanOrEqual(1);
   });
 });

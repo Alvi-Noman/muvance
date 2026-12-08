@@ -1,5 +1,5 @@
 import { MongoClient, type Db } from 'mongodb';
-import { suggestAddressName } from '@muvance/shared';
+import { establishedStages, suggestAddressName } from '@muvance/shared';
 import { env } from '@/config/env';
 import { logger } from '@/lib/logger';
 import type {
@@ -145,6 +145,13 @@ export async function migrate(database: Db) {
   await database
     .collection('meetings')
     .updateMany({ type: { $exists: false } }, { $set: { type: 'discovery' } });
+  // Two tracks (established / early-stage): leads already past the discovery call were all
+  // established businesses; the rest aren't sorted yet.
+  await leads.updateMany(
+    { track: { $exists: false }, stage: { $in: [...establishedStages] } },
+    { $set: { track: 'established' } },
+  );
+  await leads.updateMany({ track: { $exists: false } }, { $set: { track: null } });
 
   // Discovery: "Main products" text became a product list with prices; margin was dropped
   // (it's worked out per product from the purchasing and selling price instead).
@@ -272,6 +279,7 @@ async function ensureIndexes(database: Db) {
     database.collection('invites').createIndex({ tokenHash: 1 }, { unique: true }),
     database.collection('invites').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection('leads').createIndex({ phoneKey: 1 }),
+    database.collection('leads').createIndex({ 'guideline.payment': 1, stage: 1 }),
     database.collection('blockedTimes').createIndex({ endDate: 1 }),
     database.collection('recordings').createIndex({ startedAt: -1 }),
     database.collection('recordings').createIndex({ visitorId: 1 }),

@@ -1,7 +1,11 @@
 import { ObjectId } from 'mongodb';
 import {
+  GUIDELINE_PRICE,
+  establishedStages,
   leadStageLabels,
   lostReasonLabels,
+  trackOfStage,
+  type GuidelineDto,
   type ActivityDto,
   type ActivityType,
   type DiscoveryDto,
@@ -9,6 +13,7 @@ import {
   type LeadStage,
   type LostReason,
   type MeetingDto,
+  type TrialDto,
   type UserRefDto,
 } from '@muvance/shared';
 import { collections } from '@/db/client';
@@ -35,14 +40,18 @@ export function newLead(
     monthlySales: '',
     message: '',
     stage: 'discovery_booked',
+    track: null,
     lostReason: null,
     lostNote: '',
     tags: [],
     assigneeId: null,
     discovery: {},
     offer: {},
+    trial: {},
+    guideline: {},
     nextMeetingAt: null,
     nextMeetingType: null,
+    disqualifiedAt: null,
     discoveryDoneAt: null,
     proposalAt: null,
     decidedAt: null,
@@ -78,25 +87,35 @@ export async function logActivity(
   return doc;
 }
 
-/** Position in the process, used to set milestones when a lead moves forward (Lost is outside it). */
-const stageStep: Record<LeadStage, number> = {
-  discovery_booked: 0,
-  discovery_done: 1,
-  team_review: 2,
-  proposal_booked: 3,
-  won: 4,
-  lost: -1,
-};
+/** Cancels a lead's upcoming meetings, which also frees those times on the website. */
+async function cancelUpcomingMeetings(leadId: ObjectId, actorId: ObjectId | null) {
+  const { modifiedCount } = await collections
+    .meetings()
+    .updateMany(
+      { leadId, status: 'scheduled' },
+      { $set: { status: 'cancelled', updatedAt: new Date() } },
+    );
+  if (modifiedCount) {
+    await logActivity(
+      leadId,
+      'meeting_updated',
+      `Cancelled ${modifiedCount === 1 ? 'the upcoming meeting' : `${modifiedCount} upcoming meetings`} to free the time`,
+      actorId,
+    );
+    await refreshNextMeeting(leadId);
+  }
+  return modifiedCount;
+}
 
 /**
- * Moves a lead to another stage, keeping milestones and the lost reason consistent, and logs it.
- * Every stage change in the API goes through here (manual, automatic and bulk).
+ * Moves a lead to another stage, keeping milestones, its track and the lost reason consistent,
+ * and logs it. Every stage change in the API goes through here (manual, automatic and bulk).
  */
 export async function changeStage(
   lead: LeadDoc,
   to: LeadStage,
   actorId: ObjectId | null,
-  extra: { lostReason?: LostReason; lostNote?: string } = {},
+  extra: { lostReason?: LostReason; lostNote?: string; note?: string } = {},
 ): Promise<LeadDoc> {
   if (lead.stage === to && to !== 'lost') return lead;
   if (to === 'lost' && !extra.lostReason) {
@@ -104,7 +123,7 @@ export async function changeStage(
   }
 
   const now = new Date();
-  const set: Partial<LeadDoc> = { stage: to, updatedAt: now };
+  const set: Record<string, unknown> = { stage: to, updatedAt: now };
   if (to === 'lost') {
     set.lostReason = extra.lostReason!;
     set.lostNote = extra.lostNote ?? '';
@@ -112,46 +131,42 @@ export async function changeStage(
   } else {
     set.lostReason = null;
     set.lostNote = '';
-    set.decidedAt = to === 'won' ? now : null;
+    set.decidedAt = to === 'won' || to === 'guideline_delivered' ? now : null;
   }
-  if (stageStep[to] >= 1 && !lead.discoveryDoneAt) set.discoveryDoneAt = now;
-  if (stageStep[to] >= 3 && !lead.proposalAt) set.proposalAt = now;
+  // Moving into a track's stage puts the lead on that track.
+  const track = trackOfStage(to);
+  if (track) set.track = track;
+  if (to === 'disqualified') set.disqualifiedAt = now;
+  if (to === 'guideline_delivered') set['guideline.deliveredAt'] = now;
+  if (establishedStages.includes(to) && !lead.discoveryDoneAt) set.discoveryDoneAt = now;
+  if ((to === 'proposal_booked' || to === 'won') && !lead.proposalAt) set.proposalAt = now;
 
   const updated = await collections
     .leads()
     .findOneAndUpdate({ _id: lead._id }, { $set: set }, { returnDocument: 'after' });
   if (!updated) throw HttpError.notFound('Lead not found');
 
+  const note = extra.note ? ` (“${extra.note}”)` : '';
   const body =
     to === 'lost'
       ? `Marked as lost: ${lostReasonLabels[extra.lostReason!]}${extra.lostNote ? ` (“${extra.lostNote}”)` : ''}`
       : to === 'won'
-        ? 'Won! They said yes to the offer'
-        : `Moved from ${leadStageLabels[lead.stage]} to ${leadStageLabels[to]}`;
+        ? 'Onboarded! They said yes to the offer'
+        : to === 'disqualified'
+          ? `Disqualified, to be called back${note}`
+          : `Moved from ${leadStageLabels[lead.stage]} to ${leadStageLabels[to]}${note}`;
   await logActivity(lead._id, 'stage_changed', body, actorId, {
     from: lead.stage,
     to,
     reason: extra.lostReason ?? null,
   });
 
-  // A lost lead's upcoming meetings are cancelled, which also frees those times on the website.
-  if (to === 'lost') {
-    const { modifiedCount } = await collections
-      .meetings()
-      .updateMany(
-        { leadId: lead._id, status: 'scheduled' },
-        { $set: { status: 'cancelled', updatedAt: now } },
-      );
-    if (modifiedCount) {
-      await logActivity(
-        lead._id,
-        'meeting_updated',
-        `Cancelled ${modifiedCount === 1 ? 'the upcoming meeting' : `${modifiedCount} upcoming meetings`}`,
-        actorId,
-      );
-      await refreshNextMeeting(lead._id);
-      return (await collections.leads().findOne({ _id: lead._id })) ?? updated;
-    }
+  // Lost and disqualified leads don't keep their booked times: someone else can book them.
+  if (
+    (to === 'lost' || to === 'disqualified') &&
+    (await cancelUpcomingMeetings(lead._id, actorId))
+  ) {
+    return (await collections.leads().findOne({ _id: lead._id })) ?? updated;
   }
   return updated;
 }
@@ -187,6 +202,33 @@ const emptyDiscovery: DiscoveryDto = {
   notes: '',
 };
 
+function toTrialDto(lead: LeadDoc): TrialDto {
+  const t = lead.trial ?? {};
+  return {
+    adAccess: t.adAccess ?? false,
+    adAccessAt: iso(t.adAccessAt ?? null),
+    startDate: t.startDate ?? null,
+    days: t.days ?? null,
+    budget: t.budget ?? null,
+    results: t.results ?? '',
+  };
+}
+
+/** Everything about the guideline payment except the checkout token's hash. */
+function toGuidelineDto(lead: LeadDoc): GuidelineDto {
+  const g = lead.guideline ?? {};
+  return {
+    payment: g.payment ?? 'unpaid',
+    amount: g.amount ?? GUIDELINE_PRICE,
+    method: g.method ?? null,
+    reference: g.reference ?? '',
+    senderNumber: g.senderNumber ?? '',
+    paidAt: iso(g.paidAt ?? null),
+    checkoutStartedAt: iso(g.checkoutStartedAt ?? null),
+    deliveredAt: iso(g.deliveredAt ?? null),
+  };
+}
+
 export function toLeadDto(lead: LeadDoc, users: Map<string, UserRefDto>): LeadDto {
   return {
     id: lead._id.toHexString(),
@@ -197,6 +239,7 @@ export function toLeadDto(lead: LeadDoc, users: Map<string, UserRefDto>): LeadDt
     monthlySales: lead.monthlySales,
     message: lead.message,
     stage: lead.stage,
+    track: lead.track ?? trackOfStage(lead.stage),
     lostReason: lead.lostReason ?? null,
     lostNote: lead.lostNote ?? '',
     tags: lead.tags,
@@ -204,8 +247,11 @@ export function toLeadDto(lead: LeadDoc, users: Map<string, UserRefDto>): LeadDt
     source: lead.source,
     discovery: { ...emptyDiscovery, ...lead.discovery },
     offer: { salesTarget: null, commissionPercent: null, notes: '', ...lead.offer },
+    trial: toTrialDto(lead),
+    guideline: toGuidelineDto(lead),
     nextMeetingAt: iso(lead.nextMeetingAt),
     nextMeetingType: lead.nextMeetingType ?? null,
+    disqualifiedAt: iso(lead.disqualifiedAt ?? null),
     discoveryDoneAt: iso(lead.discoveryDoneAt),
     proposalAt: iso(lead.proposalAt),
     decidedAt: iso(lead.decidedAt),

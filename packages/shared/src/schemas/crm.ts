@@ -81,40 +81,109 @@ export const appAccessSchema = z.object({
 /* ------------------------------------------------------------------ */
 
 /**
- * The sales process: a discovery call, a team review, then a proposal meeting that ends in a
- * yes (won) or no (lost). There is no follow-up after a "no", so Lost is final.
+ * Every lead starts with a discovery call. From there it follows one of two tracks:
+ *
+ * - Established business (already selling): discovery call, ad account access, a few days of
+ *   test campaigns, a team review of the results, then the offer meeting. A yes is Onboarded.
+ * - Early-stage business (new, or very low revenue): disqualified first to free the booked call
+ *   slot, then called back. If it turns out to be established after all, it joins that track
+ *   with a new call; if it is new, it is offered the paid Growth Guideline: payment (or pay
+ *   after), an intake meeting, a few days to prepare, then the presentation.
+ *
+ * Lost is final for both tracks (a new booking on the website re-opens it).
  */
 export const leadStages = [
   'discovery_booked',
+  'disqualified',
+  // Established track
   'discovery_done',
+  'ad_access',
+  'test_running',
   'team_review',
   'proposal_booked',
   'won',
+  // Early-stage track (Growth Guideline)
+  'guideline_offered',
+  'intake_booked',
+  'guideline_prep',
+  'presentation_booked',
+  'guideline_delivered',
   'lost',
 ] as const;
 export type LeadStage = (typeof leadStages)[number];
 
 export const leadStageLabels: Record<LeadStage, string> = {
   discovery_booked: 'Discovery booked',
+  disqualified: 'Disqualified · call back',
   discovery_done: 'Discovery done',
+  ad_access: 'Ad account access',
+  test_running: 'Test campaign',
   team_review: 'Team review',
-  proposal_booked: 'Proposal booked',
-  won: 'Won',
+  proposal_booked: 'Offer meeting',
+  won: 'Onboarded',
+  guideline_offered: 'Guideline payment',
+  intake_booked: 'Intake meeting',
+  guideline_prep: 'Preparing guideline',
+  presentation_booked: 'Presentation',
+  guideline_delivered: 'Guideline delivered',
   lost: 'Lost',
 };
 
-/** Stages still in progress (not decided yet). */
-export const openStages: readonly LeadStage[] = [
-  'discovery_booked',
+export const leadTracks = ['established', 'early_stage'] as const;
+export type LeadTrack = (typeof leadTracks)[number];
+
+export const leadTrackLabels: Record<LeadTrack, string> = {
+  established: 'Established business',
+  early_stage: 'Early-stage business',
+};
+
+/** Stages that belong to one track; moving a lead there puts it on that track. */
+export const establishedStages: readonly LeadStage[] = [
   'discovery_done',
+  'ad_access',
+  'test_running',
   'team_review',
   'proposal_booked',
+  'won',
 ];
+export const earlyStageStages: readonly LeadStage[] = [
+  'guideline_offered',
+  'intake_booked',
+  'guideline_prep',
+  'presentation_booked',
+  'guideline_delivered',
+];
+
+export function trackOfStage(stage: LeadStage): LeadTrack | null {
+  if (establishedStages.includes(stage)) return 'established';
+  if (earlyStageStages.includes(stage)) return 'early_stage';
+  return null;
+}
+
+/** Stages still in progress (not decided yet). Disqualified still needs a call back. */
+export const openStages: readonly LeadStage[] = [
+  'discovery_booked',
+  'disqualified',
+  'discovery_done',
+  'ad_access',
+  'test_running',
+  'team_review',
+  'proposal_booked',
+  'guideline_offered',
+  'intake_booked',
+  'guideline_prep',
+  'presentation_booked',
+];
+
+/** Where the Disqualify button shows: before the lead is sorted into a track. */
+export const disqualifiableStages: readonly LeadStage[] = ['discovery_booked', 'discovery_done'];
 
 export const lostReasons = [
   'declined_offer',
   'no_show',
   'not_pitched',
+  'no_potential',
+  'not_interested',
   'too_small',
   'not_a_fit',
   'other',
@@ -125,17 +194,62 @@ export const lostReasonLabels: Record<LostReason, string> = {
   declined_offer: 'Said no to the offer',
   no_show: "Didn't show up",
   not_pitched: 'Team decided not to pitch',
+  no_potential: 'Test showed no potential',
+  not_interested: 'Not interested in the guideline',
   too_small: 'Business too small',
   not_a_fit: 'Not a good fit',
   other: 'Other',
 };
 
-export const meetingTypes = ['discovery', 'proposal'] as const;
+export const meetingTypes = ['discovery', 'proposal', 'intake', 'presentation'] as const;
 export type MeetingType = (typeof meetingTypes)[number];
 
 export const meetingTypeLabels: Record<MeetingType, string> = {
   discovery: 'Discovery call',
-  proposal: 'Proposal meeting',
+  proposal: 'Offer meeting',
+  intake: 'Intake meeting',
+  presentation: 'Guideline presentation',
+};
+
+/** Short names for badges and cards. */
+export const meetingTypeShortLabels: Record<MeetingType, string> = {
+  discovery: 'Discovery',
+  proposal: 'Offer',
+  intake: 'Intake',
+  presentation: 'Presentation',
+};
+
+/* ------------------------------------------------------------------ */
+/* Growth Guideline (early-stage businesses)                           */
+/* ------------------------------------------------------------------ */
+
+/** Price of the Growth Guideline, in taka. */
+export const GUIDELINE_PRICE = 2500;
+
+/**
+ * unpaid: nothing received yet. claimed: they sent money and gave a transaction id on the
+ * checkout page, to be checked and confirmed. paid: confirmed. pay_later: agreed to pay after
+ * the presentation (usually someone who left the checkout and was called back).
+ */
+export const guidelinePaymentStatuses = ['unpaid', 'claimed', 'paid', 'pay_later'] as const;
+export type GuidelinePaymentStatus = (typeof guidelinePaymentStatuses)[number];
+
+export const guidelinePaymentStatusLabels: Record<GuidelinePaymentStatus, string> = {
+  unpaid: 'Not paid',
+  claimed: 'Payment to check',
+  paid: 'Paid',
+  pay_later: 'Pays after presentation',
+};
+
+export const paymentMethods = ['bkash', 'nagad', 'bank', 'cash', 'other'] as const;
+export type PaymentMethod = (typeof paymentMethods)[number];
+
+export const paymentMethodLabels: Record<PaymentMethod, string> = {
+  bkash: 'bKash',
+  nagad: 'Nagad',
+  bank: 'Bank transfer',
+  cash: 'Cash',
+  other: 'Other',
 };
 
 export const meetingStatuses = ['scheduled', 'completed', 'no_show', 'cancelled'] as const;
@@ -354,6 +468,31 @@ export const offerSchema = z
   })
   .partial();
 
+/** Established track: the few days of test campaigns before the offer. */
+export const trialSchema = z
+  .object({
+    /** Whether we have access to their ad account yet. */
+    adAccess: z.boolean(),
+    /** The day the test campaigns started (YYYY-MM-DD). */
+    startDate: z.iso.date().nullable(),
+    /** How many days the test is planned to run. */
+    days: z.number().int().min(1).max(60).nullable(),
+    /** Test budget in taka. */
+    budget: money,
+    /** What the test showed: spend, orders, cost per purchase, ROAS… */
+    results: z.string().trim().max(5000),
+  })
+  .partial();
+
+/** Recording a Growth Guideline payment (or agreeing they pay after the presentation). */
+export const guidelinePaymentSchema = z.object({
+  status: z.enum(guidelinePaymentStatuses),
+  method: z.enum(paymentMethods).nullable().optional(),
+  /** Transaction id, bank reference or a note. */
+  reference: z.string().trim().max(200).optional(),
+  amount: z.number().int().min(0).max(1_000_000).optional(),
+});
+
 export const createLeadSchema = z.object({
   name: z.string().trim().min(1, 'Enter a name').max(100),
   phone,
@@ -377,10 +516,15 @@ export const updateLeadSchema = z
     /** Required when moving a lead to Lost. */
     lostReason: z.enum(lostReasons),
     lostNote: z.string().trim().max(1000),
+    /** Why a lead was disqualified (with stage: 'disqualified'); goes on the timeline. */
+    disqualifyNote: z.string().trim().max(1000),
+    /** Which track the lead is on, or null while it's not known yet. */
+    track: z.enum(leadTracks).nullable(),
     assigneeId: z.string().nullable(),
     tags: z.array(z.string().trim().min(1).max(30)).max(20),
     discovery: discoverySchema,
     offer: offerSchema,
+    trial: trialSchema,
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
@@ -404,8 +548,13 @@ export const leadSorts = [
 export const leadListQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   stage: z.enum(leadStages).optional(),
-  /** Leaves out Lost leads when no stage is chosen (the main Leads list). */
+  /**
+   * Leaves out Lost and Disqualified leads when no stage is chosen (the main Leads list; both
+   * have their own tab).
+   */
   excludeLost: z.enum(['true']).optional(),
+  /** Only leads on this track. */
+  track: z.enum(leadTracks).optional(),
   /** A user id, "me" or "unassigned". */
   assignee: z.string().max(50).optional(),
   tag: z.string().trim().max(30).optional(),
@@ -526,6 +675,8 @@ export type CreateActivityInput = z.infer<typeof createActivitySchema>;
 export type ScheduleMeetingInput = z.input<typeof scheduleMeetingSchema>;
 export type DiscoveryInput = z.infer<typeof discoverySchema>;
 export type OfferInput = z.infer<typeof offerSchema>;
+export type TrialInput = z.infer<typeof trialSchema>;
+export type GuidelinePaymentInput = z.infer<typeof guidelinePaymentSchema>;
 export type AvailabilitySettings = z.infer<typeof availabilitySettingsSchema>;
 export type WeeklyDay = z.infer<typeof weeklyDaySchema>;
 export type BlockedTimeInput = z.input<typeof blockedTimeInputSchema>;
@@ -606,15 +757,21 @@ export interface LeadDto {
   monthlySales: string;
   message: string;
   stage: LeadStage;
+  /** Established or early-stage, once known. */
+  track: LeadTrack | null;
   lostReason: LostReason | null;
   lostNote: string;
   tags: string[];
   assignee: UserRefDto | null;
-  source: 'website' | 'manual';
+  source: 'website' | 'manual' | 'guideline';
   discovery: DiscoveryDto;
   offer: OfferDto;
+  trial: TrialDto;
+  guideline: GuidelineDto;
   nextMeetingAt: string | null;
   nextMeetingType: MeetingType | null;
+  /** When they were last disqualified (to be called back). */
+  disqualifiedAt: string | null;
   /** When the discovery call was first marked done, the proposal first booked, and the decision. */
   discoveryDoneAt: string | null;
   proposalAt: string | null;
@@ -652,6 +809,30 @@ export interface OfferDto {
   salesTarget: number | null;
   commissionPercent: number | null;
   notes: string;
+}
+
+export interface TrialDto {
+  adAccess: boolean;
+  /** When ad account access was marked as received. */
+  adAccessAt: string | null;
+  startDate: string | null;
+  days: number | null;
+  budget: number | null;
+  results: string;
+}
+
+export interface GuidelineDto {
+  payment: GuidelinePaymentStatus;
+  amount: number;
+  method: PaymentMethod | null;
+  /** Transaction id or bank reference. */
+  reference: string;
+  /** The number they sent money from, as given on the checkout page. */
+  senderNumber: string;
+  paidAt: string | null;
+  /** When they last opened the checkout without finishing it (for calling them back). */
+  checkoutStartedAt: string | null;
+  deliveredAt: string | null;
 }
 
 export interface LeadListDto {
@@ -706,9 +887,29 @@ export interface DashboardDto {
     closeRate: number | null;
     /** Average commission agreed with won clients. */
     avgCommission: number | null;
+    /** Disqualified leads waiting for a call back. */
+    toCallBack: number;
+    /** Established businesses with test campaigns running. */
+    testing: number;
+    /** Guideline payments people say they sent, waiting to be checked. */
+    paymentsToCheck: number;
+    /** Guideline checkouts started but not paid. */
+    abandonedCheckouts: number;
+    /** Guidelines paid for (or delivered), all time. */
+    guidelinesSold: number;
   };
   byStage: Record<LeadStage, number>;
   lostReasons: Record<LostReason, number>;
   upcoming: MeetingDto[];
   recentActivity: (ActivityDto & { leadName: string })[];
+}
+
+/** The admin's Checkouts page: Growth Guideline payments and checkouts to follow up. */
+export interface CheckoutsDto {
+  /** They say they paid on the checkout page: check the money arrived, then confirm. */
+  toCheck: LeadDto[];
+  /** Started the checkout but didn't pay: call them and book the intake without an advance. */
+  abandoned: LeadDto[];
+  /** Agreed to pay after the presentation. */
+  payLater: LeadDto[];
 }

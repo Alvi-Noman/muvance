@@ -4,11 +4,20 @@ import { SessionRecording } from './SessionRecording';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
 
-/** `minimal` is for ad landing pages: no menu links, so visitors stay on the page. */
-export function RootLayout({ minimal = false }: { minimal?: boolean }) {
+/**
+ * `minimal` is for ad landing pages: no menu links, so visitors stay on the page. `ctaLabel`
+ * replaces the header's "Book a call" (e.g. on the guideline checkout).
+ */
+export function RootLayout({
+  minimal = false,
+  ctaLabel,
+}: {
+  minimal?: boolean;
+  ctaLabel?: string;
+}) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <SiteHeader minimal={minimal} />
+      <SiteHeader minimal={minimal} ctaLabel={ctaLabel} />
       <main className="flex-1">
         <Outlet />
       </main>

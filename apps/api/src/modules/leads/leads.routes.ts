@@ -3,6 +3,7 @@ import {
   bulkUpdateLeadsSchema,
   createActivitySchema,
   createLeadSchema,
+  guidelinePaymentSchema,
   leadListQuerySchema,
   scheduleMeetingSchema,
   updateLeadSchema,
@@ -37,6 +38,10 @@ leadsRouter.get(
       .send(UTF8_BOM + csv);
   },
 );
+
+leadsRouter.get('/checkouts', canRead, async (_req, res) => {
+  res.json(await leadsService.checkouts());
+});
 
 leadsRouter.get('/tags', canRead, async (_req, res) => {
   res.json(await leadsService.tags());
@@ -82,5 +87,16 @@ leadsRouter.post(
     res
       .status(201)
       .json(await leadsService.scheduleMeeting(String(req.params.id), req.body, currentUser(req)));
+  },
+);
+
+leadsRouter.post(
+  '/:id/guideline-payment',
+  canWrite,
+  validateBody(guidelinePaymentSchema),
+  async (req, res) => {
+    res.json(
+      await leadsService.setGuidelinePayment(String(req.params.id), req.body, currentUser(req)),
+    );
   },
 );

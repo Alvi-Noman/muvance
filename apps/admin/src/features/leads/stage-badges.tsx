@@ -1,13 +1,24 @@
 import {
+  guidelinePaymentStatusLabels,
   leadStageLabels,
   meetingStatusLabels,
+  meetingTypeShortLabels,
+  type GuidelinePaymentStatus,
   type LeadStage,
+  type LeadTrack,
   type MeetingStatus,
   type MeetingType,
 } from '@muvance/shared';
 import { Badge } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { meetingStyles, meetingTypeStyles, stageStyles } from './stages';
+import {
+  meetingStyles,
+  meetingTypeStyles,
+  paymentStyles,
+  stageStyles,
+  trackShortLabels,
+  trackStyles,
+} from './stages';
 
 export function StageBadge({ stage, className }: { stage: LeadStage; className?: string }) {
   return (
@@ -23,9 +34,13 @@ export function MeetingStatusBadge({ status }: { status: MeetingStatus }) {
 }
 
 export function MeetingTypeBadge({ type }: { type: MeetingType }) {
-  return (
-    <Badge className={meetingTypeStyles[type]}>
-      {type === 'proposal' ? 'Proposal' : 'Discovery'}
-    </Badge>
-  );
+  return <Badge className={meetingTypeStyles[type]}>{meetingTypeShortLabels[type]}</Badge>;
+}
+
+export function TrackBadge({ track, className }: { track: LeadTrack; className?: string }) {
+  return <Badge className={cn(trackStyles[track], className)}>{trackShortLabels[track]}</Badge>;
+}
+
+export function PaymentBadge({ status }: { status: GuidelinePaymentStatus }) {
+  return <Badge className={paymentStyles[status]}>{guidelinePaymentStatusLabels[status]}</Badge>;
 }
