@@ -10,6 +10,7 @@ import { useMeetings, useUpdateMeeting } from '@/features/leads/leads-api';
 import { MeetingStatusBadge, MeetingTypeBadge } from '@/features/leads/stage-badges';
 import { cn } from '@/lib/cn';
 import { formatDayHeading, formatTime } from '@/lib/format';
+import { useFromHere } from '@/features/leads/back-link';
 
 /** Groups meetings under their (local) day. */
 function byDay(meetings: MeetingDto[]) {
@@ -22,6 +23,7 @@ function byDay(meetings: MeetingDto[]) {
 }
 
 export function MeetingsPage() {
+  const from = useFromHere('Meetings');
   const [range, setRange] = useState<'upcoming' | 'past'>('upcoming');
   const { data, isPending } = useMeetings(range);
   const canWrite = useCan('leads:write');
@@ -86,7 +88,11 @@ export function MeetingsPage() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2">
-                        <Link to={`/leads/${m.leadId}`} className="font-medium hover:underline">
+                        <Link
+                          to={`/leads/${m.leadId}`}
+                          state={from}
+                          className="font-medium hover:underline"
+                        >
                           {m.lead?.name ?? 'Deleted lead'}
                         </Link>
                         <MeetingTypeBadge type={m.type} />
@@ -112,6 +118,7 @@ export function MeetingsPage() {
                         m.lead?.stage === 'proposal_booked' && (
                           <Link
                             to={`/leads/${m.leadId}`}
+                            state={from}
                             className="text-sm font-medium text-orange-700 underline-offset-4 hover:underline"
                           >
                             Record their answer →

@@ -1,0 +1,177 @@
+import { ObjectId } from 'mongodb';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { FollowUpDto, LeadDetailDto } from '@muvance/shared';
+import { collections } from '@/db/client';
+import { pushSender } from '@/modules/devices/devices.service';
+import { followUpsService } from '@/modules/followups/followups.service';
+import { signedIn } from './helpers';
+
+const inHours = (hours: number) => new Date(Date.now() + hours * 60 * 60_000).toISOString();
+
+async function newLead(phone: string) {
+  const { agent, user } = await signedIn('member');
+  const id = (await agent.post('/api/leads').send({ name: 'Rafi', phone })).body.id as string;
+  const detail = async () => (await agent.get(`/api/leads/${id}`)).body as LeadDetailDto;
+  return { agent, user, id, detail };
+}
+
+describe('calls and their outcomes', () => {
+  it('counts attempts with no answer, and resets them once you reach the lead', async () => {
+    const { agent, id, detail } = await newLead('01788000001');
+    const call = (outcome: string, body = '') =>
+      agent.post(`/api/leads/${id}/activities`).send({ type: 'call', outcome, body });
+
+    expect((await call('no_answer')).status).toBe(201);
+    const busy = await call('busy', 'Cut the call');
+    expect(busy.body.body).toBe('Busy / cut the call (attempt 2): Cut the call');
+    let { lead } = await detail();
+    expect(lead).toMatchObject({ callAttempts: 2, lastCallOutcome: 'busy', lastContactedAt: null });
+
+    await call('connected', 'Interested, sells shoes');
+    ({ lead } = await detail());
+    expect(lead).toMatchObject({ callAttempts: 0, lastCallOutcome: 'connected' });
+    expect(lead.lastContactedAt).not.toBeNull();
+
+    // A call needs an outcome or a summary; a note needs text.
+    expect((await agent.post(`/api/leads/${id}/activities`).send({ type: 'call' })).status).toBe(
+      400,
+    );
+    expect((await agent.post(`/api/leads/${id}/activities`).send({ type: 'note' })).status).toBe(
+      400,
+    );
+  });
+});
+
+describe('follow-ups', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('are set with a call, listed, finished by the next call, and keep nextFollowUpAt', async () => {
+    const { agent, id, detail } = await newLead('01788000002');
+    const dueAt = inHours(2);
+    await agent.post(`/api/leads/${id}/activities`).send({
+      type: 'call',
+      outcome: 'call_back',
+      body: 'In a meeting',
+      followUp: { dueAt, note: 'Call after 4 PM' },
+    });
+
+    let d = await detail();
+    expect(d.lead.nextFollowUpAt).toBe(dueAt);
+    expect(d.followUps).toHaveLength(1);
+    expect(d.followUps[0]).toMatchObject({
+      status: 'open',
+      channel: 'call',
+      note: 'Call after 4 PM',
+    });
+    const followUpId = d.followUps[0]!.id;
+
+    const open = (await agent.get('/api/follow-ups')).body as FollowUpDto[];
+    expect(open.map((f) => f.id)).toContain(followUpId);
+    expect(open.find((f) => f.id === followUpId)?.lead?.name).toBe('Rafi');
+
+    // Calling for it finishes it; the next one becomes the lead's next follow-up.
+    const later = inHours(48);
+    await agent.post(`/api/leads/${id}/activities`).send({
+      type: 'call',
+      outcome: 'no_answer',
+      followUpId,
+      followUp: { dueAt: later, channel: 'whatsapp' },
+    });
+    d = await detail();
+    expect(d.followUps.find((f) => f.id === followUpId)?.status).toBe('done');
+    expect(d.lead.nextFollowUpAt).toBe(later);
+
+    const done = (await agent.get('/api/follow-ups').query({ status: 'done' })).body;
+    expect(done.map((f: FollowUpDto) => f.id)).toContain(followUpId);
+  });
+
+  it('can be moved and cancelled, and are cancelled when the lead is lost', async () => {
+    const { agent, id, detail } = await newLead('01788000003');
+    const created = await agent
+      .post(`/api/leads/${id}/follow-ups`)
+      .send({ dueAt: inHours(1), note: 'Send prices' });
+    expect(created.status).toBe(201);
+
+    const moved = inHours(26);
+    const res = await agent.patch(`/api/follow-ups/${created.body.id}`).send({ dueAt: moved });
+    expect(res.body).toMatchObject({ dueAt: moved, status: 'open' });
+    expect((await detail()).lead.nextFollowUpAt).toBe(moved);
+
+    await agent.patch(`/api/follow-ups/${created.body.id}`).send({ status: 'cancelled' });
+    expect((await detail()).lead.nextFollowUpAt).toBeNull();
+
+    await agent.post(`/api/leads/${id}/follow-ups`).send({ dueAt: inHours(3) });
+    const lost = await agent
+      .patch(`/api/leads/${id}`)
+      .send({ stage: 'lost', lostReason: 'unreachable' });
+    expect(lost.body).toMatchObject({ stage: 'lost', nextFollowUpAt: null });
+    expect((await detail()).followUps.filter((f) => f.status === 'open')).toHaveLength(0);
+  });
+
+  it('flags open leads with no next step, and counts follow-ups due', async () => {
+    const { agent, id } = await newLead('01788000004');
+    const noStep = async () =>
+      (
+        (await agent.get('/api/leads').query({ nextStep: 'none', pageSize: 200 })).body.items as {
+          id: string;
+        }[]
+      ).map((l) => l.id);
+    expect(await noStep()).toContain(id);
+
+    await agent.post(`/api/leads/${id}/follow-ups`).send({ dueAt: inHours(-1) });
+    expect(await noStep()).not.toContain(id);
+    const due = (await agent.get('/api/leads').query({ nextStep: 'due' })).body.items;
+    expect(due.map((l: { id: string }) => l.id)).toContain(id);
+
+    const dashboard = (await agent.get('/api/dashboard')).body;
+    expect(dashboard.totals.followUpsDue).toBeGreaterThanOrEqual(1);
+    expect(typeof dashboard.totals.noNextStep).toBe('number');
+  });
+
+  it('send one phone reminder when due, to whoever set it, with no Requalify button', async () => {
+    const { agent, user, id } = await newLead('01788000005');
+    await collections.devices().insertOne({
+      _id: new ObjectId(),
+      token: `phone-${'x'.repeat(40)}`,
+      userId: user._id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await agent
+      .post(`/api/leads/${id}/follow-ups`)
+      .send({ dueAt: inHours(-0.1), note: 'Ask about the budget' });
+    const send = vi.spyOn(pushSender, 'send').mockResolvedValue([]);
+
+    await followUpsService.sendDueReminders();
+    await followUpsService.sendDueReminders(); // Once only.
+    const mine = send.mock.calls.filter(([, m]) => m.leadId === id);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]![1]).toMatchObject({ kind: 'follow_up', body: 'Ask about the budget' });
+    expect(mine[0]![0]).toEqual([`phone-${'x'.repeat(40)}`]);
+  });
+});
+
+describe('booking a call from To requalify', () => {
+  it('marks the meeting and the lead as requalified, with the notes', async () => {
+    const { agent, id, detail } = await newLead('01788000006');
+    await agent.patch(`/api/leads/${id}`).send({ stage: 'disqualified' });
+    const res = await agent.post(`/api/leads/${id}/meetings`).send({
+      type: 'discovery',
+      startsAt: inHours(40),
+      notes: 'Has a shop, 3 lakh a month',
+    });
+    expect(res.body).toMatchObject({ fromRequalify: true, notes: 'Has a shop, 3 lakh a month' });
+
+    const d = await detail();
+    expect(d.lead).toMatchObject({ stage: 'discovery_booked', track: 'established' });
+    expect(d.lead.requalifiedAt).not.toBeNull();
+    expect(d.activities.some((a) => a.body.includes('from To requalify'))).toBe(true);
+
+    // A normal booking isn't marked.
+    const other = await newLead('01788000007');
+    const plain = await other.agent
+      .post(`/api/leads/${other.id}/meetings`)
+      .send({ type: 'discovery', startsAt: inHours(70) });
+    expect(plain.body.fromRequalify).toBe(false);
+  });
+});

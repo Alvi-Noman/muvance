@@ -12,6 +12,7 @@ import { CopyGuidelineLinkButton } from '@/features/leads/OnboardingModals';
 import { PaymentBadge, StageBadge } from '@/features/leads/stage-badges';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import { useFromHere } from '@/features/leads/back-link';
 
 /** WhatsApp wants the number with country code; Bangladeshi numbers often come without it. */
 function whatsappLink(phone: string) {
@@ -110,6 +111,7 @@ export function CheckoutsPage() {
 }
 
 function CheckoutRow({ lead, tab }: { lead: LeadDto; tab: Tab }) {
+  const from = useFromHere('Checkouts');
   const canWrite = useCan('leads:write');
   const pay = useGuidelinePayment(lead.id);
   const g = lead.guideline;
@@ -146,7 +148,11 @@ function CheckoutRow({ lead, tab }: { lead: LeadDto; tab: Tab }) {
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link to={`/leads/${lead.id}`} className="font-medium text-neutral-900 hover:underline">
+            <Link
+              to={`/leads/${lead.id}`}
+              state={from}
+              className="font-medium text-neutral-900 hover:underline"
+            >
               {lead.name}
             </Link>
             <a href={tel} className="text-sm font-medium text-hud tabular-nums hover:underline">
@@ -226,7 +232,11 @@ function CheckoutRow({ lead, tab }: { lead: LeadDto; tab: Tab }) {
               Pay after presentation
             </Button>
           )}
-          <Link to={`/leads/${lead.id}`} className={buttonStyles({ variant: 'ghost', size: 'sm' })}>
+          <Link
+            to={`/leads/${lead.id}`}
+            state={from}
+            className={buttonStyles({ variant: 'ghost', size: 'sm' })}
+          >
             Open
           </Link>
         </div>

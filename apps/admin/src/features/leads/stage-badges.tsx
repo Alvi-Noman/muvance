@@ -9,6 +9,7 @@ import {
   type MeetingStatus,
   type MeetingType,
 } from '@muvance/shared';
+import { RotateCcw } from 'lucide-react';
 import { Badge } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import {
@@ -51,6 +52,16 @@ export function PaymentBadge({
   return (
     <Badge className={cn(paymentStyles[status], className)}>
       {guidelinePaymentStatusLabels[status]}
+    </Badge>
+  );
+}
+
+/** Booked from To requalify: they turned out to be an established business. */
+export function RequalifiedBadge({ className }: { className?: string }) {
+  return (
+    <Badge className={cn('bg-violet-50 text-violet-700', className)}>
+      <RotateCcw className="size-3" aria-hidden />
+      Requalified
     </Badge>
   );
 }

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   leadStages,
+  openStages,
   lostReasons,
   type DashboardDto,
   type LeadStage,
@@ -42,6 +43,8 @@ dashboardRouter.get('/', requirePermission('leads:read'), async (_req, res) => {
     paymentsToCheck,
     abandonedCheckouts,
     guidelinesSold,
+    followUpsDue,
+    noNextStep,
   ] = await Promise.all([
     leads.countDocuments(),
     leads.countDocuments({ createdAt: { $gte: weekAgo } }),
@@ -83,6 +86,12 @@ dashboardRouter.get('/', requirePermission('leads:read'), async (_req, res) => {
     leads.countDocuments({
       $or: [{ 'guideline.payment': 'paid' }, { stage: 'guideline_delivered' }],
     }),
+    collections.followUps().countDocuments({ status: 'open', dueAt: { $lte: now } }),
+    leads.countDocuments({
+      stage: { $in: [...openStages] },
+      nextMeetingAt: null,
+      nextFollowUpAt: null,
+    }),
   ]);
 
   const byStage = Object.fromEntries(leadStages.map((s) => [s, 0])) as Record<LeadStage, number>;
@@ -112,6 +121,8 @@ dashboardRouter.get('/', requirePermission('leads:read'), async (_req, res) => {
       closeRate: ratio(byStage.won, decidedAfterProposal),
       avgCommission: commission[0]?.avg ?? null,
       toCallBack: byStage.disqualified,
+      followUpsDue,
+      noNextStep,
       testing: byStage.ad_access + byStage.test_running,
       paymentsToCheck,
       abandonedCheckouts,

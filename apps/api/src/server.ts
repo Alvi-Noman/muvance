@@ -10,6 +10,7 @@ import { chatCalls } from './modules/chat/calls';
 import { hub } from './modules/chat/hub';
 import { callRecordingsService } from './modules/meet/call-recordings.service';
 import { monitoringService } from './modules/monitoring/monitoring.service';
+import { followUpsService } from '@/modules/followups/followups.service';
 import { recordingsService } from './modules/recordings/recordings.service';
 
 async function main() {
@@ -62,6 +63,8 @@ async function main() {
         .catch((error: unknown) => logger.warn({ err: error }, 'Chat email alerts failed')),
     60_000,
   ).unref();
+  // Every minute: phone reminders for follow-ups that just came due.
+  setInterval(() => void followUpsService.sendDueReminders(), 60_000).unref();
   // Every 10 seconds: end chat calls nobody answered, or everyone has left.
   setInterval(
     () =>

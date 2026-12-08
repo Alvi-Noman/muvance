@@ -4,6 +4,9 @@ import type {
   BulkUpdateLeadsInput,
   CheckoutsDto,
   CreateActivityInput,
+  CreateFollowUpInput,
+  FollowUpDto,
+  UpdateFollowUpInput,
   CreateLeadInput,
   DashboardDto,
   GuidelinePaymentInput,
@@ -26,6 +29,7 @@ export const keys = {
   tags: ['leads', 'tags'] as const,
   meetings: ['meetings'] as const,
   dashboard: ['dashboard'] as const,
+  followUps: ['follow-ups'] as const,
 };
 
 export function useLeads(query: LeadListQuery) {
@@ -71,6 +75,7 @@ function useInvalidateLeads() {
       queryClient.invalidateQueries({ queryKey: keys.leads }),
       queryClient.invalidateQueries({ queryKey: keys.meetings }),
       queryClient.invalidateQueries({ queryKey: keys.dashboard }),
+      queryClient.invalidateQueries({ queryKey: keys.followUps }),
     ]);
 }
 
@@ -193,6 +198,35 @@ export function useGuidelinePayment(leadId: string) {
   return useMutation({
     mutationFn: (input: GuidelinePaymentInput) =>
       api.post<LeadDto>(`/leads/${leadId}/guideline-payment`, input),
+    onSuccess: invalidate,
+  });
+}
+
+/* Follow-ups ------------------------------------------------------- */
+
+export function useFollowUps(status: 'open' | 'done', mine = false) {
+  return useQuery({
+    queryKey: [...keys.followUps, status, mine],
+    queryFn: () =>
+      api.get<FollowUpDto[]>(`/follow-ups${toQuery({ status, mine: mine ? 'true' : undefined })}`),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useCreateFollowUp(leadId: string) {
+  const invalidate = useInvalidateLeads();
+  return useMutation({
+    mutationFn: (input: CreateFollowUpInput) =>
+      api.post<FollowUpDto>(`/leads/${leadId}/follow-ups`, input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateFollowUp() {
+  const invalidate = useInvalidateLeads();
+  return useMutation({
+    mutationFn: ({ id, ...input }: UpdateFollowUpInput & { id: string }) =>
+      api.patch<FollowUpDto>(`/follow-ups/${id}`, input),
     onSuccess: invalidate,
   });
 }

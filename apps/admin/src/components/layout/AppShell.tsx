@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  AlarmClock,
   Activity,
   CalendarDays,
   Clapperboard,
@@ -41,6 +42,7 @@ type NavItem = {
 const nav: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/leads', label: 'Leads', icon: Users },
+  { to: '/follow-ups', label: 'Follow-ups', icon: AlarmClock },
   { to: '/pipeline', label: 'Pipeline', icon: Columns3 },
   { to: '/checkouts', label: 'Checkouts', icon: ShoppingBag },
   { to: '/unfinished', label: 'Unfinished', icon: Hourglass },

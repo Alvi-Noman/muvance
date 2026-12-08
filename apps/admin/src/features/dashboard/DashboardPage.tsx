@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import {
+  AlarmClock,
+  CircleAlert,
   ArrowRight,
   CalendarDays,
   ClipboardCheck,
@@ -32,6 +34,7 @@ import { stageStyles } from '@/features/leads/stages';
 import { cn } from '@/lib/cn';
 import { formatDay, formatNumber, formatRate, formatRelative, formatTime } from '@/lib/format';
 import { VisitorsChart } from './VisitorsChart';
+import { useFromHere } from '@/features/leads/back-link';
 
 function greeting() {
   const hour = new Date().getHours();
@@ -107,6 +110,7 @@ const count = (n: number, one: string, many = `${one}s`) =>
   `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 export function DashboardPage() {
+  const from = useFromHere('Dashboard');
   const me = useCurrentUser();
   const { data, isPending } = useDashboard();
   if (isPending || !data) return <PageLoader />;
@@ -171,6 +175,25 @@ export function DashboardPage() {
           value={totals.avgCommission == null ? '–' : `${Number(totals.avgCommission.toFixed(1))}%`}
           icon={<Percent className="size-4" />}
           hint="Agreed with won clients"
+        />
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <Stat
+          label="Follow-ups due"
+          value={formatNumber(totals.followUpsDue)}
+          icon={<AlarmClock className="size-4" />}
+          to="/follow-ups"
+          tone={totals.followUpsDue ? 'bg-red-50 text-red-700' : undefined}
+          hint="Due now or overdue"
+        />
+        <Stat
+          label="No next step"
+          value={formatNumber(totals.noNextStep)}
+          icon={<CircleAlert className="size-4" />}
+          to="/leads?nextStep=none"
+          tone={totals.noNextStep ? 'bg-amber-50 text-amber-700' : undefined}
+          hint="Open leads with no meeting or follow-up"
         />
       </div>
 
@@ -248,6 +271,7 @@ export function DashboardPage() {
                 <li key={m.id}>
                   <Link
                     to={`/leads/${m.leadId}`}
+                    state={from}
                     className="flex items-center gap-4 px-5 py-3.5 hover:bg-neutral-50"
                   >
                     <div className="w-24 shrink-0 text-sm">
@@ -346,6 +370,7 @@ export function DashboardPage() {
               <li key={a.id}>
                 <Link
                   to={`/leads/${a.leadId}`}
+                  state={from}
                   className="flex items-start justify-between gap-4 px-5 py-3 hover:bg-neutral-50"
                 >
                   <p className="min-w-0 text-sm">

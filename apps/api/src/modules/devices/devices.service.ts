@@ -12,7 +12,8 @@ const DEAD_TOKEN_ERRORS = new Set([
   'messaging/invalid-registration-token',
 ]);
 
-type PushMessage = { leadId: string; title: string; body: string };
+/** kind: 'follow_up' for reminders (no Requalify button); missing for new leads. */
+type PushMessage = { leadId: string; title: string; body: string; kind?: 'follow_up' };
 
 let messaging: Promise<import('firebase-admin/messaging').Messaging | null> | undefined;
 
@@ -37,7 +38,8 @@ export const pushSender = {
     // Data only: the app builds the notification itself, because Firebase's can't have buttons.
     const { responses } = await client.sendEachForMulticast({
       tokens,
-      data: message,
+      // Firebase only takes strings: leave out fields that aren't set.
+      data: Object.fromEntries(Object.entries(message).filter(([, v]) => v !== undefined)),
       android: { priority: 'high' },
     });
     return tokens.filter((_, i) => {

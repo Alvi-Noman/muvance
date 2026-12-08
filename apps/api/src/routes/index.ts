@@ -22,6 +22,7 @@ import { chatRouter } from '@/modules/chat/chat.routes';
 import { callRecordingsRouter } from '@/modules/meet/call-recordings.routes';
 import { meetRouter } from '@/modules/meet/meet.routes';
 import { meetingsRouter } from '@/modules/meetings/meetings.routes';
+import { followUpsRouter } from '@/modules/followups/followups.routes';
 import { settingsRouter } from '@/modules/settings/settings.routes';
 import { teamRouter } from '@/modules/team/team.routes';
 
@@ -54,6 +55,7 @@ apiRouter.use('/dashboard', admin, dashboardRouter);
 apiRouter.use('/devices', admin, devicesRouter);
 apiRouter.use('/leads', admin, leadsRouter);
 apiRouter.use('/meetings', admin, meetingsRouter);
+apiRouter.use('/follow-ups', admin, followUpsRouter);
 apiRouter.use('/call-recordings', admin, callRecordingsRouter);
 apiRouter.use('/mail-accounts', admin, mailAccountsRouter);
 apiRouter.use('/mail-addresses', admin, mailAddressesRouter);

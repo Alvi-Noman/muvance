@@ -29,7 +29,9 @@ import { formatDay, formatTakaShort, formatTime } from '@/lib/format';
 import { useLeads, useMoveLead } from './leads-api';
 import { LostReasonModal } from './LostReasonModal';
 import { DisqualifyModal } from './OnboardingModals';
-import { PaymentBadge } from './stage-badges';
+import { PaymentBadge, RequalifiedBadge } from './stage-badges';
+import { useFromHere } from './back-link';
+import { NextStepHint } from './FollowUpTools';
 import { stageStyles } from './stages';
 
 /** Each track has its own board. Lost sits at the end of both. */
@@ -219,16 +221,21 @@ function DraggableCard({ lead, disabled }: { lead: LeadDto; disabled: boolean })
 function LeadCard({ lead, overlay }: { lead: LeadDto; overlay?: boolean }) {
   const revenue = lead.discovery.monthlyRevenue;
   const percent = lead.offer.commissionPercent;
+  const from = useFromHere('Pipeline');
   return (
     <Link
       to={`/leads/${lead.id}`}
+      state={from}
       draggable={false}
       className={cn(
         'block rounded-xl border border-hud/20 bg-white p-3 text-sm transition-all hover:border-hud/70 hover:shadow-[0_0_18px_-4px_rgb(92_225_255/0.6)]',
         overlay && 'rotate-2 cursor-grabbing border-hud shadow-[0_0_30px_-4px_rgb(92_225_255/0.8)]',
       )}
     >
-      <p className="truncate font-medium">{lead.name}</p>
+      <p className="flex items-center gap-1.5">
+        <span className="truncate font-medium">{lead.name}</span>
+        {lead.requalifiedAt && lead.track === 'established' && <RequalifiedBadge />}
+      </p>
       <p className="truncate text-xs text-neutral-500">{lead.businessName || lead.phone}</p>
       {lead.nextMeetingAt && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-sky-700">
@@ -238,6 +245,9 @@ function LeadCard({ lead, overlay }: { lead: LeadDto; overlay?: boolean }) {
             : ''}
           {formatDay(lead.nextMeetingAt)}, {formatTime(lead.nextMeetingAt)}
         </p>
+      )}
+      {lead.stage !== 'lost' && lead.stage !== 'won' && (
+        <NextStepHint lead={lead} className="mt-2 flex" />
       )}
       {lead.stage === 'ad_access' && (
         <p

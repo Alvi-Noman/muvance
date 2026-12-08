@@ -46,8 +46,11 @@ public class LeadMessagingService extends MessagingService {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setSound(soundUri())
             .setAutoCancel(true)
-            .setContentIntent(openApp(id, messageId, leadId, "open"))
-            .addAction(0, "Requalify", openApp(id + 1, messageId, leadId, "disqualify"));
+            .setContentIntent(openApp(id, messageId, leadId, "open"));
+        // New leads get a Requalify button; follow-up reminders just open the lead.
+        if (!"follow_up".equals(data.get("kind"))) {
+            notification.addAction(0, "Requalify", openApp(id + 1, messageId, leadId, "disqualify"));
+        }
 
         NotificationManagerCompat manager = NotificationManagerCompat.from(this);
         if (manager.areNotificationsEnabled()) {

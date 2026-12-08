@@ -1,9 +1,11 @@
 import { useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import {
+  AlarmClock,
   ArrowLeft,
   ArrowRightLeft,
   CalendarCheck,
   CalendarPlus,
+  CircleAlert,
   CircleCheck,
   ExternalLink,
   KeyRound,
@@ -25,6 +27,8 @@ import {
   disqualifiableStages,
   earlyStageStages,
   establishedStages,
+  followUpChannelLabels,
+  openStages,
   guidelinePaymentStatusLabels,
   leadStageLabels,
   leadTrackLabels,
@@ -35,6 +39,7 @@ import {
   salesChannels,
   type ActivityDto,
   type ActivityType,
+  type FollowUpDto,
   type LeadDto,
   type LeadStage,
   type LostReason,
@@ -73,9 +78,12 @@ import {
   useDeleteLead,
   useGuidelinePayment,
   useLead,
+  useUpdateFollowUp,
   useUpdateLead,
   useUpdateMeeting,
 } from './leads-api';
+import { useBackTo } from './back-link';
+import { DueLabel, FollowUpModal, LogCallModal } from './FollowUpTools';
 import { LostReasonModal } from './LostReasonModal';
 import {
   CopyGuidelineLinkButton,
@@ -84,7 +92,13 @@ import {
   RecordPaymentModal,
 } from './OnboardingModals';
 import { ScheduleMeetingModal } from './ScheduleMeetingModal';
-import { MeetingStatusBadge, MeetingTypeBadge, PaymentBadge, TrackBadge } from './stage-badges';
+import {
+  MeetingStatusBadge,
+  MeetingTypeBadge,
+  PaymentBadge,
+  RequalifiedBadge,
+  TrackBadge,
+} from './stage-badges';
 import { earlyStageSteps, establishedSteps, stageStyles } from './stages';
 import { fromNumber, toNumber, useSyncedForm } from './use-synced-form';
 import { WebsiteVisitsCard } from '@/features/recordings/WebsiteVisitsCard';
@@ -115,7 +129,10 @@ export function LeadDetailPage() {
   const [losing, setLosing] = useState<LoseState>(null);
   const [disqualifying, setDisqualifying] = useState(false);
   const [recordingPayment, setRecordingPayment] = useState(false);
+  const [loggingCall, setLoggingCall] = useState<{ followUpId?: string } | null>(null);
+  const [followUpFor, setFollowUpFor] = useState<FollowUpDto | 'new' | null>(null);
   const [params, setParams] = useSearchParams();
+  const back = useBackTo();
 
   if (isPending) return <PageLoader />;
   if (error || !data) {
@@ -125,22 +142,24 @@ export function LeadDetailPage() {
         title={notFound ? 'Lead not found' : "Couldn't load this lead"}
         description={notFound ? 'It may have been deleted.' : 'Please try again.'}
         action={
-          <Link to="/leads" className="text-sm font-medium underline-offset-4 hover:underline">
-            Back to leads
+          <Link to={back.path} className="text-sm font-medium underline-offset-4 hover:underline">
+            Back to {back.label.toLowerCase()}
           </Link>
         }
       />
     );
   }
 
-  const { lead, meetings, activities } = data;
+  const { lead, meetings, activities, followUps } = data;
   const early = isEarlyStage(lead);
   return (
     <>
       <LeadHeader
         lead={lead}
+        back={back}
         onLose={() => setLosing('pick')}
         onDisqualify={() => setDisqualifying(true)}
+        onLogCall={() => setLoggingCall({})}
       />
       <NextStep
         lead={lead}
@@ -149,6 +168,7 @@ export function LeadDetailPage() {
         onLose={(reason) => setLosing(reason ?? 'pick')}
         onDisqualify={() => setDisqualifying(true)}
         onRecordPayment={() => setRecordingPayment(true)}
+        onLogCall={() => setLoggingCall({})}
       />
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
@@ -159,11 +179,18 @@ export function LeadDetailPage() {
           <DiscoveryCard lead={lead} />
           {!early && <OfferCard lead={lead} />}
           <Can permission="leads:write">
-            <ActivityComposer leadId={lead.id} />
+            <ActivityComposer leadId={lead.id} onLogCall={() => setLoggingCall({})} />
           </Can>
           <Timeline activities={activities} />
         </div>
         <div className="space-y-6">
+          <FollowUpsCard
+            lead={lead}
+            followUps={followUps}
+            onAdd={() => setFollowUpFor('new')}
+            onMove={setFollowUpFor}
+            onCall={(f) => setLoggingCall({ followUpId: f.id })}
+          />
           <MeetingsCard meetings={meetings} onSchedule={() => setSchedule(nextMeetingType(lead))} />
           <ContactCard lead={lead} />
           <WebsiteVisitsCard leadId={lead.id} />
@@ -175,7 +202,21 @@ export function LeadDetailPage() {
         leadName={lead.name}
         open={!!schedule}
         defaultType={schedule ?? 'proposal'}
+        fromRequalify={lead.stage === 'disqualified'}
         onClose={() => setSchedule(null)}
+      />
+      <LogCallModal
+        lead={lead}
+        followUpId={loggingCall?.followUpId}
+        open={!!loggingCall}
+        onClose={() => setLoggingCall(null)}
+      />
+      <FollowUpModal
+        leadId={lead.id}
+        leadName={lead.name}
+        followUp={followUpFor === 'new' ? null : followUpFor}
+        open={!!followUpFor}
+        onClose={() => setFollowUpFor(null)}
       />
       <LoseLead lead={lead} state={losing} onClose={() => setLosing(null)} />
       <DisqualifyLead
@@ -213,12 +254,16 @@ const stageGroups: { label: string; stages: LeadStage[] }[] = [
 
 function LeadHeader({
   lead,
+  back,
   onLose,
   onDisqualify,
+  onLogCall,
 }: {
   lead: LeadDto;
+  back: { path: string; label: string };
   onLose: () => void;
   onDisqualify: () => void;
+  onLogCall: () => void;
 }) {
   const navigate = useNavigate();
   const canWrite = useCan('leads:write');
@@ -236,17 +281,20 @@ function LeadHeader({
   return (
     <div className="mb-6">
       <Link
-        to="/leads"
+        to={back.path}
         className="inline-flex items-center gap-1.5 text-sm text-neutral-500 hover:text-neutral-900"
       >
         <ArrowLeft className="size-4" aria-hidden />
-        All leads
+        {back.label}
       </Link>
       <div className="mt-4 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <h1 className="flex flex-wrap items-center gap-3 font-serif text-4xl leading-none tracking-tight sm:text-5xl">
             {lead.name}
             {lead.track && <TrackBadge track={lead.track} className="font-sans" />}
+            {lead.requalifiedAt && lead.track === 'established' && (
+              <RequalifiedBadge className="font-sans" />
+            )}
             {lead.track === 'early_stage' && (
               <PaymentBadge status={lead.guideline.payment} className="font-sans" />
             )}
@@ -281,10 +329,25 @@ function LeadHeader({
                   : 'Added manually'}{' '}
               · {formatRelative(lead.createdAt)}
             </span>
+            {(lead.lastCallOutcome || lead.lastContactedAt) && (
+              <span className="text-neutral-400">
+                {lead.lastContactedAt
+                  ? `Last talked ${formatRelative(lead.lastContactedAt)}`
+                  : 'Not reached yet'}
+                {lead.callAttempts > 0 &&
+                  ` · ${lead.callAttempts} unanswered call${lead.callAttempts > 1 ? 's' : ''}`}
+              </span>
+            )}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canWrite && (
+            <Button onClick={onLogCall}>
+              <PhoneCall className="size-4" aria-hidden />
+              Log a call
+            </Button>
+          )}
           <div className="relative">
             <span
               aria-hidden
@@ -439,6 +502,7 @@ function NextStep({
   onLose,
   onDisqualify,
   onRecordPayment,
+  onLogCall,
 }: {
   lead: LeadDto;
   meetings: MeetingDto[];
@@ -446,6 +510,7 @@ function NextStep({
   onLose: (reason?: LostReason) => void;
   onDisqualify: () => void;
   onRecordPayment: () => void;
+  onLogCall: () => void;
 }) {
   const canWrite = useCan('leads:write');
   const update = useUpdateLead(lead.id);
@@ -554,6 +619,10 @@ function NextStep({
             onClick={() => move('guideline_offered', 'Guideline offered. Send them the link.')}
           >
             New business: offer guideline
+          </Button>
+          <Button variant="secondary" onClick={onLogCall}>
+            <PhoneCall className="size-4" aria-hidden />
+            No answer? Log the call
           </Button>
           <Button variant="ghost" onClick={() => onLose('not_interested')}>
             Not interested
@@ -1743,20 +1812,19 @@ function OfferCard({ lead }: { lead: LeadDto }) {
 /* Activity                                                            */
 /* ------------------------------------------------------------------ */
 
-function ActivityComposer({ leadId }: { leadId: string }) {
+function ActivityComposer({ leadId, onLogCall }: { leadId: string; onLogCall: () => void }) {
   const add = useAddActivity(leadId);
-  const [type, setType] = useState<'note' | 'call'>('note');
   const [body, setBody] = useState('');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!body.trim()) return;
     add.mutate(
-      { type, body },
+      { type: 'note', body },
       {
         onSuccess: () => {
           setBody('');
-          toast.success(type === 'note' ? 'Note added' : 'Call logged');
+          toast.success('Note added');
         },
       },
     );
@@ -1765,39 +1833,21 @@ function ActivityComposer({ leadId }: { leadId: string }) {
   return (
     <Card>
       <form onSubmit={submit} className="p-4">
-        <div className="mb-3 flex gap-1" role="tablist">
-          {(['note', 'call'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={type === t}
-              onClick={() => setType(t)}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
-                type === t ? 'bg-neutral-950 text-white' : 'text-neutral-500 hover:bg-neutral-100',
-              )}
-            >
-              {t === 'note' ? (
-                <StickyNote className="size-3.5" />
-              ) : (
-                <PhoneCall className="size-3.5" />
-              )}
-              {t === 'note' ? 'Note' : 'Log a call'}
-            </button>
-          ))}
-        </div>
         <Textarea
-          aria-label={type === 'note' ? 'Note' : 'Call summary'}
+          aria-label="Note"
           rows={3}
-          placeholder={type === 'note' ? 'Write a note…' : 'What was discussed?'}
+          placeholder="Write a note…"
           value={body}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e);
           }}
         />
-        <div className="mt-3 flex items-center justify-between">
+        <div className="mt-3 flex items-center gap-2">
+          <Button type="button" size="sm" variant="secondary" onClick={onLogCall}>
+            <PhoneCall className="size-3.5" aria-hidden />
+            Log a call
+          </Button>
           <span className="hidden text-xs text-neutral-400 sm:inline">Ctrl + Enter to save</span>
           <Button
             type="submit"
@@ -1806,7 +1856,8 @@ function ActivityComposer({ leadId }: { leadId: string }) {
             disabled={!body.trim()}
             className="ml-auto"
           >
-            {type === 'note' ? 'Add note' : 'Log call'}
+            <StickyNote className="size-3.5" aria-hidden />
+            Add note
           </Button>
         </div>
       </form>
@@ -1823,6 +1874,7 @@ const activityIcons: Record<ActivityType, LucideIcon> = {
   updated: PencilLine,
   meeting_booked: CalendarPlus,
   meeting_updated: CalendarCheck,
+  follow_up: AlarmClock,
 };
 
 function Timeline({ activities }: { activities: ActivityDto[] }) {
@@ -1886,6 +1938,101 @@ function Timeline({ activities }: { activities: ActivityDto[] }) {
 /* Side column                                                         */
 /* ------------------------------------------------------------------ */
 
+function FollowUpsCard({
+  lead,
+  followUps,
+  onAdd,
+  onMove,
+  onCall,
+}: {
+  lead: LeadDto;
+  followUps: FollowUpDto[];
+  onAdd: () => void;
+  onMove: (f: FollowUpDto) => void;
+  onCall: (f: FollowUpDto) => void;
+}) {
+  const canWrite = useCan('leads:write');
+  const update = useUpdateFollowUp();
+  const open = followUps.filter((f) => f.status === 'open');
+  const done = followUps.filter((f) => f.status === 'done');
+  const needsStep = openStages.includes(lead.stage) && !open.length && !lead.nextMeetingAt;
+
+  return (
+    <Card>
+      <CardHeader
+        title="Follow-ups"
+        description={open.length ? undefined : 'Nothing planned'}
+        action={
+          canWrite && (
+            <Button size="sm" variant="secondary" onClick={onAdd}>
+              <AlarmClock className="size-3.5" aria-hidden />
+              Set
+            </Button>
+          )
+        }
+      />
+      {needsStep && (
+        <p className="mx-5 mb-4 flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          No next step: no meeting and no follow-up. Set a follow-up so they don&apos;t slip.
+        </p>
+      )}
+      {open.length > 0 && (
+        <ul className="divide-y divide-black/[0.05]">
+          {open.map((f) => (
+            <li key={f.id} className="px-5 py-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <DueLabel dueAt={f.dueAt} className="text-sm" />
+                <span className="text-xs text-neutral-500">{followUpChannelLabels[f.channel]}</span>
+              </div>
+              <p className="mt-0.5 text-xs text-neutral-500">{formatDateTime(f.dueAt)}</p>
+              {f.note && <p className="mt-1 text-sm text-neutral-700">{f.note}</p>}
+              {canWrite && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {f.channel === 'call' ? (
+                    <Button size="sm" onClick={() => onCall(f)}>
+                      <PhoneCall className="size-3.5" aria-hidden />
+                      Log call
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        update.mutate(
+                          { id: f.id, status: 'done' },
+                          { onSuccess: () => toast.success('Follow-up done') },
+                        )
+                      }
+                    >
+                      Done
+                    </Button>
+                  )}
+                  <Button size="sm" variant="secondary" onClick={() => onMove(f)}>
+                    Move
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger-ghost"
+                    onClick={() => update.mutate({ id: f.id, status: 'cancelled' })}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {done.length > 0 && (
+        <p className="border-t border-black/[0.05] px-5 py-3 text-xs text-neutral-500">
+          Last done {formatRelative(done[0]!.doneAt ?? done[0]!.dueAt)}
+          {done[0]!.note ? `: ${done[0]!.note}` : ''}
+        </p>
+      )}
+    </Card>
+  );
+}
+
 function MeetingsCard({
   meetings,
   onSchedule,
@@ -1919,10 +2066,14 @@ function MeetingsCard({
                   <p className="flex items-center gap-2 text-sm font-medium">
                     {formatDay(m.startsAt)}
                     <MeetingTypeBadge type={m.type} />
+                    {m.fromRequalify && <RequalifiedBadge />}
                   </p>
                   <p className="text-sm text-neutral-500">
                     {formatTime(m.startsAt)} – {formatTime(m.endsAt)}
                   </p>
+                  {m.notes && (
+                    <p className="mt-1 text-sm whitespace-pre-line text-neutral-700">{m.notes}</p>
+                  )}
                 </div>
                 <MeetingStatusBadge status={m.status} />
               </div>

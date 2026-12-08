@@ -19,6 +19,7 @@ import {
 import { collections } from '@/db/client';
 import type { ActivityDoc, LeadDoc, MeetingDoc } from '@/db/types';
 import { iso } from '@/lib/object-id';
+import { cancelOpenFollowUps } from '@/modules/followups/followups.helpers';
 import { HttpError } from '@/utils/http-error';
 
 /**
@@ -52,6 +53,11 @@ export function newLead(
     nextMeetingAt: null,
     nextMeetingType: null,
     disqualifiedAt: null,
+    requalifiedAt: null,
+    nextFollowUpAt: null,
+    callAttempts: 0,
+    lastCallOutcome: null,
+    lastContactedAt: null,
     discoveryDoneAt: null,
     proposalAt: null,
     decidedAt: null,
@@ -161,11 +167,14 @@ export async function changeStage(
     reason: extra.lostReason ?? null,
   });
 
+  // A decided lead has nothing left to follow up.
+  const followUpsCancelled =
+    (to === 'lost' || to === 'won' || to === 'guideline_delivered') &&
+    (await cancelOpenFollowUps(lead._id)) > 0;
   // Lost and disqualified leads don't keep their booked times: someone else can book them.
-  if (
-    (to === 'lost' || to === 'disqualified') &&
-    (await cancelUpcomingMeetings(lead._id, actorId))
-  ) {
+  const meetingsCancelled =
+    (to === 'lost' || to === 'disqualified') && (await cancelUpcomingMeetings(lead._id, actorId));
+  if (followUpsCancelled || meetingsCancelled) {
     return (await collections.leads().findOne({ _id: lead._id })) ?? updated;
   }
   return updated;
@@ -252,6 +261,11 @@ export function toLeadDto(lead: LeadDoc, users: Map<string, UserRefDto>): LeadDt
     nextMeetingAt: iso(lead.nextMeetingAt),
     nextMeetingType: lead.nextMeetingType ?? null,
     disqualifiedAt: iso(lead.disqualifiedAt ?? null),
+    requalifiedAt: iso(lead.requalifiedAt ?? null),
+    nextFollowUpAt: iso(lead.nextFollowUpAt ?? null),
+    callAttempts: lead.callAttempts ?? 0,
+    lastCallOutcome: lead.lastCallOutcome ?? null,
+    lastContactedAt: iso(lead.lastContactedAt ?? null),
     discoveryDoneAt: iso(lead.discoveryDoneAt),
     proposalAt: iso(lead.proposalAt),
     decidedAt: iso(lead.decidedAt),
@@ -295,6 +309,8 @@ export function toMeetingDto(meeting: MeetingDoc, lead?: LeadDoc | null): Meetin
     endsAt: meeting.endsAt.toISOString(),
     status: meeting.status,
     timeZone: meeting.timeZone,
+    notes: meeting.notes ?? '',
+    fromRequalify: meeting.fromRequalify ?? false,
     createdAt: meeting.createdAt.toISOString(),
   };
 }

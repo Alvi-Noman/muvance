@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { meetingTypeLabels, type MeetingType } from '@muvance/shared';
 import { Button } from '@/components/ui/Button';
-import { Field, Input, Select } from '@/components/ui/Field';
+import { RotateCcw } from 'lucide-react';
+import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { errorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
@@ -15,6 +16,8 @@ type ScheduleMeetingModalProps = {
   open: boolean;
   onClose: () => void;
   defaultType?: MeetingType;
+  /** The lead is in To requalify: shows where the booking comes from (the meeting is marked). */
+  fromRequalify?: boolean;
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -27,6 +30,7 @@ export function ScheduleMeetingModal({
   open,
   onClose,
   defaultType = 'proposal',
+  fromRequalify = false,
 }: ScheduleMeetingModalProps) {
   return (
     <Modal
@@ -35,7 +39,9 @@ export function ScheduleMeetingModal({
       title="Schedule a meeting"
       description={`With ${leadName}. Times are in your own time zone.`}
     >
-      {open && <ScheduleForm key={defaultType} {...{ leadId, onClose, defaultType }} />}
+      {open && (
+        <ScheduleForm key={defaultType} {...{ leadId, onClose, defaultType, fromRequalify }} />
+      )}
     </Modal>
   );
 }
@@ -44,10 +50,12 @@ function ScheduleForm({
   leadId,
   onClose,
   defaultType,
+  fromRequalify,
 }: {
   leadId: string;
   onClose: () => void;
   defaultType: MeetingType;
+  fromRequalify: boolean;
 }) {
   const schedule = useScheduleMeeting(leadId);
   // Read the clock once, when the form opens (not on every render).
@@ -56,6 +64,7 @@ function ScheduleForm({
   const [date, setDate] = useState(() => toDateValue(new Date(Date.now() + 24 * 60 * 60_000)));
   const [time, setTime] = useState('11:00');
   const [duration, setDuration] = useState(30);
+  const [notes, setNotes] = useState('');
 
   const startsAt = date && time ? new Date(`${date}T${time}`) : null;
   const valid = !!startsAt && !Number.isNaN(startsAt.getTime());
@@ -64,7 +73,7 @@ function ScheduleForm({
     e.preventDefault();
     if (!valid) return;
     schedule.mutate(
-      { type, startsAt: startsAt!.toISOString(), durationMinutes: duration },
+      { type, startsAt: startsAt!.toISOString(), durationMinutes: duration, notes },
       {
         onSuccess: () => {
           toast.success(`${meetingTypeLabels[type]} scheduled`);
@@ -76,6 +85,16 @@ function ScheduleForm({
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      {fromRequalify && (
+        <p className="flex items-start gap-2 rounded-xl bg-violet-50 px-4 py-3 text-sm text-violet-900">
+          <RotateCcw className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            From <strong className="font-medium">To requalify</strong>. The meeting and the lead are
+            marked <strong className="font-medium">Requalified</strong>, so everyone can see where
+            they came from.
+          </span>
+        </p>
+      )}
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-neutral-800">Meeting</legend>
         <div className="grid grid-cols-2 gap-2">
@@ -132,6 +151,17 @@ function ScheduleForm({
               </option>
             ))}
           </Select>
+        )}
+      </Field>
+      <Field label="Notes" hint="Optional: what you learned on the call back, what to cover.">
+        {(p) => (
+          <Textarea
+            {...p}
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder={fromRequalify ? 'e.g. Has a shop, sells about 3 lakh a month' : undefined}
+          />
         )}
       </Field>
       {valid && (

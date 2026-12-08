@@ -1,6 +1,9 @@
 import { ObjectId, type Filter, type Sort } from 'mongodb';
 import {
   GUIDELINE_PRICE,
+  callOutcomeLabels,
+  openStages,
+  unansweredOutcomes,
   guidelinePaymentStatusLabels,
   leadStageLabels,
   leadTrackLabels,
@@ -29,6 +32,7 @@ import { collections, isDuplicateKeyError } from '@/db/client';
 import type { LeadDoc, MeetingDoc, UserDoc } from '@/db/types';
 import { toObjectId } from '@/lib/object-id';
 import { HttpError } from '@/utils/http-error';
+import { followUpsService } from '@/modules/followups/followups.service';
 import {
   changeStage,
   logActivity,
@@ -66,7 +70,15 @@ const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
 function buildFilter(query: Omit<ListQuery, 'page' | 'pageSize' | 'sort'>, actor: UserDoc) {
   const filter: Filter<LeadDoc> = {};
   if (query.stage) filter.stage = query.stage;
-  else if (query.excludeLost) filter.stage = { $nin: ['lost', 'disqualified'] };
+  else if (query.nextStep === 'none') filter.stage = { $in: [...openStages] };
+  else if (query.excludeLost && !query.nextStep) filter.stage = { $nin: ['lost', 'disqualified'] };
+  // Every open lead should have a next step: a meeting or a follow-up.
+  if (query.nextStep === 'none') {
+    filter.nextMeetingAt = null;
+    filter.nextFollowUpAt = null;
+  } else if (query.nextStep === 'due') {
+    filter.nextFollowUpAt = { $lte: new Date() };
+  }
   if (query.track) filter.track = query.track;
   if (query.tag) filter.tags = query.tag;
   if (query.assignee === 'me') filter.assigneeId = actor._id;
@@ -158,7 +170,7 @@ export const leadsService = {
 
   async detail(id: string): Promise<LeadDetailDto> {
     const lead = await findLead(id);
-    const [meetings, activities] = await Promise.all([
+    const [meetings, activities, followUps] = await Promise.all([
       collections.meetings().find({ leadId: lead._id }).sort({ startsAt: -1 }).toArray(),
       collections
         .activities()
@@ -166,12 +178,14 @@ export const leadsService = {
         .sort({ createdAt: -1 })
         .limit(200)
         .toArray(),
+      followUpsService.forLead(lead._id),
     ]);
     const users = await userRefs([lead.assigneeId, ...activities.map((a) => a.actorId)]);
     return {
       lead: toLeadDto(lead, users),
       meetings: meetings.map((m) => toMeetingDto(m, lead)),
       activities: activities.map((a) => toActivityDto(a, users)),
+      followUps,
     };
   },
 
@@ -304,12 +318,57 @@ export const leadsService = {
       collections.leads().deleteOne({ _id: lead._id }),
       collections.meetings().deleteMany({ leadId: lead._id }),
       collections.activities().deleteMany({ leadId: lead._id }),
+      collections.followUps().deleteMany({ leadId: lead._id }),
     ]);
   },
 
+  /**
+   * A note, or a call and what happened. A call keeps count of attempts with no answer, can finish
+   * the follow-up it was for, and can set the next one.
+   */
   async addActivity(id: string, input: CreateActivityInput, actor: UserDoc) {
     const lead = await findLead(id);
-    const activity = await logActivity(lead._id, input.type, input.body, actor._id);
+    const body = input.body ?? '';
+    // Check the follow-up belongs to this lead before changing anything.
+    const followUp = input.followUpId
+      ? await collections
+          .followUps()
+          .findOne({ _id: toObjectId(input.followUpId, 'Follow-up'), leadId: lead._id })
+      : null;
+    if (input.followUpId && !followUp) throw HttpError.notFound('Follow-up not found');
+
+    let activity;
+    if (input.type === 'call' && input.outcome) {
+      const { outcome } = input;
+      const now = new Date();
+      const unanswered = unansweredOutcomes.includes(outcome);
+      const attempts = unanswered ? (lead.callAttempts ?? 0) + 1 : 0;
+      await collections.leads().updateOne(
+        { _id: lead._id },
+        {
+          $set: {
+            lastCallOutcome: outcome,
+            callAttempts: attempts,
+            updatedAt: now,
+            ...(outcome === 'connected' || outcome === 'call_back' ? { lastContactedAt: now } : {}),
+          },
+        },
+      );
+      const text = `${callOutcomeLabels[outcome]}${unanswered ? ` (attempt ${attempts})` : ''}${body ? `: ${body}` : ''}`;
+      activity = await logActivity(lead._id, 'call', text, actor._id, {
+        outcome,
+        attempts: String(attempts),
+      });
+    } else {
+      activity = await logActivity(lead._id, input.type, body, actor._id);
+    }
+
+    if (followUp && followUp.status === 'open') {
+      await followUpsService.update(followUp._id.toHexString(), { status: 'done' }, actor, {
+        log: false,
+      });
+    }
+    if (input.followUp) await followUpsService.create(lead._id, input.followUp, actor);
     return (await toActivityDtos([activity]))[0]!;
   },
 
@@ -339,6 +398,8 @@ export const leadsService = {
       endsAt,
       status: 'scheduled',
       timeZone: hostTimeZone.name,
+      notes: input.notes ?? '',
+      fromRequalify: lead.stage === 'disqualified',
       createdAt: now,
       updatedAt: now,
     };
@@ -353,7 +414,7 @@ export const leadsService = {
     await logActivity(
       lead._id,
       'meeting_booked',
-      `Scheduled a ${meetingTypeLabels[input.type].toLowerCase()} for ${formatHostTime.format(startsAt)}`,
+      `Scheduled a ${meetingTypeLabels[input.type].toLowerCase()} for ${formatHostTime.format(startsAt)}${meeting.fromRequalify ? ' (from To requalify)' : ''}${meeting.notes ? `. Notes: ${meeting.notes}` : ''}`,
       actor._id,
       { meetingId: meeting._id.toHexString(), startsAt: startsAt.toISOString(), type: input.type },
     );
@@ -390,7 +451,9 @@ export const leadsService = {
       const moved = await changeStage(lead, stageFor[input.type], actor._id);
       // A new call after the call back means they turned out to be an established business.
       if (input.type === 'discovery' && lead.stage === 'disqualified') {
-        await collections.leads().updateOne({ _id: moved._id }, { $set: { track: 'established' } });
+        await collections
+          .leads()
+          .updateOne({ _id: moved._id }, { $set: { track: 'established', requalifiedAt: now } });
       }
     }
 

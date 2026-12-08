@@ -186,6 +186,7 @@ export const lostReasons = [
   'not_interested',
   'too_small',
   'not_a_fit',
+  'unreachable',
   'other',
 ] as const;
 export type LostReason = (typeof lostReasons)[number];
@@ -198,8 +199,51 @@ export const lostReasonLabels: Record<LostReason, string> = {
   not_interested: 'Not interested in the guideline',
   too_small: 'Business too small',
   not_a_fit: 'Not a good fit',
+  unreachable: "Couldn't reach them",
   other: 'Other',
 };
+
+/* ------------------------------------------------------------------ */
+/* Calls and follow-ups                                                */
+/* ------------------------------------------------------------------ */
+
+/** What happened when you called a lead. */
+export const callOutcomes = [
+  'connected',
+  'no_answer',
+  'busy',
+  'call_back',
+  'wrong_number',
+] as const;
+export type CallOutcome = (typeof callOutcomes)[number];
+
+export const callOutcomeLabels: Record<CallOutcome, string> = {
+  connected: 'Talked to them',
+  no_answer: 'No answer',
+  busy: 'Busy / cut the call',
+  call_back: 'Asked to call later',
+  wrong_number: 'Wrong number',
+};
+
+/** Outcomes that count as a failed attempt to reach them. */
+export const unansweredOutcomes: readonly CallOutcome[] = ['no_answer', 'busy'];
+
+/** After this many attempts in a row with no answer, suggest marking the lead as unreachable. */
+export const UNREACHABLE_AFTER_ATTEMPTS = 4;
+
+/** How a follow-up is done. */
+export const followUpChannels = ['call', 'whatsapp', 'email', 'other'] as const;
+export type FollowUpChannel = (typeof followUpChannels)[number];
+
+export const followUpChannelLabels: Record<FollowUpChannel, string> = {
+  call: 'Call',
+  whatsapp: 'WhatsApp',
+  email: 'Email',
+  other: 'Other',
+};
+
+export const followUpStatuses = ['open', 'done', 'cancelled'] as const;
+export type FollowUpStatus = (typeof followUpStatuses)[number];
 
 export const meetingTypes = ['discovery', 'proposal', 'intake', 'presentation'] as const;
 export type MeetingType = (typeof meetingTypes)[number];
@@ -292,6 +336,7 @@ export const activityTypes = [
   'updated',
   'meeting_booked',
   'meeting_updated',
+  'follow_up',
 ] as const;
 export type ActivityType = (typeof activityTypes)[number];
 
@@ -555,6 +600,8 @@ export const leadListQuerySchema = z.object({
   excludeLost: z.enum(['true']).optional(),
   /** Only leads on this track. */
   track: z.enum(leadTracks).optional(),
+  /** due: a follow-up is due now. none: open leads with no meeting and no follow-up planned. */
+  nextStep: z.enum(['due', 'none']).optional(),
   /** A user id, "me" or "unassigned". */
   assignee: z.string().max(50).optional(),
   tag: z.string().trim().max(30).optional(),
@@ -568,12 +615,53 @@ export const scheduleMeetingSchema = z.object({
   type: z.enum(meetingTypes),
   startsAt: z.iso.datetime(),
   durationMinutes: z.number().int().min(15).max(180).default(30),
+  /** What to remember for the meeting; shown on it and on the timeline. */
+  notes: z.string().trim().max(2000).optional(),
 });
 
-export const createActivitySchema = z.object({
-  type: z.enum(['note', 'call']),
-  body: z.string().trim().min(1, 'Write something first').max(5000),
+export const createFollowUpSchema = z.object({
+  channel: z.enum(followUpChannels).default('call'),
+  dueAt: z.iso.datetime(),
+  note: z.string().trim().max(1000).default(''),
 });
+
+/** Done, cancelled, or moved to another time. */
+export const updateFollowUpSchema = z
+  .object({
+    status: z.enum(followUpStatuses),
+    dueAt: z.iso.datetime(),
+    note: z.string().trim().max(1000),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
+
+export const followUpListQuerySchema = z.object({
+  /** open: everything still to do, oldest due first. done: recently finished. */
+  status: z.enum(['open', 'done']).default('open'),
+  /** Only yours. */
+  mine: z.enum(['true']).optional(),
+});
+
+/**
+ * A note, or a call with what happened. Logging a call can finish the follow-up it was for
+ * (followUpId) and set the next one (followUp).
+ */
+export const createActivitySchema = z
+  .object({
+    type: z.enum(['note', 'call']),
+    body: z.string().trim().max(5000).default(''),
+    outcome: z.enum(callOutcomes).optional(),
+    followUpId: z.string().max(40).optional(),
+    followUp: createFollowUpSchema.optional(),
+  })
+  .refine((v) => v.type === 'call' || v.body.length > 0, {
+    message: 'Write something first',
+    path: ['body'],
+  })
+  .refine((v) => v.type === 'note' || v.outcome || v.body.length > 0, {
+    message: 'Pick what happened on the call',
+    path: ['outcome'],
+  });
 
 export const updateMeetingSchema = z.object({
   status: z.enum(meetingStatuses),
@@ -671,7 +759,10 @@ export type UpdateLeadInput = z.infer<typeof updateLeadSchema>;
 export type BulkUpdateLeadsInput = z.infer<typeof bulkUpdateLeadsSchema>;
 /** Leads list filters as sent by the admin (all optional; the API fills defaults). */
 export type LeadListQuery = Partial<z.output<typeof leadListQuerySchema>>;
-export type CreateActivityInput = z.infer<typeof createActivitySchema>;
+export type CreateActivityInput = z.input<typeof createActivitySchema>;
+export type CreateFollowUpInput = z.input<typeof createFollowUpSchema>;
+export type UpdateFollowUpInput = z.infer<typeof updateFollowUpSchema>;
+export type FollowUpListQuery = z.input<typeof followUpListQuerySchema>;
 export type ScheduleMeetingInput = z.input<typeof scheduleMeetingSchema>;
 export type DiscoveryInput = z.infer<typeof discoverySchema>;
 export type OfferInput = z.infer<typeof offerSchema>;
@@ -772,6 +863,15 @@ export interface LeadDto {
   nextMeetingType: MeetingType | null;
   /** When they were last disqualified (to be called back). */
   disqualifiedAt: string | null;
+  /** When a call was booked for them from To requalify (they turned out to be established). */
+  requalifiedAt: string | null;
+  /** The earliest open follow-up. */
+  nextFollowUpAt: string | null;
+  /** Calls in a row with no answer since you last reached them. */
+  callAttempts: number;
+  lastCallOutcome: CallOutcome | null;
+  /** When you last actually talked to them. */
+  lastContactedAt: string | null;
   /** When the discovery call was first marked done, the proposal first booked, and the decision. */
   discoveryDoneAt: string | null;
   proposalAt: string | null;
@@ -862,13 +962,39 @@ export interface MeetingDto {
   endsAt: string;
   status: MeetingStatus;
   timeZone: string;
+  /** Notes written when it was scheduled. */
+  notes: string;
+  /** Booked from To requalify. */
+  fromRequalify: boolean;
   createdAt: string;
+}
+
+export interface FollowUpDto {
+  id: string;
+  leadId: string;
+  lead: {
+    name: string;
+    phone: string;
+    businessName: string;
+    stage: LeadStage;
+    track: LeadTrack | null;
+    callAttempts: number;
+  } | null;
+  channel: FollowUpChannel;
+  dueAt: string;
+  note: string;
+  status: FollowUpStatus;
+  assignee: UserRefDto | null;
+  createdAt: string;
+  doneAt: string | null;
 }
 
 export interface LeadDetailDto {
   lead: LeadDto;
   meetings: MeetingDto[];
   activities: ActivityDto[];
+  /** Open follow-ups, then the last few done. */
+  followUps: FollowUpDto[];
 }
 
 export interface DashboardDto {
@@ -889,6 +1015,10 @@ export interface DashboardDto {
     avgCommission: number | null;
     /** Disqualified leads waiting for a call back. */
     toCallBack: number;
+    /** Open follow-ups due now (overdue included). */
+    followUpsDue: number;
+    /** Open leads with no meeting and no follow-up planned. */
+    noNextStep: number;
     /** Established businesses with test campaigns running. */
     testing: number;
     /** Guideline payments people say they sent, waiting to be checked. */

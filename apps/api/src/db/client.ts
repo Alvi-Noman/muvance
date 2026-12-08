@@ -9,6 +9,7 @@ import { env } from '@/config/env';
 import { logger } from '@/lib/logger';
 import type {
   ActivityDoc,
+  FollowUpDoc,
   ApplicationDoc,
   CallRecordingDoc,
   ChatConfigDoc,
@@ -99,6 +100,7 @@ export const collections = {
   leads: () => getDb().collection<LeadDoc>('leads'),
   meetings: () => getDb().collection<MeetingDoc>('meetings'),
   activities: () => getDb().collection<ActivityDoc>('activities'),
+  followUps: () => getDb().collection<FollowUpDoc>('followUps'),
   settings: () => getDb().collection<SettingsDoc>('settings'),
   blockedTimes: () => getDb().collection<BlockedTimeDoc>('blockedTimes'),
   recordings: () => getDb().collection<RecordingDoc>('recordings'),
@@ -332,6 +334,9 @@ async function ensureIndexes(database: Db) {
     database.collection('invites').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection('leads').createIndex({ phoneKey: 1 }),
     database.collection('leads').createIndex({ 'guideline.payment': 1, stage: 1 }),
+    database.collection('leads').createIndex({ nextFollowUpAt: 1 }),
+    database.collection('followUps').createIndex({ status: 1, dueAt: 1 }),
+    database.collection('followUps').createIndex({ leadId: 1, status: 1 }),
     database.collection('blockedTimes').createIndex({ endDate: 1 }),
     database.collection('recordings').createIndex({ startedAt: -1 }),
     database.collection('recordings').createIndex({ visitorId: 1 }),

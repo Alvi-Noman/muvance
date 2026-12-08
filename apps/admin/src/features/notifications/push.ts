@@ -10,7 +10,8 @@ type WindowWithCapacitor = Window & { Capacitor?: { isNativePlatform?: () => boo
 const isNativeApp = () => (window as WindowWithCapacitor).Capacitor?.isNativePlatform?.() === true;
 
 /** What a new lead push carries. `action` says which part of the notification was tapped. */
-type LeadPush = { leadId?: string; title?: string; body?: string; action?: string };
+/** kind is 'follow_up' for follow-up reminders; missing for new leads. */
+type LeadPush = { leadId?: string; title?: string; body?: string; action?: string; kind?: string };
 
 // This phone's push token, so signing out can stop alerts for this account.
 let currentToken: string | null = null;
@@ -60,7 +61,9 @@ export function usePushNotifications() {
           void api.post('/devices', { token: value }).catch(() => {});
         }),
         PushNotifications.addListener('pushNotificationReceived', (notification) => {
-          const { leadId, title, body } = notification.data as LeadPush;
+          const { leadId, title, body, kind } = notification.data as LeadPush;
+          // Follow-up reminders get no Requalify button: that's for new bookings.
+          const isNewLead = kind !== 'follow_up';
           playAlert();
           void queryClient.invalidateQueries();
           toast(title ?? 'New lead', {
@@ -69,12 +72,13 @@ export function usePushNotifications() {
             action: leadId
               ? { label: 'Open', onClick: () => void navigate(`/leads/${leadId}`) }
               : undefined,
-            cancel: leadId
-              ? {
-                  label: 'Requalify',
-                  onClick: () => void navigate(`/leads/${leadId}?disqualify=1`),
-                }
-              : undefined,
+            cancel:
+              leadId && isNewLead
+                ? {
+                    label: 'Requalify',
+                    onClick: () => void navigate(`/leads/${leadId}?disqualify=1`),
+                  }
+                : undefined,
           });
         }),
         PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {

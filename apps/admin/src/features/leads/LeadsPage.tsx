@@ -32,7 +32,9 @@ import { LeadFormModal } from './LeadFormModal';
 import { LostReasonModal } from './LostReasonModal';
 import { useBulkUpdate, useLeads, useMoveLead, useTags } from './leads-api';
 import { DisqualifyModal } from './OnboardingModals';
-import { PaymentBadge, StageBadge, TrackBadge } from './stage-badges';
+import { PaymentBadge, RequalifiedBadge, StageBadge, TrackBadge } from './stage-badges';
+import { useFromHere } from './back-link';
+import { NextStepHint } from './FollowUpTools';
 import { stageOptions } from './stages';
 
 const sortLabels: Record<(typeof leadSorts)[number], string> = {
@@ -59,6 +61,7 @@ export function LeadsPage() {
   const query: LeadListQuery = {
     q: params.get('q') ?? undefined,
     stage: (params.get('stage') as LeadStage) || undefined,
+    nextStep: (params.get('nextStep') as LeadListQuery['nextStep']) || undefined,
     // The main list is your working list. Lost leads are under the Lost stage, and in search.
     excludeLost: params.get('stage') || params.get('q') ? undefined : 'true',
     tag: params.get('tag') ?? undefined,
@@ -96,9 +99,23 @@ export function LeadsPage() {
   const items = leads.data?.items ?? [];
   const total = leads.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const filtered = !!(query.q || query.stage || query.tag);
+  const filtered = !!(query.q || query.stage || query.tag || query.nextStep);
   const lostView = query.stage === 'lost';
   const callBackView = query.stage === 'disqualified';
+  const dueView = query.nextStep === 'due';
+  const noStepView = query.nextStep === 'none';
+  // The lead page's back link returns to this list, with its tab and filters.
+  const from = useFromHere(
+    callBackView
+      ? 'To requalify'
+      : lostView
+        ? 'Lost leads'
+        : dueView
+          ? 'Follow-ups due'
+          : noStepView
+            ? 'No next step'
+            : 'Leads',
+  );
   const allSelected = items.length > 0 && items.every((l) => selected.has(l.id));
 
   const toggle = (id: string) =>
@@ -156,20 +173,27 @@ export function LeadsPage() {
       <div
         role="group"
         aria-label="Which leads"
-        className="mb-3 inline-flex gap-1 rounded-xl border border-hud/20 bg-void/60 p-1"
+        className="mb-3 inline-flex max-w-full gap-1 overflow-x-auto rounded-xl border border-hud/20 bg-void/60 p-1"
       >
         {[
-          { label: 'Active', stage: null, on: !lostView && !callBackView },
-          { label: 'To requalify', stage: 'disqualified', on: callBackView },
-          { label: 'Lost', stage: 'lost', on: lostView },
+          {
+            label: 'Active',
+            stage: null,
+            nextStep: null,
+            on: !lostView && !callBackView && !dueView && !noStepView,
+          },
+          { label: 'Follow-up due', stage: null, nextStep: 'due', on: dueView },
+          { label: 'No next step', stage: null, nextStep: 'none', on: noStepView },
+          { label: 'To requalify', stage: 'disqualified', nextStep: null, on: callBackView },
+          { label: 'Lost', stage: 'lost', nextStep: null, on: lostView },
         ].map((tab) => (
           <button
             key={tab.label}
             type="button"
             aria-pressed={tab.on}
-            onClick={() => update({ stage: tab.stage, sort: null })}
+            onClick={() => update({ stage: tab.stage, nextStep: tab.nextStep, sort: null })}
             className={cn(
-              'rounded-lg px-4 py-1.5 text-sm font-medium transition-colors',
+              'shrink-0 rounded-lg px-4 py-1.5 text-sm font-medium transition-colors',
               tab.on ? 'bg-hud/15 text-hud' : 'text-neutral-500 hover:text-neutral-950',
             )}
           >
@@ -338,7 +362,7 @@ export function LeadsPage() {
                 {items.map((lead) => (
                   <tr
                     key={lead.id}
-                    onClick={() => navigate(`/leads/${lead.id}`)}
+                    onClick={() => navigate(`/leads/${lead.id}`, { state: from })}
                     className={cn(
                       'cursor-pointer border-b border-black/[0.04] transition-colors last:border-0 hover:bg-neutral-50',
                       selected.has(lead.id) && 'bg-neutral-50',
@@ -358,11 +382,15 @@ export function LeadsPage() {
                     <td className={cn('py-3 pr-4', !canWrite && 'pl-5')}>
                       <Link
                         to={`/leads/${lead.id}`}
+                        state={from}
                         onClick={(e) => e.stopPropagation()}
                         className="font-medium hover:underline"
                       >
                         {lead.name}
                       </Link>
+                      {lead.requalifiedAt && lead.track === 'established' && (
+                        <RequalifiedBadge className="ml-1.5" />
+                      )}
                       <p className="text-xs text-neutral-500">{lead.businessName || '—'}</p>
                     </td>
                     <td className="max-w-40 py-3 pr-4">
@@ -381,6 +409,7 @@ export function LeadsPage() {
                           {lead.track === 'early_stage' && !callBackView && (
                             <PaymentBadge status={lead.guideline.payment} />
                           )}
+                          <NextStepHint lead={lead} className="basis-full" />
                         </div>
                       )}
                     </td>
@@ -437,13 +466,18 @@ export function LeadsPage() {
             <ul className="divide-y divide-black/[0.05] md:hidden">
               {items.map((lead) => (
                 <li key={lead.id} className="relative">
-                  <Link to={`/leads/${lead.id}`} className="block px-4 py-3.5 hover:bg-neutral-50">
+                  <Link
+                    to={`/leads/${lead.id}`}
+                    state={from}
+                    className="block px-4 py-3.5 hover:bg-neutral-50"
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate font-medium">{lead.name}</p>
                         <p className="truncate text-xs text-neutral-500">
                           {lead.businessName || 'No business name'} · {lead.phone}
                         </p>
+                        {!lostView && <NextStepHint lead={lead} className="mt-1" />}
                       </div>
                       <StageBadge stage={lead.stage} />
                     </div>

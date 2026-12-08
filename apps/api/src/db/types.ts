@@ -1,5 +1,8 @@
 import type { Binary, ObjectId } from 'mongodb';
 import type {
+  CallOutcome,
+  FollowUpChannel,
+  FollowUpStatus,
   ActivityAlertType,
   ActivityType,
   Application,
@@ -129,6 +132,14 @@ export interface LeadDoc {
   nextMeetingAt: Date | null;
   nextMeetingType: MeetingType | null;
   disqualifiedAt?: Date | null;
+  /** When a call was booked for them from To requalify. */
+  requalifiedAt?: Date | null;
+  /** The earliest open follow-up (kept in step by the follow-ups service). */
+  nextFollowUpAt?: Date | null;
+  /** Calls in a row with no answer since they were last reached. */
+  callAttempts?: number;
+  lastCallOutcome?: CallOutcome | null;
+  lastContactedAt?: Date | null;
   /** Milestones, set the first time a lead gets there. Used for conversion rates. */
   discoveryDoneAt: Date | null;
   proposalAt: Date | null;
@@ -169,6 +180,29 @@ export interface MeetingDoc {
   status: MeetingStatus;
   /** The visitor's time zone at booking time. */
   timeZone: string;
+  /** Written when the team scheduled it. */
+  notes?: string;
+  /** Booked for a lead in To requalify. */
+  fromRequalify?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Something to do for a lead at a set time: call them back, send a WhatsApp, and so on. */
+export interface FollowUpDoc {
+  _id: ObjectId;
+  leadId: ObjectId;
+  channel: FollowUpChannel;
+  dueAt: Date;
+  note: string;
+  status: FollowUpStatus;
+  /** Who it's for (whoever set it); gets the phone reminder. */
+  assigneeId: ObjectId | null;
+  createdBy: ObjectId | null;
+  /** When the phone reminder went out, so it goes out once. */
+  remindedAt: Date | null;
+  doneAt: Date | null;
+  doneBy: ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }

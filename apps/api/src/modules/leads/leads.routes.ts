@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   bulkUpdateLeadsSchema,
+  createFollowUpSchema,
   createActivitySchema,
   createLeadSchema,
   guidelinePaymentSchema,
@@ -11,6 +12,8 @@ import {
 import { currentUser, requirePermission } from '@/middlewares/auth';
 import { validateBody, validateQuery } from '@/middlewares/validate';
 import { leadsService } from './leads.service';
+import { followUpsService } from '@/modules/followups/followups.service';
+import { toObjectId } from '@/lib/object-id';
 
 /** Mounted behind `requireAuth`. */
 export const leadsRouter = Router();
@@ -67,6 +70,23 @@ leadsRouter.delete('/:id', requirePermission('leads:delete'), async (req, res) =
   await leadsService.remove(String(req.params.id));
   res.status(204).end();
 });
+
+leadsRouter.post(
+  '/:id/follow-ups',
+  canWrite,
+  validateBody(createFollowUpSchema),
+  async (req, res) => {
+    res
+      .status(201)
+      .json(
+        await followUpsService.create(
+          toObjectId(String(req.params.id), 'Lead'),
+          req.body,
+          currentUser(req),
+        ),
+      );
+  },
+);
 
 leadsRouter.post(
   '/:id/activities',
