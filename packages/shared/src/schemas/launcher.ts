@@ -39,6 +39,13 @@ export const muvanceTools: MuvanceTool[] = [
   { id: 'chat', name: 'Chat', description: 'Team and clients', icon: 'chat', access: 'chat' },
   { id: 'meet', name: 'Meet', description: 'Video meetings', icon: 'meet', access: 'meet' },
   {
+    id: 'todo',
+    name: 'To-do',
+    description: 'Client tasks and reminders',
+    icon: 'app',
+    access: null,
+  },
+  {
     id: 'accounts',
     name: 'Account',
     description: 'Your Muvance account',

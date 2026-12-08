@@ -104,6 +104,8 @@ const envSchema = z.object({
 
   /** Public URL of Muvance Chat (chat.muvance.com), used in invite links and message alerts. */
   CHAT_URL: z.url().default('http://localhost:5177'),
+  /** Public URL of Muvance To-do (todo.muvance.com). */
+  TODO_URL: z.url().default('http://localhost:5179'),
   /** Where files shared in chat are kept. */
   CHAT_FILES_DIR: z.string().min(1).default('./chat-files'),
   CHAT_SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(60),

@@ -11,6 +11,7 @@ function toolUrls(): Record<string, string> {
     chat: env.CHAT_URL,
     meet: env.MEET_URL,
     accounts: env.ACCOUNTS_URL,
+    todo: env.TODO_URL,
     website: env.SITE_URL,
   };
 }

@@ -121,6 +121,19 @@
 	}
 }
 
+# Muvance To-do: client to-dos and reminders. Works offline: its service worker must always be
+# fetched fresh, so a new release reaches devices.
+{$TODO_ADDRESS} {
+	import security_headers
+	header X-Robots-Tag "noindex, nofollow"
+	header /sw.js Cache-Control "no-cache"
+	import api
+	handle {
+		encode zstd gzip
+		reverse_proxy todo:80
+	}
+}
+
 # Muvance Script Studio: hook testing and video scripts (its own app and API). Generations stream
 # line by line, so responses are passed through as they arrive and only the rest is compressed.
 {$SCRIPTS_ADDRESS} {

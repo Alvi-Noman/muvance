@@ -26,7 +26,7 @@ export interface ChatPushPayload {
 
 let keys: Promise<{ publicKey: string; privateKey: string }> | undefined;
 
-function vapidKeys() {
+export function vapidKeys() {
   keys ??= (async () => {
     const generated = webpush.generateVAPIDKeys();
     await collections.chatConfig().updateOne(

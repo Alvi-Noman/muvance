@@ -1,0 +1,138 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+  --font-logo: 'Sora', 'Inter', ui-sans-serif, sans-serif;
+
+  /* The same calm palette as the other Muvance apps. */
+  --color-canvas: #f4f4f2;
+  --color-line: #e7e6e2;
+  --color-ink: #121212;
+  --color-muted: #6b6b68;
+  --color-accent: #2f5bff;
+  --color-accent-soft: #eef2ff;
+
+  --animate-fade-up: fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-slide-in: slide-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-flash: flash 1.8s ease-out both;
+  --animate-fade-in: fade-in 0.2s ease-out both;
+  --animate-sheet-up: sheet-up 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-sheet-left: sheet-left 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-pop: pop 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-alert-in: alert-in 0.45s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+  --animate-ring: ring 1.6s ease-in-out infinite;
+  --animate-tick: tick 0.3s cubic-bezier(0.22, 1.6, 0.36, 1) both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes sheet-up {
+    from {
+      translate: 0 100%;
+    }
+  }
+
+  @keyframes sheet-left {
+    from {
+      translate: 100% 0;
+    }
+  }
+
+  @keyframes pop {
+    from {
+      opacity: 0;
+      scale: 0.96;
+      translate: 0 -4px;
+    }
+  }
+
+  @keyframes alert-in {
+    from {
+      opacity: 0;
+      translate: 0 -16px;
+      scale: 0.96;
+    }
+  }
+
+  @keyframes ring {
+    0%,
+    60%,
+    100% {
+      rotate: 0deg;
+    }
+    10%,
+    30%,
+    50% {
+      rotate: -12deg;
+    }
+    20%,
+    40% {
+      rotate: 12deg;
+    }
+  }
+
+  @keyframes tick {
+    from {
+      scale: 0.6;
+    }
+  }
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+
+  @keyframes slide-in {
+    from {
+      opacity: 0;
+      translate: 0 24px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+
+  @keyframes flash {
+    from {
+      background: rgb(47 91 255 / 0.14);
+    }
+    to {
+      background: transparent;
+    }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  ::selection {
+    background: rgb(47 91 255 / 0.18);
+  }
+}
+
+@layer components {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: #d6d5d1 transparent;
+  }
+}

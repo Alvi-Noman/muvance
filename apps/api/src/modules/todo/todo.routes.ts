@@ -1,0 +1,32 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { todoPushSubscriptionSchema, todoSyncSchema } from '@muvance/shared';
+import { currentUser } from '@/middlewares/auth';
+import { validateBody } from '@/middlewares/validate';
+import { todoService } from './todo.service';
+
+/** Muvance To-do (todo.muvance.com). Mounted behind `requireAuth`: every Muvance account has it. */
+export const todoRouter = Router();
+
+todoRouter.post('/sync', validateBody(todoSyncSchema), async (req, res) => {
+  res.json(await todoService.sync(req.body, currentUser(req)));
+});
+
+todoRouter.get('/push/key', async (_req, res) => {
+  res.json({ publicKey: await todoService.publicKey() });
+});
+
+todoRouter.post('/push/subscribe', validateBody(todoPushSubscriptionSchema), async (req, res) => {
+  await todoService.subscribe(currentUser(req)._id, req.body);
+  res.status(204).end();
+});
+
+// A POST, because the endpoint shouldn't end up in access logs as part of a URL.
+todoRouter.post(
+  '/push/unsubscribe',
+  validateBody(z.object({ endpoint: z.string().max(2000) })),
+  async (req, res) => {
+    await todoService.unsubscribe(currentUser(req)._id, req.body.endpoint);
+    res.status(204).end();
+  },
+);

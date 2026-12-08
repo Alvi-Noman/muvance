@@ -76,6 +76,9 @@ jobs:
           - image: accounts
             file: docker/spa.Dockerfile
             app: accounts
+          - image: todo
+            file: docker/spa.Dockerfile
+            app: todo
           - image: scripts
             file: apps/scripts/Dockerfile
             app: ''

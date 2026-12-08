@@ -9,6 +9,7 @@ const allowedOrigins = new Set([
   new URL(env.MEET_URL).origin,
   new URL(env.CHAT_URL).origin,
   new URL(env.ACCOUNTS_URL).origin,
+  new URL(env.TODO_URL).origin,
 ]);
 
 /**
@@ -23,7 +24,7 @@ export const sameOrigin: RequestHandler = (req, _res, next) => {
   const host = req.get('x-forwarded-host') ?? req.get('host');
   const sameHost = host && new URL(origin).host === host;
   // On a developer's machine every app is a localhost port.
-  const local = !isProduction && new URL(origin).hostname === 'localhost';
+  const local = !isProduction && ['localhost', '127.0.0.1'].includes(new URL(origin).hostname);
   if (sameHost || local || allowedOrigins.has(origin)) return next();
   next(HttpError.forbidden('Cross-site request blocked'));
 };

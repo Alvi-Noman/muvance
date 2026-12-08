@@ -25,6 +25,7 @@ import { meetingsRouter } from '@/modules/meetings/meetings.routes';
 import { followUpsRouter } from '@/modules/followups/followups.routes';
 import { settingsRouter } from '@/modules/settings/settings.routes';
 import { teamRouter } from '@/modules/team/team.routes';
+import { todoRouter } from '@/modules/todo/todo.routes';
 
 export const apiRouter = Router();
 
@@ -48,6 +49,8 @@ apiRouter.use('/meet', meetRouter);
 apiRouter.use('/webmail', webmailRouter);
 // Muvance Chat (chat.muvance.com): Muvance accounts with Chat, and invited clients.
 apiRouter.use('/chat', chatRouter);
+// Muvance To-do (todo.muvance.com): every Muvance account.
+apiRouter.use('/todo', requireAuth, todoRouter);
 
 // Admin CRM: Muvance accounts with the Admin CRM; each route also checks role permissions.
 const admin = [requireAuth, requireApp('admin')];

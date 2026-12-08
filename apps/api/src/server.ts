@@ -11,6 +11,7 @@ import { hub } from './modules/chat/hub';
 import { callRecordingsService } from './modules/meet/call-recordings.service';
 import { monitoringService } from './modules/monitoring/monitoring.service';
 import { followUpsService } from '@/modules/followups/followups.service';
+import { todoService } from './modules/todo/todo.service';
 import { recordingsService } from './modules/recordings/recordings.service';
 
 async function main() {
@@ -65,6 +66,16 @@ async function main() {
   ).unref();
   // Every minute: phone reminders for follow-ups that just came due.
   setInterval(() => void followUpsService.sendDueReminders(), 60_000).unref();
+  // Every 20 seconds: alerts for to-do tasks whose time came (for apps that are closed).
+  setInterval(() => void todoService.sendDueReminders(), 20_000).unref();
+  // Daily: forget deleted to-do boards and tasks after 30 days.
+  setInterval(
+    () =>
+      void todoService
+        .purgeDeleted()
+        .catch((error: unknown) => logger.warn({ err: error }, 'To-do clean-up failed')),
+    24 * 60 * 60_000,
+  ).unref();
   // Every 10 seconds: end chat calls nobody answered, or everyone has left.
   setInterval(
     () =>

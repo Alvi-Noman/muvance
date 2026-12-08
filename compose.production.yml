@@ -23,6 +23,7 @@ services:
       CHAT_ADDRESS: chat.${SITE_DOMAIN}
       ACCOUNTS_ADDRESS: accounts.${SITE_DOMAIN}
       SCRIPTS_ADDRESS: scripts.${SITE_DOMAIN}
+      TODO_ADDRESS: todo.${SITE_DOMAIN}
       SITE_URL: https://${SITE_DOMAIN}
     ports:
       - '80:80'
@@ -49,6 +50,8 @@ services:
       chat:
         condition: service_healthy
       accounts:
+        condition: service_healthy
+      todo:
         condition: service_healthy
     restart: unless-stopped
     logging: *logging
@@ -79,13 +82,14 @@ services:
       SITE_URL: https://${SITE_DOMAIN}
       MEET_URL: https://meet.${SITE_DOMAIN}
       CHAT_URL: https://chat.${SITE_DOMAIN}
+      TODO_URL: https://todo.${SITE_DOMAIN}
       # Files shared in chat.
       CHAT_FILES_DIR: /chat-files
       LIVEKIT_URL: http://livekit:7880
       # Call recordings: the recorder writes to /out, the API reads the same folder here.
       CALL_RECORDINGS_DIR: /recordings
       EGRESS_OUTPUT_DIR: /out
-      CORS_ORIGIN: https://${SITE_DOMAIN},https://${ADMIN_DOMAIN},https://meet.${SITE_DOMAIN},https://chat.${SITE_DOMAIN},https://accounts.${SITE_DOMAIN}
+      CORS_ORIGIN: https://${SITE_DOMAIN},https://${ADMIN_DOMAIN},https://meet.${SITE_DOMAIN},https://chat.${SITE_DOMAIN},https://accounts.${SITE_DOMAIN},https://todo.${SITE_DOMAIN}
       # Team email: the API writes the mail server's accounts files here.
       MAIL_DOMAIN: ${SITE_DOMAIN}
       MAIL_HOST: mail.${SITE_DOMAIN}
@@ -128,6 +132,12 @@ services:
   # Muvance Account (accounts.<site domain>): sign-in, password and apps for every Muvance account.
   accounts:
     image: ${IMAGE_PREFIX}/muvance-accounts:${IMAGE_TAG:-prod}
+    restart: unless-stopped
+    logging: *logging
+
+  # Muvance To-do (todo.<site domain>): client to-dos and reminders, works offline. Talks only to the API.
+  todo:
+    image: ${IMAGE_PREFIX}/muvance-todo:${IMAGE_TAG:-prod}
     restart: unless-stopped
     logging: *logging
 

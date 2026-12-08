@@ -22,6 +22,10 @@ import type {
   RecordingDto,
   RecordingSource,
   Role,
+  TodoColor,
+  TodoPriority,
+  TodoRepeat,
+  TodoSubtask,
   UserStatus,
   WorkState,
 } from '@muvance/shared';
@@ -668,4 +672,54 @@ export interface MonitoringConfigDoc {
   lastReportDay: string | null;
   updatedAt: Date;
   updatedBy: ObjectId | null;
+}
+
+/** Muvance To-do: one board per client. `_id` is made on the device (offline adds). */
+export interface TodoBoardDoc {
+  _id: string;
+  ownerId: ObjectId;
+  name: string;
+  color: TodoColor;
+  note: string;
+  position: number;
+  deleted: boolean;
+  /** When a device last changed it (the newer change wins). */
+  updatedAt: Date;
+  /** When the server stored it (ms): what devices sync from. */
+  rev: number;
+  createdAt: Date;
+}
+
+/** A task on a client board. */
+export interface TodoItemDoc {
+  _id: string;
+  boardId: string;
+  /** The board's owner: who gets its reminders. */
+  ownerId: ObjectId;
+  createdBy: ObjectId;
+  title: string;
+  notes: string;
+  done: boolean;
+  doneAt: Date | null;
+  priority: TodoPriority;
+  dueAt: Date | null;
+  allDay: boolean;
+  repeat: TodoRepeat;
+  subtasks: TodoSubtask[];
+  position: number;
+  deleted: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  rev: number;
+  /** The dueAt a reminder push was already sent for. */
+  remindedFor: Date | null;
+}
+
+export interface TodoPushSubscriptionDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  createdAt: Date;
+  updatedAt: Date;
 }
