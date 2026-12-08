@@ -41,6 +41,16 @@ export function TrackBadge({ track, className }: { track: LeadTrack; className?:
   return <Badge className={cn(trackStyles[track], className)}>{trackShortLabels[track]}</Badge>;
 }
 
-export function PaymentBadge({ status }: { status: GuidelinePaymentStatus }) {
-  return <Badge className={paymentStyles[status]}>{guidelinePaymentStatusLabels[status]}</Badge>;
+export function PaymentBadge({
+  status,
+  className,
+}: {
+  status: GuidelinePaymentStatus;
+  className?: string;
+}) {
+  return (
+    <Badge className={cn(paymentStyles[status], className)}>
+      {guidelinePaymentStatusLabels[status]}
+    </Badge>
+  );
 }

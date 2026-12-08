@@ -57,7 +57,7 @@ const boards: Record<LeadTrack, { stages: LeadStage[]; hint: string }> = {
       'guideline_delivered',
       'lost',
     ],
-    hint: 'Call back, Growth Guideline payment, intake meeting, preparing, then the presentation.',
+    hint: 'Requalify, Growth Guideline payment, intake meeting, preparing, then the presentation.',
   },
 };
 
@@ -152,7 +152,7 @@ export function PipelinePage() {
                 stage: 'disqualified',
                 ...(note && { disqualifyNote: note }),
               });
-              toast.success(`${disqualifying.name} disqualified. Call them back.`);
+              toast.success(`${disqualifying.name} moved to requalify. Call them back.`);
             }
             setDisqualifying(null);
           }}

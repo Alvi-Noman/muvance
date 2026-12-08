@@ -247,6 +247,9 @@ function LeadHeader({
           <h1 className="flex flex-wrap items-center gap-3 font-serif text-4xl leading-none tracking-tight sm:text-5xl">
             {lead.name}
             {lead.track && <TrackBadge track={lead.track} className="font-sans" />}
+            {lead.track === 'early_stage' && (
+              <PaymentBadge status={lead.guideline.payment} className="font-sans" />
+            )}
           </h1>
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-neutral-600">
             {lead.businessName && (
@@ -311,7 +314,7 @@ function LeadHeader({
           {canWrite && disqualifiableStages.includes(lead.stage) && (
             <Button variant="danger" onClick={onDisqualify}>
               <UserX className="size-4" aria-hidden />
-              Disqualify
+              Requalify
             </Button>
           )}
           <Can permission="leads:delete">
@@ -410,7 +413,9 @@ function DisqualifyLead({
           {
             onSuccess: () => {
               toast.success(
-                lead.nextMeetingAt ? 'Disqualified. Their time is open again.' : 'Disqualified',
+                lead.nextMeetingAt
+                  ? 'Moved to requalify. Their time is open again.'
+                  : 'Moved to requalify',
               );
               onClose();
             },
@@ -502,12 +507,12 @@ function NextStep({
       if (discovery) {
         title = `Discovery call ${at(discovery)}`;
         body =
-          'After the call, mark it done and fill in the discovery form. New business or very low revenue? Disqualify them now to free the slot, and call them back.';
+          'After the call, mark it done and fill in the discovery form. New business or very low revenue? Requalify them now to free the slot, and call them back.';
         actions = (
           <>
             {meetingActions(discovery, 'Mark call done', 'Discovery call done')}
             <Button variant="ghost" onClick={onDisqualify}>
-              Disqualify
+              Requalify
             </Button>
           </>
         );
@@ -531,7 +536,7 @@ function NextStep({
       title = 'Call them back: established business or new business?';
       body = (
         <>
-          Disqualified{lead.disqualifiedAt ? ` ${formatRelative(lead.disqualifiedAt)}` : ''}.{' '}
+          Moved to requalify{lead.disqualifiedAt ? ` ${formatRelative(lead.disqualifiedAt)}` : ''}.{' '}
           <strong className="font-medium text-neutral-700">Established</strong> (already selling):
           book a new call, then get ad account access and run a few days of test campaigns.{' '}
           <strong className="font-medium text-neutral-700">New business</strong>: offer the{' '}
@@ -713,42 +718,33 @@ function NextStep({
             </Button>
           </>
         );
-      } else if (paid || guideline.payment === 'pay_later') {
-        title = 'Schedule the intake meeting';
-        body = paid
-          ? 'Paid. In the intake meeting they tell you about their business. (They may already pick a time on the checkout page.)'
-          : `They pay the ${taka(guideline.amount)} after the presentation. In the intake meeting they tell you about their business.`;
-        actions = (
-          <Button onClick={() => onSchedule('intake')}>
-            <CalendarPlus className="size-4" aria-hidden />
-            Schedule intake meeting
-          </Button>
-        );
       } else {
-        title = `Waiting for the ${taka(guideline.amount)} payment`;
-        body = guideline.checkoutStartedAt ? (
-          <>
-            They opened the checkout {formatRelative(guideline.checkoutStartedAt)} but didn&apos;t
-            pay. Call them: they can book the intake now and pay after the presentation.
-          </>
+        // Paying first is optional: the intake can be booked either way; the badge shows which.
+        title = 'Schedule the intake meeting';
+        body = paid ? (
+          'Paid. In the intake meeting they tell you about their business. (They may already pick a time on the checkout page.)'
         ) : (
           <>
-            Send them the payment link ({GUIDELINE_URL.replace('https://', '')}). They pay, then
-            pick a time for the intake meeting themselves.
+            {guideline.checkoutStartedAt
+              ? `Not paid yet (they opened the checkout ${formatRelative(guideline.checkoutStartedAt)} but didn’t pay).`
+              : 'Not paid yet.'}{' '}
+            Paying first is optional: book the intake now, or send them the payment link (
+            {GUIDELINE_URL.replace('https://', '')}) and they pick a time themselves after paying.
+            Record the payment whenever it comes in.
           </>
         );
         actions = (
           <>
-            <CopyGuidelineLinkButton variant="primary" />
-            <Button variant="secondary" onClick={onRecordPayment}>
-              Record payment
+            <Button onClick={() => onSchedule('intake')}>
+              <CalendarPlus className="size-4" aria-hidden />
+              Schedule intake meeting
             </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setPayment('pay_later', 'They pay after the presentation')}
-            >
-              Pay after presentation
-            </Button>
+            {!paid && <CopyGuidelineLinkButton />}
+            {!paid && (
+              <Button variant="secondary" onClick={onRecordPayment}>
+                Record payment
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => onLose('not_interested')}>
               Not interested
             </Button>

@@ -176,12 +176,12 @@ export function DashboardPage() {
 
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat
-          label="To call back"
+          label="To requalify"
           value={formatNumber(totals.toCallBack)}
           icon={<PhoneCall className="size-4" />}
           to="/leads?stage=disqualified"
           tone={totals.toCallBack ? 'bg-rose-50 text-rose-700' : undefined}
-          hint="Disqualified, not sorted yet"
+          hint="Call back and sort into a track"
         />
         <Stat
           label="Test campaigns"

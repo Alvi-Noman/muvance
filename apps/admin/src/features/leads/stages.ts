@@ -106,7 +106,7 @@ export const establishedSteps: { stage: LeadStage; label: string }[] = [
 ];
 
 export const earlyStageSteps: { stage: LeadStage; label: string }[] = [
-  { stage: 'disqualified', label: 'Call back' },
+  { stage: 'disqualified', label: 'Requalify' },
   { stage: 'guideline_offered', label: 'Payment' },
   { stage: 'intake_booked', label: 'Intake' },
   { stage: 'guideline_prep', label: 'Preparing' },

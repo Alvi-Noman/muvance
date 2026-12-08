@@ -47,7 +47,7 @@ public class LeadMessagingService extends MessagingService {
             .setSound(soundUri())
             .setAutoCancel(true)
             .setContentIntent(openApp(id, messageId, leadId, "open"))
-            .addAction(0, "Disqualify", openApp(id + 1, messageId, leadId, "disqualify"));
+            .addAction(0, "Requalify", openApp(id + 1, messageId, leadId, "disqualify"));
 
         NotificationManagerCompat manager = NotificationManagerCompat.from(this);
         if (manager.areNotificationsEnabled()) {

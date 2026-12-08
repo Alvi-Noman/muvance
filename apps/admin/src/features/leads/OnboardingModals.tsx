@@ -57,12 +57,12 @@ export function DisqualifyModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={lead ? `Disqualify ${lead.name}?` : 'Disqualify?'}
+      title={lead ? `Requalify ${lead.name}?` : 'Requalify?'}
       description={
         (lead?.nextMeetingAt
           ? 'Their booked call is cancelled, so the time opens up for someone else. '
           : '') +
-        'They move to Call back: call them, find out if they are an established or a new business, and take them from there.'
+        'They move to the To requalify list: call them, find out if they are an established or a new business, and take them from there.'
       }
     >
       {open && <DisqualifyForm {...{ onClose, onConfirm, loading }} />}
@@ -96,7 +96,7 @@ function DisqualifyForm({
           Cancel
         </Button>
         <Button type="submit" variant="danger" loading={loading}>
-          Disqualify
+          Requalify
         </Button>
       </div>
     </form>

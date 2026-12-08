@@ -114,7 +114,7 @@ export type LeadStage = (typeof leadStages)[number];
 
 export const leadStageLabels: Record<LeadStage, string> = {
   discovery_booked: 'Discovery booked',
-  disqualified: 'Disqualified · call back',
+  disqualified: 'To requalify',
   discovery_done: 'Discovery done',
   ad_access: 'Ad account access',
   test_running: 'Test campaign',

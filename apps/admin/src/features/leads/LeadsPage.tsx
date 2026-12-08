@@ -32,7 +32,7 @@ import { LeadFormModal } from './LeadFormModal';
 import { LostReasonModal } from './LostReasonModal';
 import { useBulkUpdate, useLeads, useMoveLead, useTags } from './leads-api';
 import { DisqualifyModal } from './OnboardingModals';
-import { StageBadge, TrackBadge } from './stage-badges';
+import { PaymentBadge, StageBadge, TrackBadge } from './stage-badges';
 import { stageOptions } from './stages';
 
 const sortLabels: Record<(typeof leadSorts)[number], string> = {
@@ -160,7 +160,7 @@ export function LeadsPage() {
       >
         {[
           { label: 'Active', stage: null, on: !lostView && !callBackView },
-          { label: 'Call back', stage: 'disqualified', on: callBackView },
+          { label: 'To requalify', stage: 'disqualified', on: callBackView },
           { label: 'Lost', stage: 'lost', on: lostView },
         ].map((tab) => (
           <button
@@ -321,7 +321,7 @@ export function LeadsPage() {
                   <th className="py-3 pr-4">Monthly sales</th>
                   <th className="py-3 pr-4">{lostView ? 'Reason' : 'Stage'}</th>
                   <th className="py-3 pr-4">
-                    {lostView ? 'Lost on' : callBackView ? 'Disqualified on' : 'Next meeting'}
+                    {lostView ? 'Lost on' : callBackView ? 'Since' : 'Next meeting'}
                   </th>
                   <th className="hidden py-3 pr-4 lg:table-cell">Phone</th>
                   <th className={cn('hidden py-3 lg:table-cell', canWrite ? 'pr-2' : 'pr-5')}>
@@ -378,6 +378,9 @@ export function LeadsPage() {
                         <div className="flex flex-wrap items-center gap-1">
                           <StageBadge stage={lead.stage} />
                           {lead.track && !callBackView && <TrackBadge track={lead.track} />}
+                          {lead.track === 'early_stage' && !callBackView && (
+                            <PaymentBadge status={lead.guideline.payment} />
+                          )}
                         </div>
                       )}
                     </td>
@@ -549,8 +552,8 @@ export function LeadsPage() {
           move.mutate({ id, stage: 'disqualified', ...(note && { disqualifyNote: note }) });
           toast.success(
             nextMeetingAt
-              ? `${name} disqualified. Their time is open again; call them back.`
-              : `${name} disqualified. Call them back.`,
+              ? `${name} moved to requalify. Their time is open again; call them back.`
+              : `${name} moved to requalify. Call them back.`,
           );
           setDisqualifying(null);
         }}
@@ -609,8 +612,8 @@ function DisqualifyButton({
   return (
     <button
       type="button"
-      title="Disqualify"
-      aria-label={`Disqualify ${lead.name}`}
+      title="Requalify"
+      aria-label={`Requalify ${lead.name}`}
       onClick={onClick}
       className={cn(
         'grid size-8 place-items-center rounded-lg text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:outline-none',

@@ -1,6 +1,7 @@
+import { ObjectId } from 'mongodb';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { collections } from '@/db/client';
+import { collections, getDb, migrate } from '@/db/client';
 import { app, bookingDetails, openSlots, signedIn } from './helpers';
 
 const inHours = (hours: number) => new Date(Date.now() + hours * 60 * 60_000).toISOString();
@@ -195,5 +196,44 @@ describe('onboarding: Growth Guideline checkout', () => {
         reference: 'ABCD1',
       });
     expect(res.status).toBe(404);
+  });
+});
+
+describe('onboarding: leads lost before the two tracks', () => {
+  it('moves them to To requalify once; newer and established losses stay lost', async () => {
+    const { agent } = await signedIn('member');
+    const make = async (phone: string) =>
+      (await agent.post('/api/leads').send({ name: phone, phone })).body.id as string;
+    const [oldId, newId, establishedId] = await Promise.all([
+      make('01766000101'),
+      make('01766000102'),
+      make('01766000103'),
+    ]);
+    for (const id of [oldId, newId, establishedId]) {
+      await agent.patch(`/api/leads/${id}`).send({ stage: 'lost', lostReason: 'too_small' });
+    }
+    const leads = collections.leads();
+    const before = new Date('2026-12-01T10:00:00Z');
+    await leads.updateOne(
+      { _id: new ObjectId(oldId) },
+      { $set: { decidedAt: before, track: null, lostNote: 'No sales yet' } },
+    );
+    await leads.updateOne(
+      { _id: new ObjectId(establishedId) },
+      { $set: { decidedAt: before, track: 'established' } },
+    );
+
+    await migrate(getDb());
+    await migrate(getDb()); // Safe to run again.
+
+    const old = (await agent.get(`/api/leads/${oldId}`)).body;
+    expect(old.lead).toMatchObject({ stage: 'disqualified', lostReason: null, decidedAt: null });
+    expect(old.lead.disqualifiedAt).toBe(before.toISOString());
+    const moves = old.activities.filter((a: { body: string }) => a.body.includes('To requalify'));
+    expect(moves).toHaveLength(1);
+    expect(moves[0].body).toContain('No sales yet');
+
+    expect((await agent.get(`/api/leads/${newId}`)).body.lead.stage).toBe('lost');
+    expect((await agent.get(`/api/leads/${establishedId}`)).body.lead.stage).toBe('lost');
   });
 });

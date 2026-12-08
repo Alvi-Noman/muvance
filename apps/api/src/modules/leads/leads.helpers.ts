@@ -153,7 +153,7 @@ export async function changeStage(
       : to === 'won'
         ? 'Onboarded! They said yes to the offer'
         : to === 'disqualified'
-          ? `Disqualified, to be called back${note}`
+          ? `Moved to requalify, to be called back${note}`
           : `Moved from ${leadStageLabels[lead.stage]} to ${leadStageLabels[to]}${note}`;
   await logActivity(lead._id, 'stage_changed', body, actorId, {
     from: lead.stage,

@@ -71,7 +71,7 @@ export function usePushNotifications() {
               : undefined,
             cancel: leadId
               ? {
-                  label: 'Disqualify',
+                  label: 'Requalify',
                   onClick: () => void navigate(`/leads/${leadId}?disqualify=1`),
                 }
               : undefined,

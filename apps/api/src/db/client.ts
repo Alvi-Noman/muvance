@@ -1,5 +1,10 @@
-import { MongoClient, type Db } from 'mongodb';
-import { establishedStages, suggestAddressName } from '@muvance/shared';
+import { MongoClient, ObjectId, type Db } from 'mongodb';
+import {
+  establishedStages,
+  lostReasonLabels,
+  suggestAddressName,
+  type LostReason,
+} from '@muvance/shared';
 import { env } from '@/config/env';
 import { logger } from '@/lib/logger';
 import type {
@@ -152,6 +157,53 @@ export async function migrate(database: Db) {
     { $set: { track: 'established' } },
   );
   await leads.updateMany({ track: { $exists: false } }, { $set: { track: null } });
+
+  // Before the two tracks, "Disqualify" marked a lead as lost. Those leads are to be called
+  // back, so they move to To requalify. Only leads lost before the tracks went live (Dec 8 2026):
+  // ones lost since then were decided in the new flow and stay lost. Runs once in effect, as the
+  // moved leads are no longer lost.
+  const tracksLive = new Date('2026-12-08T08:00:00Z');
+  const oldLost = await leads
+    .find(
+      {
+        stage: 'lost',
+        track: { $ne: 'established' },
+        $or: [
+          { decidedAt: { $lt: tracksLive } },
+          { decidedAt: null, updatedAt: { $lt: tracksLive } },
+        ],
+      },
+      { projection: { decidedAt: 1, updatedAt: 1, lostReason: 1, lostNote: 1 } },
+    )
+    .toArray();
+  for (const lead of oldLost) {
+    const lostAt = (lead.decidedAt as Date | null) ?? (lead.updatedAt as Date);
+    await leads.updateOne(
+      { _id: lead._id, stage: 'lost' },
+      {
+        $set: {
+          stage: 'disqualified',
+          track: null,
+          disqualifiedAt: lostAt,
+          lostReason: null,
+          lostNote: '',
+          decidedAt: null,
+        },
+      },
+    );
+    const reason = lostReasonLabels[lead.lostReason as LostReason] ?? 'no reason given';
+    const note = lead.lostNote ? `, “${String(lead.lostNote)}”` : '';
+    await database.collection('activities').insertOne({
+      _id: new ObjectId(),
+      leadId: lead._id,
+      type: 'stage_changed',
+      body: `Moved from Lost to To requalify, to be called back (was lost: ${reason}${note})`,
+      meta: { from: 'lost', to: 'disqualified', reason: null },
+      actorId: null,
+      createdAt: new Date(),
+    });
+  }
+  if (oldLost.length) logger.info({ count: oldLost.length }, 'Old lost leads moved to requalify');
 
   // Discovery: "Main products" text became a product list with prices; margin was dropped
   // (it's worked out per product from the purchasing and selling price instead).
