@@ -22,10 +22,14 @@ describe('calls and their outcomes', () => {
       agent.post(`/api/leads/${id}/activities`).send({ type: 'call', outcome, body });
 
     expect((await call('no_answer')).status).toBe(201);
-    const busy = await call('busy', 'Cut the call');
-    expect(busy.body.body).toBe('Busy / cut the call (attempt 2): Cut the call');
+    const again = await call('no_answer', 'Phone off');
+    expect(again.body.body).toBe('Didn’t pick up (attempt 2): Phone off');
     let { lead } = await detail();
-    expect(lead).toMatchObject({ callAttempts: 2, lastCallOutcome: 'busy', lastContactedAt: null });
+    expect(lead).toMatchObject({
+      callAttempts: 2,
+      lastCallOutcome: 'no_answer',
+      lastContactedAt: null,
+    });
 
     await call('connected', 'Interested, sells shoes');
     ({ lead } = await detail());
@@ -173,5 +177,55 @@ describe('booking a call from To requalify', () => {
       .post(`/api/leads/${other.id}/meetings`)
       .send({ type: 'discovery', startsAt: inHours(70) });
     expect(plain.body.fromRequalify).toBe(false);
+  });
+});
+
+describe('a booked call that didn’t happen', () => {
+  it('frees the slot, logs the reason and notes, and sets the follow-up', async () => {
+    const { agent, id, detail } = await newLead('01788000008');
+    const startsAt = inHours(30);
+    const meeting = (
+      await agent.post(`/api/leads/${id}/meetings`).send({ type: 'discovery', startsAt })
+    ).body as { id: string };
+
+    // Talking to them isn't a reason it didn't happen; "Other" needs notes.
+    const send = (body: object) => agent.post(`/api/leads/${id}/activities`).send(body);
+    expect((await send({ type: 'call', outcome: 'connected', meetingId: meeting.id })).status).toBe(
+      400,
+    );
+    expect((await send({ type: 'call', outcome: 'other', meetingId: meeting.id })).status).toBe(
+      400,
+    );
+
+    const dueAt = inHours(2);
+    const res = await send({
+      type: 'call',
+      outcome: 'no_answer',
+      body: 'Phone off',
+      meetingId: meeting.id,
+      followUp: { dueAt },
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.body).toBe(
+      'Discovery call didn’t happen. Didn’t pick up (attempt 1): Phone off',
+    );
+
+    let d = await detail();
+    expect(d.meetings[0]!.status).toBe('no_show');
+    expect(d.lead).toMatchObject({ nextMeetingAt: null, nextFollowUpAt: dueAt, callAttempts: 1 });
+
+    // The same call can't be marked twice.
+    expect((await send({ type: 'call', outcome: 'no_answer', meetingId: meeting.id })).status).toBe(
+      404,
+    );
+
+    // Busy or asked to reschedule: the call is called off and its time is free again.
+    const again = (
+      await agent.post(`/api/leads/${id}/meetings`).send({ type: 'discovery', startsAt })
+    ).body as { id: string };
+    await send({ type: 'call', outcome: 'call_back', meetingId: again.id });
+    d = await detail();
+    expect(d.meetings.find((m) => m.id === again.id)!.status).toBe('cancelled');
+    expect(d.lead.callAttempts).toBe(0);
   });
 });

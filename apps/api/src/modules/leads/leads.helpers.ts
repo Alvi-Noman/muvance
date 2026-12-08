@@ -302,7 +302,13 @@ export function toMeetingDto(meeting: MeetingDoc, lead?: LeadDoc | null): Meetin
     id: meeting._id.toHexString(),
     leadId: meeting.leadId.toHexString(),
     lead: lead
-      ? { name: lead.name, phone: lead.phone, businessName: lead.businessName, stage: lead.stage }
+      ? {
+          name: lead.name,
+          phone: lead.phone,
+          businessName: lead.businessName,
+          stage: lead.stage,
+          callAttempts: lead.callAttempts ?? 0,
+        }
       : null,
     type: meeting.type ?? 'discovery',
     startsAt: meeting.startsAt.toISOString(),

@@ -11,6 +11,7 @@ import { MeetingStatusBadge, MeetingTypeBadge } from '@/features/leads/stage-bad
 import { cn } from '@/lib/cn';
 import { formatDayHeading, formatTime } from '@/lib/format';
 import { useFromHere } from '@/features/leads/back-link';
+import { LogCallModal } from '@/features/leads/FollowUpTools';
 
 /** Groups meetings under their (local) day. */
 function byDay(meetings: MeetingDto[]) {
@@ -28,6 +29,7 @@ export function MeetingsPage() {
   const { data, isPending } = useMeetings(range);
   const canWrite = useCan('leads:write');
   const update = useUpdateMeeting();
+  const [missed, setMissed] = useState<MeetingDto | null>(null);
 
   return (
     <>
@@ -133,12 +135,8 @@ export function MeetingsPage() {
                           >
                             Completed
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => update.mutate({ id: m.id, status: 'no_show' })}
-                          >
-                            No-show
+                          <Button size="sm" variant="secondary" onClick={() => setMissed(m)}>
+                            Didn&apos;t happen
                           </Button>
                           <Button
                             size="sm"
@@ -160,6 +158,16 @@ export function MeetingsPage() {
           ))}
         </div>
       )}
+      <LogCallModal
+        lead={
+          missed?.lead
+            ? { id: missed.leadId, name: missed.lead.name, callAttempts: missed.lead.callAttempts }
+            : null
+        }
+        meeting={missed}
+        open={!!missed}
+        onClose={() => setMissed(null)}
+      />
     </>
   );
 }

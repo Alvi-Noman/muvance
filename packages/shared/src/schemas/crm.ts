@@ -211,22 +211,25 @@ export const lostReasonLabels: Record<LostReason, string> = {
 export const callOutcomes = [
   'connected',
   'no_answer',
-  'busy',
   'call_back',
   'wrong_number',
+  'other',
 ] as const;
 export type CallOutcome = (typeof callOutcomes)[number];
 
 export const callOutcomeLabels: Record<CallOutcome, string> = {
   connected: 'Talked to them',
-  no_answer: 'No answer',
-  busy: 'Busy / cut the call',
-  call_back: 'Asked to call later',
+  no_answer: 'Didn’t pick up',
+  call_back: 'Busy, call later / reschedule',
   wrong_number: 'Wrong number',
+  other: 'Other (see notes)',
 };
 
+/** Reasons a booked call didn't happen: every outcome but talking to them. */
+export const missedCallReasons = callOutcomes.filter((o) => o !== 'connected');
+
 /** Outcomes that count as a failed attempt to reach them. */
-export const unansweredOutcomes: readonly CallOutcome[] = ['no_answer', 'busy'];
+export const unansweredOutcomes: readonly CallOutcome[] = ['no_answer'];
 
 /** After this many attempts in a row with no answer, suggest marking the lead as unreachable. */
 export const UNREACHABLE_AFTER_ATTEMPTS = 4;
@@ -653,6 +656,8 @@ export const createActivitySchema = z
     outcome: z.enum(callOutcomes).optional(),
     followUpId: z.string().max(40).optional(),
     followUp: createFollowUpSchema.optional(),
+    /** A booked call that didn't happen: it's taken off the calendar and the slot freed. */
+    meetingId: z.string().max(40).optional(),
   })
   .refine((v) => v.type === 'call' || v.body.length > 0, {
     message: 'Write something first',
@@ -660,6 +665,14 @@ export const createActivitySchema = z
   })
   .refine((v) => v.type === 'note' || v.outcome || v.body.length > 0, {
     message: 'Pick what happened on the call',
+    path: ['outcome'],
+  })
+  .refine((v) => v.outcome !== 'other' || v.body.length > 0, {
+    message: 'Write what happened in the notes',
+    path: ['body'],
+  })
+  .refine((v) => !v.meetingId || (v.type === 'call' && v.outcome && v.outcome !== 'connected'), {
+    message: 'Pick why the call didn’t happen',
     path: ['outcome'],
   });
 
@@ -956,7 +969,13 @@ export interface ActivityDto {
 export interface MeetingDto {
   id: string;
   leadId: string;
-  lead: { name: string; phone: string; businessName: string; stage: LeadStage } | null;
+  lead: {
+    name: string;
+    phone: string;
+    businessName: string;
+    stage: LeadStage;
+    callAttempts: number;
+  } | null;
   type: MeetingType;
   startsAt: string;
   endsAt: string;

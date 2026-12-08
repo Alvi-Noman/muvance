@@ -136,6 +136,8 @@ export const collections = {
 /** Brings data from earlier versions up to date. Safe to run on every start. */
 export async function migrate(database: Db) {
   const leads = database.collection('leads');
+  // Call outcomes merged into fewer, clearer ones.
+  await leads.updateMany({ lastCallOutcome: 'busy' }, { $set: { lastCallOutcome: 'call_back' } });
   const renamed: Record<string, string> = {
     new: 'discovery_booked',
     contacted: 'discovery_done',

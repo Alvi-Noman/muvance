@@ -129,7 +129,10 @@ export function LeadDetailPage() {
   const [losing, setLosing] = useState<LoseState>(null);
   const [disqualifying, setDisqualifying] = useState(false);
   const [recordingPayment, setRecordingPayment] = useState(false);
-  const [loggingCall, setLoggingCall] = useState<{ followUpId?: string } | null>(null);
+  const [loggingCall, setLoggingCall] = useState<{
+    followUpId?: string;
+    meeting?: MeetingDto;
+  } | null>(null);
   const [followUpFor, setFollowUpFor] = useState<FollowUpDto | 'new' | null>(null);
   const [params, setParams] = useSearchParams();
   const back = useBackTo();
@@ -169,6 +172,7 @@ export function LeadDetailPage() {
         onDisqualify={() => setDisqualifying(true)}
         onRecordPayment={() => setRecordingPayment(true)}
         onLogCall={() => setLoggingCall({})}
+        onMissed={(meeting) => setLoggingCall({ meeting })}
       />
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
@@ -191,7 +195,11 @@ export function LeadDetailPage() {
             onMove={setFollowUpFor}
             onCall={(f) => setLoggingCall({ followUpId: f.id })}
           />
-          <MeetingsCard meetings={meetings} onSchedule={() => setSchedule(nextMeetingType(lead))} />
+          <MeetingsCard
+            meetings={meetings}
+            onSchedule={() => setSchedule(nextMeetingType(lead))}
+            onMissed={(meeting) => setLoggingCall({ meeting })}
+          />
           <ContactCard lead={lead} />
           <WebsiteVisitsCard leadId={lead.id} />
         </div>
@@ -208,6 +216,7 @@ export function LeadDetailPage() {
       <LogCallModal
         lead={lead}
         followUpId={loggingCall?.followUpId}
+        meeting={loggingCall?.meeting}
         open={!!loggingCall}
         onClose={() => setLoggingCall(null)}
       />
@@ -503,6 +512,7 @@ function NextStep({
   onDisqualify,
   onRecordPayment,
   onLogCall,
+  onMissed,
 }: {
   lead: LeadDto;
   meetings: MeetingDto[];
@@ -511,6 +521,7 @@ function NextStep({
   onDisqualify: () => void;
   onRecordPayment: () => void;
   onLogCall: () => void;
+  onMissed: (meeting: MeetingDto) => void;
 }) {
   const canWrite = useCan('leads:write');
   const update = useUpdateLead(lead.id);
@@ -539,7 +550,7 @@ function NextStep({
   const setPayment = (status: 'paid' | 'pay_later' | 'unpaid', message: string) =>
     pay.mutate({ status }, { onSuccess: () => toast.success(message) });
 
-  /** "Mark done" and "No-show" for a scheduled meeting. */
+  /** "Mark done", and "Didn't happen" (reason, notes, follow-up) for a scheduled meeting. */
   const meetingActions = (meeting: MeetingDto, doneLabel: string, doneMessage: string) => (
     <>
       <Button
@@ -552,11 +563,8 @@ function NextStep({
       >
         {doneLabel}
       </Button>
-      <Button
-        variant="secondary"
-        onClick={() => updateMeeting.mutate({ id: meeting.id, status: 'no_show' })}
-      >
-        They didn&apos;t show up
+      <Button variant="secondary" onClick={() => onMissed(meeting)}>
+        Didn&apos;t happen
       </Button>
     </>
   );
@@ -2036,9 +2044,11 @@ function FollowUpsCard({
 function MeetingsCard({
   meetings,
   onSchedule,
+  onMissed,
 }: {
   meetings: MeetingDto[];
   onSchedule: () => void;
+  onMissed: (meeting: MeetingDto) => void;
 }) {
   const canWrite = useCan('leads:write');
   const update = useUpdateMeeting();
@@ -2086,12 +2096,8 @@ function MeetingsCard({
                   >
                     Completed
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => update.mutate({ id: m.id, status: 'no_show' })}
-                  >
-                    No-show
+                  <Button size="sm" variant="secondary" onClick={() => onMissed(m)}>
+                    Didn&apos;t happen
                   </Button>
                   <Button
                     size="sm"

@@ -336,6 +336,15 @@ export const leadsService = {
           .findOne({ _id: toObjectId(input.followUpId, 'Follow-up'), leadId: lead._id })
       : null;
     if (input.followUpId && !followUp) throw HttpError.notFound('Follow-up not found');
+    // A booked call that didn't happen: check it's this lead's and still on the calendar.
+    const meeting = input.meetingId
+      ? await collections.meetings().findOne({
+          _id: toObjectId(input.meetingId, 'Meeting'),
+          leadId: lead._id,
+          status: 'scheduled',
+        })
+      : null;
+    if (input.meetingId && !meeting) throw HttpError.notFound('That call is no longer scheduled');
 
     let activity;
     if (input.type === 'call' && input.outcome) {
@@ -354,10 +363,24 @@ export const leadsService = {
           },
         },
       );
-      const text = `${callOutcomeLabels[outcome]}${unanswered ? ` (attempt ${attempts})` : ''}${body ? `: ${body}` : ''}`;
+      if (meeting) {
+        // They didn't pick up or didn't show: a no-show. Anything else: the call is called off.
+        await collections
+          .meetings()
+          .updateOne(
+            { _id: meeting._id },
+            { $set: { status: unanswered ? 'no_show' : 'cancelled', updatedAt: now } },
+          );
+        await refreshNextMeeting(lead._id);
+      }
+      const missed = meeting
+        ? `${meetingTypeLabels[meeting.type ?? 'discovery']} didn’t happen. `
+        : '';
+      const text = `${missed}${callOutcomeLabels[outcome]}${unanswered ? ` (attempt ${attempts})` : ''}${body ? `: ${body}` : ''}`;
       activity = await logActivity(lead._id, 'call', text, actor._id, {
         outcome,
         attempts: String(attempts),
+        ...(meeting && { meetingId: meeting._id.toHexString() }),
       });
     } else {
       activity = await logActivity(lead._id, input.type, body, actor._id);

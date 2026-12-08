@@ -5,16 +5,19 @@ import {
   callOutcomeLabels,
   callOutcomes,
   followUpChannelLabels,
+  meetingTypeLabels,
+  missedCallReasons,
   openStages,
   unansweredOutcomes,
   type CallOutcome,
   type FollowUpChannel,
   type FollowUpDto,
   type LeadDto,
+  type MeetingDto,
 } from '@muvance/shared';
 import { AlarmClock, CircleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Field, Input, Textarea } from '@/components/ui/Field';
+import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { errorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
@@ -173,8 +176,8 @@ function ChannelPicker({
 
 /** The follow-up each outcome suggests: try again soon, or when they asked. */
 const suggestedWhen = (outcome: CallOutcome, attempts: number): WhenChoice => {
-  if (outcome === 'no_answer' || outcome === 'busy') return attempts >= 2 ? 'tomorrow' : '2h';
-  if (outcome === 'call_back') return 'tomorrow';
+  if (outcome === 'no_answer') return attempts >= 2 ? 'tomorrow' : '2h';
+  if (outcome === 'call_back' || outcome === 'other') return 'tomorrow';
   return 'none';
 };
 
@@ -182,27 +185,43 @@ type CallLead = { id: string; name: string; callAttempts: number };
 
 /**
  * Log a call and what happened, then set the next follow-up in the same step. Pass followUpId
- * when calling for a follow-up: logging the call finishes it.
+ * when calling for a follow-up: logging the call finishes it. Pass meeting for a booked call
+ * that didn't happen: it comes off the calendar and you pick the reason from a list.
  */
 export function LogCallModal({
   lead,
   followUpId,
+  meeting,
   open,
   onClose,
 }: {
   lead: CallLead | null;
   followUpId?: string;
+  meeting?: MeetingDto | null;
   open: boolean;
   onClose: () => void;
 }) {
+  const meetingName = meeting ? meetingTypeLabels[meeting.type].toLowerCase() : '';
   return (
     <Modal
       open={open && !!lead}
       onClose={onClose}
-      title={lead ? `Log a call with ${lead.name}` : 'Log a call'}
-      description="What happened, and when to follow up next."
+      title={
+        meeting
+          ? `The ${meetingName} didn’t happen`
+          : lead
+            ? `Log a call with ${lead.name}`
+            : 'Log a call'
+      }
+      description={
+        meeting
+          ? 'Pick why, add notes, and when to follow up. The slot opens up again.'
+          : 'What happened, and when to follow up next.'
+      }
     >
-      {open && lead && <LogCallForm key={lead.id} {...{ lead, followUpId, onClose }} />}
+      {open && lead && (
+        <LogCallForm key={lead.id} {...{ lead, followUpId, meeting: meeting ?? null, onClose }} />
+      )}
     </Modal>
   );
 }
@@ -210,10 +229,12 @@ export function LogCallModal({
 function LogCallForm({
   lead,
   followUpId,
+  meeting,
   onClose,
 }: {
   lead: CallLead;
   followUpId?: string;
+  meeting: MeetingDto | null;
   onClose: () => void;
 }) {
   const add = useAddActivity(lead.id);
@@ -246,6 +267,7 @@ function LogCallForm({
         outcome,
         body,
         ...(followUpId && { followUpId }),
+        ...(meeting && { meetingId: meeting.id }),
         ...(dueAt && { followUp: { dueAt, channel, note: body } }),
       },
       {
@@ -254,9 +276,8 @@ function LogCallForm({
             move.mutate({ id: lead.id, stage: 'lost', lostReason: 'unreachable' });
             toast.success('Call logged. Marked as lost: couldn’t reach them.');
           } else {
-            toast.success(
-              dueAt ? `Call logged. Follow-up ${formatRelative(dueAt)}.` : 'Call logged',
-            );
+            const what = meeting ? 'Saved' : 'Call logged';
+            toast.success(dueAt ? `${what}. Follow-up ${formatRelative(dueAt)}.` : what);
           }
           onClose();
         },
@@ -266,35 +287,79 @@ function LogCallForm({
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <fieldset>
-        <legend className="mb-2 text-sm font-medium text-neutral-800">What happened?</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {callOutcomes.map((o) => (
-            <button
-              key={o}
-              type="button"
-              aria-pressed={outcome === o}
-              onClick={() => pick(o)}
-              className={cn(
-                'rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-colors',
-                outcome === o
-                  ? 'border-neutral-950 bg-neutral-950 text-white'
-                  : 'border-black/10 hover:border-black/25',
-              )}
-            >
-              {callOutcomeLabels[o]}
-            </button>
-          ))}
+      {meeting ? (
+        <div>
+          <Field label="Reason">
+            {(p) => (
+              <Select
+                {...p}
+                required
+                value={outcome ?? ''}
+                onChange={(e) => e.target.value && pick(e.target.value as CallOutcome)}
+              >
+                <option value="" disabled>
+                  Pick a reason…
+                </option>
+                {missedCallReasons.map((o) => (
+                  <option key={o} value={o}>
+                    {callOutcomeLabels[o]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          {unanswered && (
+            <p className="mt-2 text-xs text-neutral-500">
+              Attempt {attempt} with no answer{lead.callAttempts ? ' in a row' : ''}.
+            </p>
+          )}
         </div>
-        {unanswered && (
-          <p className="mt-2 text-xs text-neutral-500">
-            Attempt {attempt} with no answer{lead.callAttempts ? ' in a row' : ''}.
-          </p>
-        )}
-      </fieldset>
+      ) : (
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-neutral-800">What happened?</legend>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {callOutcomes.map((o) => (
+              <button
+                key={o}
+                type="button"
+                aria-pressed={outcome === o}
+                onClick={() => pick(o)}
+                className={cn(
+                  'rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-colors',
+                  outcome === o
+                    ? 'border-neutral-950 bg-neutral-950 text-white'
+                    : 'border-black/10 hover:border-black/25',
+                )}
+              >
+                {callOutcomeLabels[o]}
+              </button>
+            ))}
+          </div>
+          {unanswered && (
+            <p className="mt-2 text-xs text-neutral-500">
+              Attempt {attempt} with no answer{lead.callAttempts ? ' in a row' : ''}.
+            </p>
+          )}
+        </fieldset>
+      )}
 
-      <Field label="Notes" hint="Optional: what they said, what to remember.">
-        {(p) => <Textarea {...p} rows={2} value={body} onChange={(e) => setBody(e.target.value)} />}
+      <Field
+        label="Notes"
+        hint={
+          outcome === 'other'
+            ? 'Required: what happened.'
+            : 'Optional: what they said, what to remember.'
+        }
+      >
+        {(p) => (
+          <Textarea
+            {...p}
+            rows={2}
+            required={outcome === 'other'}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+          />
+        )}
       </Field>
 
       {suggestGiveUp && (
@@ -330,7 +395,7 @@ function LogCallForm({
           Cancel
         </Button>
         <Button type="submit" disabled={!outcome} loading={add.isPending}>
-          Log call
+          {meeting ? 'Save' : 'Log call'}
         </Button>
       </div>
     </form>
