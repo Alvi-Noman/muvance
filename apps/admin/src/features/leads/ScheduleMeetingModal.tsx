@@ -3,12 +3,13 @@ import { toast } from 'sonner';
 import { meetingTypeLabels, type MeetingType } from '@muvance/shared';
 import { Button } from '@/components/ui/Button';
 import { RotateCcw } from 'lucide-react';
-import { Field, Input, Select, Textarea } from '@/components/ui/Field';
+import { Field, Select, Textarea } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { errorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { useScheduleMeeting } from './leads-api';
+import { SlotPicker } from './SlotPicker';
 
 type ScheduleMeetingModalProps = {
   leadId: string;
@@ -20,10 +21,7 @@ type ScheduleMeetingModalProps = {
   fromRequalify?: boolean;
 };
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const toDateValue = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-/** You pick the time yourself (it doesn't have to match the website's booking hours). */
+/** You pick the time yourself, 9 AM to 11 PM (not limited to the website's booking hours). */
 export function ScheduleMeetingModal({
   leadId,
   leadName,
@@ -38,6 +36,7 @@ export function ScheduleMeetingModal({
       onClose={onClose}
       title="Schedule a meeting"
       description={`With ${leadName}. Times are in your own time zone.`}
+      className="sm:max-w-2xl"
     >
       {open && (
         <ScheduleForm key={defaultType} {...{ leadId, onClose, defaultType, fromRequalify }} />
@@ -58,22 +57,17 @@ function ScheduleForm({
   fromRequalify: boolean;
 }) {
   const schedule = useScheduleMeeting(leadId);
-  // Read the clock once, when the form opens (not on every render).
-  const [today] = useState(() => toDateValue(new Date()));
   const [type, setType] = useState<MeetingType>(defaultType);
-  const [date, setDate] = useState(() => toDateValue(new Date(Date.now() + 24 * 60 * 60_000)));
-  const [time, setTime] = useState('11:00');
+  const [startsAt, setStartsAt] = useState<string | null>(null);
   const [duration, setDuration] = useState(30);
   const [notes, setNotes] = useState('');
-
-  const startsAt = date && time ? new Date(`${date}T${time}`) : null;
-  const valid = !!startsAt && !Number.isNaN(startsAt.getTime());
+  const valid = !!startsAt;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!valid) return;
+    if (!startsAt) return;
     schedule.mutate(
-      { type, startsAt: startsAt!.toISOString(), durationMinutes: duration, notes },
+      { type, startsAt, durationMinutes: duration, notes },
       {
         onSuccess: () => {
           toast.success(`${meetingTypeLabels[type]} scheduled`);
@@ -116,32 +110,6 @@ function ScheduleForm({
           ))}
         </div>
       </fieldset>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Date">
-          {(p) => (
-            <Input
-              {...p}
-              type="date"
-              required
-              min={today}
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Time">
-          {(p) => (
-            <Input
-              {...p}
-              type="time"
-              required
-              step={300}
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-            />
-          )}
-        </Field>
-      </div>
       <Field label="Length">
         {(p) => (
           <Select {...p} value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
@@ -153,6 +121,10 @@ function ScheduleForm({
           </Select>
         )}
       </Field>
+      <fieldset>
+        <legend className="mb-2 text-sm font-medium text-neutral-800">Day and time</legend>
+        <SlotPicker value={startsAt} onChange={setStartsAt} durationMinutes={duration} />
+      </fieldset>
       <Field label="Notes" hint="Optional: what you learned on the call back, what to cover.">
         {(p) => (
           <Textarea
@@ -167,10 +139,7 @@ function ScheduleForm({
       {valid && (
         <p className="rounded-xl bg-neutral-50 px-4 py-3 text-sm text-neutral-600">
           {meetingTypeLabels[type]} on{' '}
-          <span className="font-medium text-neutral-900">
-            {formatDateTime(startsAt!.toISOString())}
-          </span>
-          .
+          <span className="font-medium text-neutral-900">{formatDateTime(startsAt!)}</span>.
         </p>
       )}
       {schedule.isError && (

@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { AlarmClock, MessageCircle, Phone, PhoneCall } from 'lucide-react';
+import { AlarmClock, CalendarClock, MessageCircle, Phone, PhoneCall } from 'lucide-react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { followUpChannelLabels, type FollowUpDto } from '@muvance/shared';
+import { followUpChannelLabels, meetingTypeLabels, type FollowUpDto } from '@muvance/shared';
 import { Button, buttonStyles } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState, PageHeader, PageLoader } from '@/components/ui/misc';
 import { useCan } from '@/features/auth/auth';
 import { useFromHere } from '@/features/leads/back-link';
 import { DueLabel, FollowUpModal, LogCallModal } from '@/features/leads/FollowUpTools';
-import { useFollowUps, useUpdateFollowUp } from '@/features/leads/leads-api';
+import { useFollowUps, useMeetings, useUpdateFollowUp } from '@/features/leads/leads-api';
 import { StageBadge, TrackBadge } from '@/features/leads/stage-badges';
 import { cn } from '@/lib/cn';
 import { formatDayHeading, formatRelative, formatTime } from '@/lib/format';
@@ -110,6 +110,7 @@ export function FollowUpsPage() {
         />
       ) : groups ? (
         <div className="space-y-6">
+          <BookedToday />
           <Section
             title="Overdue"
             tone="red"
@@ -239,6 +240,9 @@ function Row({
             {followUpChannelLabels[f.channel]}
             {showDay ? ` · ${formatDayHeading(f.dueAt)}` : ''}, {formatTime(f.dueAt)}
             {f.assignee ? ` · ${f.assignee.name}` : ''}
+            {f.createdBy && f.assignee && f.createdBy.id !== f.assignee.id
+              ? ` (from ${f.createdBy.name})`
+              : ''}
           </span>
         </p>
         {f.note && <p className="mt-1 text-sm text-neutral-700">{f.note}</p>}
@@ -264,18 +268,18 @@ function Row({
           </a>
           {canWrite && (
             <>
-              <Button size="sm" onClick={() => onCall(f)}>
-                <PhoneCall className="size-3.5" aria-hidden />
-                Log call
-              </Button>
-              {f.channel !== 'call' && (
+              {f.channel === 'call' ? (
+                <Button size="sm" onClick={() => onCall(f)}>
+                  <PhoneCall className="size-3.5" aria-hidden />
+                  Log call
+                </Button>
+              ) : (
                 <Button
                   size="sm"
-                  variant="secondary"
                   onClick={() =>
                     update.mutate(
                       { id: f.id, status: 'done' },
-                      { onSuccess: () => toast.success('Follow-up done') },
+                      { onSuccess: () => toast.success('Done') },
                     )
                   }
                 >
@@ -290,5 +294,49 @@ function Row({
         </div>
       )}
     </li>
+  );
+}
+
+/** Booked meetings still to come today: the priority calls, next to the follow-ups. */
+function BookedToday() {
+  const from = useFromHere('Follow-ups');
+  const { data } = useMeetings('upcoming');
+  const tomorrow = startOfDay(new Date()) + 86_400_000;
+  const today = (data ?? []).filter(
+    (m) => m.status === 'scheduled' && new Date(m.startsAt).getTime() < tomorrow,
+  );
+  if (!today.length) return null;
+  return (
+    <section>
+      <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-neutral-800">
+        <CalendarClock className="size-4" aria-hidden />
+        Booked calls today
+        <span className="font-normal text-neutral-500">{today.length}</span>
+      </h2>
+      <Card className="divide-y divide-black/5">
+        {today.map((m) => (
+          <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+            <div className="min-w-0">
+              <Link to={`/leads/${m.leadId}`} state={from} className="font-medium hover:underline">
+                {m.lead?.name ?? 'Deleted lead'}
+              </Link>
+              <p className="text-sm text-neutral-500">
+                {meetingTypeLabels[m.type]} · {formatTime(m.startsAt)}
+                {m.lead?.businessName ? ` · ${m.lead.businessName}` : ''}
+              </p>
+            </div>
+            {m.lead && (
+              <a
+                href={`tel:${m.lead.phone.replace(/[^d+]/g, '')}`}
+                className={buttonStyles({ size: 'sm', variant: 'secondary' })}
+              >
+                <Phone className="size-3.5" aria-hidden />
+                Call
+              </a>
+            )}
+          </div>
+        ))}
+      </Card>
+    </section>
   );
 }

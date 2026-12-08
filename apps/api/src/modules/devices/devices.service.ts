@@ -12,8 +12,16 @@ const DEAD_TOKEN_ERRORS = new Set([
   'messaging/invalid-registration-token',
 ]);
 
-/** kind: 'follow_up' for reminders (no Requalify button); missing for new leads. */
-type PushMessage = { leadId: string; title: string; body: string; kind?: 'follow_up' };
+/**
+ * kind: 'follow_up' for reminders, 'assignment' when a teammate hands you a task (its own sound);
+ * missing for new leads (which get a Requalify button).
+ */
+type PushMessage = {
+  leadId: string;
+  title: string;
+  body: string;
+  kind?: 'follow_up' | 'assignment';
+};
 
 let messaging: Promise<import('firebase-admin/messaging').Messaging | null> | undefined;
 

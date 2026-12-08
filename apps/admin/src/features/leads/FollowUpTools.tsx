@@ -5,6 +5,7 @@ import {
   callOutcomeLabels,
   callOutcomes,
   followUpChannelLabels,
+  followUpChannels,
   meetingTypeLabels,
   missedCallReasons,
   openStages,
@@ -17,22 +18,31 @@ import {
 } from '@muvance/shared';
 import { AlarmClock, CircleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Field, Input, Select, Textarea } from '@/components/ui/Field';
+import { Field, Select, Textarea } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { errorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatRelative } from '@/lib/format';
-import { useAddActivity, useCreateFollowUp, useMoveLead, useUpdateFollowUp } from './leads-api';
+import { useMe } from '@/features/auth/auth';
+import {
+  useAddActivity,
+  useAssignable,
+  useCreateFollowUp,
+  useMoveLead,
+  useUpdateFollowUp,
+} from './leads-api';
+import { SlotPicker } from './SlotPicker';
 
 /* ------------------------------------------------------------------ */
 /* Picking when                                                        */
 /* ------------------------------------------------------------------ */
 
-const whenChoices = ['none', '2h', 'tomorrow', '3d', 'week', 'custom'] as const;
+const whenChoices = ['none', 'now', '2h', 'tomorrow', '3d', 'week', 'custom'] as const;
 type WhenChoice = (typeof whenChoices)[number];
 
 const whenLabels: Record<WhenChoice, string> = {
   none: 'No follow-up',
+  now: 'Now',
   '2h': 'In 2 hours',
   tomorrow: 'Tomorrow 11 AM',
   '3d': 'In 3 days',
@@ -40,10 +50,7 @@ const whenLabels: Record<WhenChoice, string> = {
   custom: 'Pick a time',
 };
 
-type When = { choice: WhenChoice; date: string; time: string };
-
-const pad = (n: number) => String(n).padStart(2, '0');
-const dateValue = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+type When = { choice: WhenChoice; at: string | null };
 
 /** Days from today at 11 AM, your time. */
 function daysAt11(days: number) {
@@ -58,6 +65,8 @@ function whenToIso(when: When): string | null {
   switch (when.choice) {
     case 'none':
       return null;
+    case 'now':
+      return new Date().toISOString();
     case '2h': {
       // Rounded up to the next quarter hour.
       const d = new Date(Date.now() + 2 * 60 * 60_000);
@@ -70,15 +79,13 @@ function whenToIso(when: When): string | null {
       return daysAt11(3).toISOString();
     case 'week':
       return daysAt11(7).toISOString();
-    case 'custom': {
-      const d = new Date(`${when.date}T${when.time}`);
-      return when.date && when.time && !Number.isNaN(d.getTime()) ? d.toISOString() : null;
-    }
+    case 'custom':
+      return when.at;
   }
 }
 
 function initialWhen(choice: WhenChoice): When {
-  return { choice, date: dateValue(daysAt11(1)), time: '11:00' };
+  return { choice, at: null };
 }
 
 function WhenPicker({
@@ -113,59 +120,12 @@ function WhenPicker({
           ))}
       </div>
       {value.choice === 'custom' && (
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Date">
-            {(p) => (
-              <Input
-                {...p}
-                type="date"
-                required
-                value={value.date}
-                onChange={(e) => onChange({ ...value, date: e.target.value })}
-              />
-            )}
-          </Field>
-          <Field label="Time">
-            {(p) => (
-              <Input
-                {...p}
-                type="time"
-                required
-                step={300}
-                value={value.time}
-                onChange={(e) => onChange({ ...value, time: e.target.value })}
-              />
-            )}
-          </Field>
-        </div>
+        <SlotPicker
+          value={value.at}
+          onChange={(at) => onChange({ ...value, at })}
+          blockBooked={false}
+        />
       )}
-    </div>
-  );
-}
-
-function ChannelPicker({
-  value,
-  onChange,
-}: {
-  value: FollowUpChannel;
-  onChange: (c: FollowUpChannel) => void;
-}) {
-  return (
-    <div className="flex gap-1.5" role="group" aria-label="How">
-      {(['call', 'whatsapp', 'email', 'other'] as const).map((c) => (
-        <button
-          key={c}
-          type="button"
-          aria-pressed={value === c}
-          onClick={() => onChange(c)}
-          className={cn(
-            'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-            value === c ? 'bg-hud/15 text-hud' : 'text-neutral-500 hover:bg-black/5',
-          )}
-        >
-          {followUpChannelLabels[c]}
-        </button>
-      ))}
     </div>
   );
 }
@@ -218,6 +178,7 @@ export function LogCallModal({
           ? 'Pick why, add notes, and when to follow up. The slot opens up again.'
           : 'What happened, and when to follow up next.'
       }
+      className="sm:max-w-2xl"
     >
       {open && lead && (
         <LogCallForm key={lead.id} {...{ lead, followUpId, meeting: meeting ?? null, onClose }} />
@@ -242,7 +203,6 @@ function LogCallForm({
   const [outcome, setOutcome] = useState<CallOutcome | null>(null);
   const [body, setBody] = useState('');
   const [when, setWhen] = useState<When>(() => initialWhen('none'));
-  const [channel, setChannel] = useState<FollowUpChannel>('call');
   const [giveUp, setGiveUp] = useState(false);
 
   const unanswered = !!outcome && unansweredOutcomes.includes(outcome);
@@ -268,7 +228,7 @@ function LogCallForm({
         body,
         ...(followUpId && { followUpId }),
         ...(meeting && { meetingId: meeting.id }),
-        ...(dueAt && { followUp: { dueAt, channel, note: body } }),
+        ...(dueAt && { followUp: { dueAt, note: body } }),
       },
       {
         onSuccess: () => {
@@ -381,7 +341,6 @@ function LogCallForm({
         <fieldset className="space-y-3">
           <legend className="mb-2 text-sm font-medium text-neutral-800">Next follow-up</legend>
           <WhenPicker value={when} onChange={setWhen} />
-          {when.choice !== 'none' && <ChannelPicker value={channel} onChange={setChannel} />}
         </fieldset>
       )}
 
@@ -406,17 +365,24 @@ function LogCallForm({
 /* Set or move a follow-up                                             */
 /* ------------------------------------------------------------------ */
 
-/** Adds a follow-up for a lead, or moves an existing one (pass followUp). */
+/**
+ * A task on a lead: what to do, who does it, when. Give it to a teammate to hand the lead over:
+ * they get an alert with its own sound, and the note tells them where things stand. Pass followUp
+ * to move an existing one instead.
+ */
 export function FollowUpModal({
   leadId,
   leadName,
   followUp,
+  assign,
   open,
   onClose,
 }: {
   leadId: string;
   leadName: string;
   followUp?: FollowUpDto | null;
+  /** Opened from "Assign": pre-picks the task the stage calls for. */
+  assign?: { task: FollowUpChannel } | null;
   open: boolean;
   onClose: () => void;
 }) {
@@ -424,10 +390,15 @@ export function FollowUpModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={followUp ? 'Move the follow-up' : 'Set a follow-up'}
-      description={`With ${leadName}. You get a reminder on your phone when it's due.`}
+      title={followUp ? 'Move the follow-up' : assign ? 'Assign to a teammate' : 'Set a follow-up'}
+      description={
+        assign
+          ? `${leadName}. They get an alert now, and take over the lead.`
+          : `With ${leadName}. A reminder comes to the phone when it's due.`
+      }
+      className="sm:max-w-2xl"
     >
-      {open && <FollowUpForm {...{ leadId, followUp, onClose }} />}
+      {open && <FollowUpForm {...{ leadId, followUp, assign: assign ?? null, onClose }} />}
     </Modal>
   );
 }
@@ -435,46 +406,120 @@ export function FollowUpModal({
 function FollowUpForm({
   leadId,
   followUp,
+  assign,
   onClose,
 }: {
   leadId: string;
   followUp?: FollowUpDto | null;
+  assign: { task: FollowUpChannel } | null;
   onClose: () => void;
 }) {
+  const { data: me } = useMe();
+  const { data: team } = useAssignable();
   const create = useCreateFollowUp(leadId);
   const update = useUpdateFollowUp();
-  const [when, setWhen] = useState<When>(() => initialWhen('tomorrow'));
-  const [channel, setChannel] = useState<FollowUpChannel>(followUp?.channel ?? 'call');
+  const [when, setWhen] = useState<When>(() => initialWhen(assign ? 'now' : 'tomorrow'));
+  const [task, setTask] = useState<FollowUpChannel>(assign?.task ?? followUp?.channel ?? 'call');
+  const [picked, setAssigneeId] = useState('');
+  // Yours by default; "Assign" makes you pick someone.
+  const assigneeId = picked || (assign ? '' : (me?.id ?? ''));
   const [note, setNote] = useState(followUp?.note ?? '');
   const pending = create.isPending || update.isPending;
   const error = create.error ?? update.error;
+  const handover = !!assigneeId && assigneeId !== me?.id;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const dueAt = whenToIso(when);
     if (!dueAt) return;
-    const done = () => {
-      toast.success(`Follow-up ${formatRelative(dueAt)}`);
-      onClose();
-    };
-    if (followUp) update.mutate({ id: followUp.id, dueAt, note }, { onSuccess: done });
-    else create.mutate({ dueAt, channel, note }, { onSuccess: done });
+    if (followUp) {
+      update.mutate(
+        { id: followUp.id, dueAt, note },
+        {
+          onSuccess: () => {
+            toast.success(`Moved to ${formatRelative(dueAt)}`);
+            onClose();
+          },
+        },
+      );
+      return;
+    }
+    if (!assigneeId) return;
+    create.mutate(
+      { dueAt, channel: task, note, assigneeId },
+      {
+        onSuccess: (created) => {
+          toast.success(
+            handover
+              ? `Assigned to ${created.assignee?.name ?? 'them'}. They’ve been alerted.`
+              : `Follow-up ${formatRelative(dueAt)}`,
+          );
+          onClose();
+        },
+      },
+    );
   };
 
   return (
     <form onSubmit={submit} className="space-y-5">
       {!followUp && (
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium text-neutral-800">How</legend>
-          <ChannelPicker value={channel} onChange={setChannel} />
-        </fieldset>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="What to do">
+            {(p) => (
+              <Select
+                {...p}
+                value={task}
+                onChange={(e) => setTask(e.target.value as FollowUpChannel)}
+              >
+                {followUpChannels.map((c) => (
+                  <option key={c} value={c}>
+                    {followUpChannelLabels[c]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Who">
+            {(p) => (
+              <Select
+                {...p}
+                required
+                value={assigneeId}
+                onChange={(e) => setAssigneeId(e.target.value)}
+              >
+                <option value="" disabled>
+                  Pick a teammate…
+                </option>
+                {(team ?? []).map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.id === me?.id ? `Me (${u.name})` : u.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </div>
       )}
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-neutral-800">When</legend>
         <WhenPicker value={when} onChange={setWhen} allowNone={false} />
       </fieldset>
-      <Field label="Note" hint="Optional, e.g. “Call after 4 PM, ask about the budget”.">
-        {(p) => <Textarea {...p} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}
+      <Field
+        label={handover ? 'Handoff note' : 'Note'}
+        hint={
+          handover
+            ? 'Where things stand and what they need to know, e.g. “Agreed to give access, send the request to his business manager”.'
+            : 'Optional, e.g. “Call after 4 PM, ask about the budget”.'
+        }
+      >
+        {(p) => (
+          <Textarea
+            {...p}
+            rows={handover ? 3 : 2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        )}
       </Field>
       {error && (
         <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
@@ -485,8 +530,8 @@ function FollowUpForm({
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" loading={pending}>
-          {followUp ? 'Move it' : 'Set follow-up'}
+        <Button type="submit" loading={pending} disabled={!followUp && !assigneeId}>
+          {followUp ? 'Move it' : handover ? 'Assign' : 'Set follow-up'}
         </Button>
       </div>
     </form>

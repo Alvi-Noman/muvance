@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  UserRefDto,
   ActivityDto,
   BulkUpdateLeadsInput,
   CheckoutsDto,
@@ -228,5 +229,14 @@ export function useUpdateFollowUp() {
     mutationFn: ({ id, ...input }: UpdateFollowUpInput & { id: string }) =>
       api.patch<FollowUpDto>(`/follow-ups/${id}`, input),
     onSuccess: invalidate,
+  });
+}
+
+/** Teammates a lead or task can be given to. */
+export function useAssignable() {
+  return useQuery({
+    queryKey: ['team', 'assignable'],
+    queryFn: () => api.get<UserRefDto[]>('/team/assignable'),
+    staleTime: 5 * 60_000,
   });
 }

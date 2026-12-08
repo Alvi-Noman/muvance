@@ -1,23 +1,30 @@
 import { useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { createLeadSchema } from '@muvance/shared';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Textarea } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
+import { api, errorMessage } from '@/lib/api-client';
+import { formatDateTime } from '@/lib/format';
 import { useCreateLead } from './leads-api';
+import { SlotPicker } from './SlotPicker';
 
 const empty = { name: '', phone: '', businessName: '', website: '', monthlySales: '', message: '' };
 
 /**
  * "Add lead" for people who didn't book on the website (calls, referrals, events).
- * They start at "Discovery booked"; you then schedule the discovery call from their page.
+ * They start at "Discovery booked"; pick their discovery call time here, or later.
  */
 export function LeadFormModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const create = useCreateLead();
+  const queryClient = useQueryClient();
   const [values, setValues] = useState(empty);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [callAt, setCallAt] = useState<string | null>(null);
+  const [booking, setBooking] = useState(false);
 
   const set = (key: keyof typeof empty) => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [key]: e.target.value }));
@@ -33,9 +40,27 @@ export function LeadFormModal({ open, onClose }: { open: boolean; onClose: () =>
     }
     setErrors({});
     create.mutate(parsed.data, {
-      onSuccess: (lead) => {
-        toast.success('Lead added. Schedule their discovery call next.');
+      onSuccess: async (lead) => {
+        if (callAt) {
+          setBooking(true);
+          try {
+            await api.post(`/leads/${lead.id}/meetings`, {
+              type: 'discovery',
+              startsAt: callAt,
+              durationMinutes: 30,
+            });
+            void queryClient.invalidateQueries();
+            toast.success(`Lead added. Discovery call ${formatDateTime(callAt)}.`);
+          } catch (error) {
+            toast.error(`Lead added, but the call wasn’t booked: ${errorMessage(error)}`);
+          } finally {
+            setBooking(false);
+          }
+        } else {
+          toast.success('Lead added. Schedule their discovery call next.');
+        }
         setValues(empty);
+        setCallAt(null);
         onClose();
         navigate(`/leads/${lead.id}`);
       },
@@ -47,7 +72,8 @@ export function LeadFormModal({ open, onClose }: { open: boolean; onClose: () =>
       open={open}
       onClose={onClose}
       title="Add a lead"
-      description="For people who didn't book on the website. You'll schedule their discovery call next."
+      description="For people who didn't book on the website. Pick their discovery call time now, or later."
+      className="sm:max-w-2xl"
     >
       <form onSubmit={submit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -105,12 +131,33 @@ export function LeadFormModal({ open, onClose }: { open: boolean; onClose: () =>
         <Field label="Notes">
           {(p) => <Textarea {...p} rows={3} value={values.message} onChange={set('message')} />}
         </Field>
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-neutral-800">
+            Discovery call <span className="font-normal text-neutral-500">(optional)</span>
+          </legend>
+          <SlotPicker value={callAt} onChange={setCallAt} />
+          {callAt && (
+            <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-neutral-50 px-4 py-3 text-sm text-neutral-600">
+              <span>
+                Discovery call on{' '}
+                <span className="font-medium text-neutral-900">{formatDateTime(callAt)}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setCallAt(null)}
+                className="text-xs font-medium text-neutral-500 hover:text-neutral-950"
+              >
+                Clear
+              </button>
+            </p>
+          )}
+        </fieldset>
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" loading={create.isPending}>
-            Add lead
+          <Button type="submit" loading={create.isPending || booking}>
+            {callAt ? 'Add lead and book call' : 'Add lead'}
           </Button>
         </div>
       </form>

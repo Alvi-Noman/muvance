@@ -229,3 +229,58 @@ describe('a booked call that didn’t happen', () => {
     expect(d.lead.callAttempts).toBe(0);
   });
 });
+
+describe('assigning a lead to a teammate', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('hands the lead over, alerts them now with its own sound, and shows who gave it', async () => {
+    const { agent, user: me, id, detail } = await newLead('01788000009');
+    const { agent: theirs, user: them } = await signedIn('member');
+    await collections.devices().insertOne({
+      _id: new ObjectId(),
+      token: `their-phone-${'y'.repeat(40)}`,
+      userId: them._id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const send = vi.spyOn(pushSender, 'send').mockResolvedValue([]);
+
+    const res = await agent.post(`/api/leads/${id}/follow-ups`).send({
+      channel: 'ad_access',
+      dueAt: new Date().toISOString(),
+      note: 'Agreed to give access, send the request to his business manager',
+      assigneeId: them._id.toHexString(),
+    });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      channel: 'ad_access',
+      assignee: { id: them._id.toHexString() },
+      createdBy: { id: me._id.toHexString() },
+    });
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    const [tokens, message] = send.mock.calls[0]!;
+    expect(tokens).toEqual([`their-phone-${'y'.repeat(40)}`]);
+    expect(message).toMatchObject({ leadId: id, kind: 'assignment' });
+    expect(message.title).toContain('Get ad account access');
+
+    const d = await detail();
+    expect(d.lead.assignee?.id).toBe(them._id.toHexString());
+    expect(d.activities.some((a) => a.body.startsWith(`Assigned to ${them.name}`))).toBe(true);
+
+    // Already due, so that alert was the reminder: no second one.
+    send.mockClear();
+    await followUpsService.sendDueReminders();
+    expect(send.mock.calls.filter(([, m]) => m.leadId === id)).toHaveLength(0);
+
+    // It's on their list.
+    const list = (await theirs.get('/api/follow-ups?mine=true')).body as FollowUpDto[];
+    expect(list.some((f) => f.leadId === id)).toBe(true);
+
+    // Viewers can't be given work.
+    const { user: viewer } = await signedIn('viewer');
+    const bad = await agent
+      .post(`/api/leads/${id}/follow-ups`)
+      .send({ dueAt: inHours(1), assigneeId: viewer._id.toHexString() });
+    expect(bad.status).toBe(400);
+  });
+});

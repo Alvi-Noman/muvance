@@ -23,6 +23,8 @@ import java.util.Map;
 public class LeadMessagingService extends MessagingService {
 
     private static final String CHANNEL_ID = "new-leads";
+    /** A teammate handed you a task: its own channel, so it rings with its own sound. */
+    private static final String ASSIGNMENT_CHANNEL_ID = "assignments";
 
     @Override
     public void onMessageReceived(@NonNull RemoteMessage message) {
@@ -33,22 +35,24 @@ public class LeadMessagingService extends MessagingService {
             return;
         }
 
-        createChannel();
-        int id = leadId.hashCode();
+        String kind = data.get("kind");
+        boolean assignment = "assignment".equals(kind);
+        createChannels();
+        int id = (assignment ? "a" + leadId : leadId).hashCode();
         String messageId = message.getMessageId() == null ? leadId : message.getMessageId();
 
-        NotificationCompat.Builder notification = new NotificationCompat.Builder(this, CHANNEL_ID)
+        NotificationCompat.Builder notification = new NotificationCompat.Builder(this, assignment ? ASSIGNMENT_CHANNEL_ID : CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_new_lead)
             .setContentTitle(data.get("title"))
             .setContentText(data.get("body"))
             .setStyle(new NotificationCompat.BigTextStyle().bigText(data.get("body")))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setSound(soundUri())
+            .setSound(soundUri(assignment ? "assignment" : "new_lead"))
             .setAutoCancel(true)
             .setContentIntent(openApp(id, messageId, leadId, "open"));
-        // New leads get a Requalify button; follow-up reminders just open the lead.
-        if (!"follow_up".equals(data.get("kind"))) {
+        // New leads get a Requalify button; reminders and assignments just open the lead.
+        if (kind == null) {
             notification.addAction(0, "Requalify", openApp(id + 1, messageId, leadId, "disqualify"));
         }
 
@@ -73,17 +77,22 @@ public class LeadMessagingService extends MessagingService {
         return PendingIntent.getActivity(this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private Uri soundUri() {
-        return Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/raw/new_lead");
+    private Uri soundUri(String name) {
+        return Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/raw/" + name);
     }
 
-    /** Does nothing if the channel exists: Android locks a channel's sound once it's created. */
-    private void createChannel() {
+    /** Does nothing for channels that exist: Android locks a channel's sound once it's created. */
+    private void createChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "New leads", NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("Plays a sound when someone books a call.");
+        createChannel(CHANNEL_ID, "New leads", "Plays a sound when someone books a call.", "new_lead");
+        createChannel(ASSIGNMENT_CHANNEL_ID, "Assigned to you", "Rings when a teammate hands you a lead or a task.", "assignment");
+    }
+
+    private void createChannel(String id, String name, String description, String sound) {
+        NotificationChannel channel = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription(description);
         channel.setSound(
-            soundUri(),
+            soundUri(sound),
             new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)

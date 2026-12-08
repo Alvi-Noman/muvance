@@ -18,6 +18,7 @@ import {
   StickyNote,
   Trash2,
   UserCheck,
+  UserPlus,
   UserX,
   type LucideIcon,
 } from 'lucide-react';
@@ -37,6 +38,7 @@ import {
   paymentMethodLabels,
   salesChannelLabels,
   salesChannels,
+  suggestedTask,
   type ActivityDto,
   type ActivityType,
   type FollowUpDto,
@@ -84,6 +86,7 @@ import {
 } from './leads-api';
 import { useBackTo } from './back-link';
 import { DueLabel, FollowUpModal, LogCallModal } from './FollowUpTools';
+import { HandoffCard } from './HandoffCard';
 import { LostReasonModal } from './LostReasonModal';
 import {
   CopyGuidelineLinkButton,
@@ -133,7 +136,7 @@ export function LeadDetailPage() {
     followUpId?: string;
     meeting?: MeetingDto;
   } | null>(null);
-  const [followUpFor, setFollowUpFor] = useState<FollowUpDto | 'new' | null>(null);
+  const [followUpFor, setFollowUpFor] = useState<FollowUpDto | 'new' | 'assign' | null>(null);
   const [params, setParams] = useSearchParams();
   const back = useBackTo();
 
@@ -163,6 +166,14 @@ export function LeadDetailPage() {
         onLose={() => setLosing('pick')}
         onDisqualify={() => setDisqualifying(true)}
         onLogCall={() => setLoggingCall({})}
+        onAssign={() => setFollowUpFor('assign')}
+      />
+      <HandoffCard
+        lead={lead}
+        followUps={followUps}
+        activities={activities}
+        meetings={meetings}
+        onCall={(f) => setLoggingCall({ followUpId: f.id })}
       />
       <NextStep
         lead={lead}
@@ -223,7 +234,12 @@ export function LeadDetailPage() {
       <FollowUpModal
         leadId={lead.id}
         leadName={lead.name}
-        followUp={followUpFor === 'new' ? null : followUpFor}
+        followUp={followUpFor === 'new' || followUpFor === 'assign' ? null : followUpFor}
+        assign={
+          followUpFor === 'assign'
+            ? { task: suggestedTask(lead.stage, !!lead.nextMeetingAt) }
+            : null
+        }
         open={!!followUpFor}
         onClose={() => setFollowUpFor(null)}
       />
@@ -267,12 +283,14 @@ function LeadHeader({
   onLose,
   onDisqualify,
   onLogCall,
+  onAssign,
 }: {
   lead: LeadDto;
   back: { path: string; label: string };
   onLose: () => void;
   onDisqualify: () => void;
   onLogCall: () => void;
+  onAssign: () => void;
 }) {
   const navigate = useNavigate();
   const canWrite = useCan('leads:write');
@@ -338,6 +356,11 @@ function LeadHeader({
                   : 'Added manually'}{' '}
               · {formatRelative(lead.createdAt)}
             </span>
+            {lead.assignee && (
+              <span className="text-neutral-500">
+                Owner: <span className="font-medium text-neutral-800">{lead.assignee.name}</span>
+              </span>
+            )}
             {(lead.lastCallOutcome || lead.lastContactedAt) && (
               <span className="text-neutral-400">
                 {lead.lastContactedAt
@@ -352,10 +375,16 @@ function LeadHeader({
 
         <div className="flex flex-wrap items-center gap-2">
           {canWrite && (
-            <Button onClick={onLogCall}>
-              <PhoneCall className="size-4" aria-hidden />
-              Log a call
-            </Button>
+            <>
+              <Button onClick={onLogCall}>
+                <PhoneCall className="size-4" aria-hidden />
+                Log a call
+              </Button>
+              <Button variant="secondary" onClick={onAssign}>
+                <UserPlus className="size-4" aria-hidden />
+                Assign
+              </Button>
+            </>
           )}
           <div className="relative">
             <span
@@ -1991,7 +2020,10 @@ function FollowUpsCard({
             <li key={f.id} className="px-5 py-3.5">
               <div className="flex items-center justify-between gap-2">
                 <DueLabel dueAt={f.dueAt} className="text-sm" />
-                <span className="text-xs text-neutral-500">{followUpChannelLabels[f.channel]}</span>
+                <span className="text-xs text-neutral-500">
+                  {followUpChannelLabels[f.channel]}
+                  {f.assignee ? ` · ${f.assignee.name}` : ''}
+                </span>
               </div>
               <p className="mt-0.5 text-xs text-neutral-500">{formatDateTime(f.dueAt)}</p>
               {f.note && <p className="mt-1 text-sm text-neutral-700">{f.note}</p>}

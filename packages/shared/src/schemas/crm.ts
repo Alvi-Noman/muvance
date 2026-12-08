@@ -235,15 +235,49 @@ export const unansweredOutcomes: readonly CallOutcome[] = ['no_answer'];
 export const UNREACHABLE_AFTER_ATTEMPTS = 4;
 
 /** How a follow-up is done. */
-export const followUpChannels = ['call', 'whatsapp', 'email', 'other'] as const;
+/** What a follow-up (a task) is for: a call or message, or a step in the onboarding. */
+export const followUpChannels = [
+  'call',
+  'whatsapp',
+  'email',
+  'meeting',
+  'ad_access',
+  'test_campaigns',
+  'payment',
+  'guideline',
+  'other',
+] as const;
 export type FollowUpChannel = (typeof followUpChannels)[number];
 
 export const followUpChannelLabels: Record<FollowUpChannel, string> = {
-  call: 'Call',
-  whatsapp: 'WhatsApp',
-  email: 'Email',
-  other: 'Other',
+  call: 'Call them',
+  whatsapp: 'Message on WhatsApp',
+  email: 'Send an email',
+  meeting: 'Attend the meeting',
+  ad_access: 'Get ad account access',
+  test_campaigns: 'Run the test campaigns',
+  payment: 'Collect the payment',
+  guideline: 'Prepare the guideline',
+  other: 'Other (see note)',
 };
+
+/** The task a lead's stage usually calls for, to pre-fill "Assign". */
+export function suggestedTask(stage: LeadStage, hasMeeting: boolean): FollowUpChannel {
+  if (hasMeeting) return 'meeting';
+  switch (stage) {
+    case 'discovery_done':
+    case 'ad_access':
+      return 'ad_access';
+    case 'test_running':
+      return 'test_campaigns';
+    case 'guideline_offered':
+      return 'payment';
+    case 'guideline_prep':
+      return 'guideline';
+    default:
+      return 'call';
+  }
+}
 
 export const followUpStatuses = ['open', 'done', 'cancelled'] as const;
 export type FollowUpStatus = (typeof followUpStatuses)[number];
@@ -626,6 +660,8 @@ export const createFollowUpSchema = z.object({
   channel: z.enum(followUpChannels).default('call'),
   dueAt: z.iso.datetime(),
   note: z.string().trim().max(1000).default(''),
+  /** Hand it to a teammate (they get an alert and become the lead's owner). Default: you. */
+  assigneeId: z.string().max(40).optional(),
 });
 
 /** Done, cancelled, or moved to another time. */
@@ -1004,6 +1040,8 @@ export interface FollowUpDto {
   note: string;
   status: FollowUpStatus;
   assignee: UserRefDto | null;
+  /** Who set it: someone else means it was handed over. */
+  createdBy: UserRefDto | null;
   createdAt: string;
   doneAt: string | null;
 }

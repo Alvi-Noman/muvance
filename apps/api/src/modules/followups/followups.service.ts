@@ -39,10 +39,38 @@ async function toDtos(docs: FollowUpDoc[]): Promise<FollowUpDto[]> {
       .leads()
       .find({ _id: { $in: leadIds } })
       .toArray(),
-    userRefs(docs.map((d) => d.assigneeId)),
+    userRefs(docs.flatMap((d) => [d.assigneeId, d.createdBy])),
   ]);
   const byId = new Map(leads.map((l) => [l._id.toHexString(), l]));
   return docs.map((d) => toFollowUpDto(d, byId.get(d.leadId.toHexString()), users));
+}
+
+/** You, or an active teammate who works leads. */
+async function resolveTeammate(id: string | undefined, actor: UserDoc) {
+  if (!id || id === actor._id.toHexString()) return actor;
+  const user = await collections.users().findOne({ _id: toObjectId(id, 'Teammate') });
+  if (!user || user.status !== 'active' || !can(user.role, 'leads:write')) {
+    throw HttpError.badRequest('Tasks can only be assigned to active teammates.');
+  }
+  return user;
+}
+
+/** Sends to everyone's phones in the list. Never throws. */
+async function pushTo(userIds: ObjectId[], message: Parameters<typeof pushSender.send>[1]) {
+  try {
+    const devices = await collections
+      .devices()
+      .find({ userId: { $in: userIds } }, { projection: { token: 1 } })
+      .toArray();
+    if (!devices.length) return;
+    const dead = await pushSender.send(
+      devices.map((d) => d.token),
+      message,
+    );
+    if (dead.length) await collections.devices().deleteMany({ token: { $in: dead } });
+  } catch (error) {
+    logger.error({ err: error }, 'Could not send a push');
+  }
 }
 
 async function findFollowUp(id: string) {
@@ -98,26 +126,49 @@ export const followUpsService = {
     const lead = await collections.leads().findOne({ _id: leadId });
     if (!lead) throw HttpError.notFound('Lead not found');
     if (lead.stage === 'won') throw HttpError.badRequest('This lead is already a client.');
+    const assignee = await resolveTeammate(input.assigneeId, actor);
+    const handedOver = !assignee._id.equals(actor._id);
     const now = new Date();
+    const dueAt = new Date(input.dueAt);
     const doc: FollowUpDoc = {
       _id: new ObjectId(),
       leadId,
       channel: input.channel ?? 'call',
-      dueAt: new Date(input.dueAt),
+      dueAt,
       note: input.note ?? '',
       status: 'open',
-      assigneeId: actor._id,
+      assigneeId: assignee._id,
       createdBy: actor._id,
-      remindedAt: null,
+      // A handover alerts them now; if it's already due, that alert is the reminder.
+      remindedAt: handedOver && dueAt <= now ? now : null,
       doneAt: null,
       doneBy: null,
       createdAt: now,
       updatedAt: now,
     };
     await collections.followUps().insertOne(doc);
-    await logActivity(leadId, 'follow_up', `Follow-up set: ${describe(doc)}`, actor._id, {
-      followUpId: doc._id.toHexString(),
-    });
+    await logActivity(
+      leadId,
+      'follow_up',
+      handedOver
+        ? `Assigned to ${assignee.name}: ${describe(doc)}`
+        : `Follow-up set: ${describe(doc)}`,
+      actor._id,
+      { followUpId: doc._id.toHexString() },
+    );
+    if (handedOver) {
+      // They take the lead over from here.
+      await collections
+        .leads()
+        .updateOne({ _id: leadId }, { $set: { assigneeId: assignee._id, updatedAt: now } });
+      const who = lead.businessName ? `${lead.name} (${lead.businessName})` : lead.name;
+      void pushTo([assignee._id], {
+        leadId: leadId.toHexString(),
+        kind: 'assignment',
+        title: `${actor.name} assigned you: ${followUpChannelLabels[doc.channel]}`,
+        body: `${who}, by ${formatDue.format(dueAt)}${doc.note ? `. ${doc.note}` : ''}`,
+      });
+    }
     await refreshNextFollowUp(leadId);
     return (await toDtos([doc]))[0]!;
   },
@@ -206,23 +257,13 @@ export const followUpsService = {
       for (const f of due) {
         const lead = leadById.get(f.leadId.toHexString());
         if (!lead) continue;
-        const to = f.assigneeId ? [f.assigneeId] : everyone;
-        const devices = await collections
-          .devices()
-          .find({ userId: { $in: to } }, { projection: { token: 1 } })
-          .toArray();
-        if (!devices.length) continue;
         const who = lead.businessName ? `${lead.name} (${lead.businessName})` : lead.name;
-        const dead = await pushSender.send(
-          devices.map((d) => d.token),
-          {
-            leadId: f.leadId.toHexString(),
-            kind: 'follow_up',
-            title: `Follow up: ${followUpChannelLabels[f.channel]} ${who}`,
-            body: f.note || 'It’s time to follow up.',
-          },
-        );
-        if (dead.length) await collections.devices().deleteMany({ token: { $in: dead } });
+        await pushTo(f.assigneeId ? [f.assigneeId] : everyone, {
+          leadId: f.leadId.toHexString(),
+          kind: 'follow_up',
+          title: `${followUpChannelLabels[f.channel]}: ${who}`,
+          body: f.note || 'It’s time to follow up.',
+        });
       }
     } catch (error) {
       logger.error({ err: error }, 'Could not send follow-up reminders');

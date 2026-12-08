@@ -28,6 +28,7 @@ import { LogoMark } from '@/components/brand/Logo';
 import { ApiStatus, HudStatusBar } from '@/components/hud/HudStatusBar';
 import { Avatar } from '@/components/ui/misc';
 import { useLogout, useMe } from '@/features/auth/auth';
+import { UpNextBar } from '@/features/followups/UpNextBar';
 import { usePushNotifications } from '@/features/notifications/push';
 import { cn } from '@/lib/cn';
 
@@ -187,6 +188,7 @@ export function AppShell() {
       </AnimatePresence>
 
       <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        <UpNextBar section={section?.label ?? 'Dashboard'} />
         <HudStatusBar section={section?.label ?? 'Muvance'} />
         {/* Keyed so each page powers on as you arrive. */}
         <div key={pathname} className="hud-enter">

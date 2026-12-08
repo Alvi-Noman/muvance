@@ -50,6 +50,7 @@ export function toFollowUpDto(
     note: f.note,
     status: f.status,
     assignee: f.assigneeId ? (users.get(f.assigneeId.toHexString()) ?? null) : null,
+    createdBy: f.createdBy ? (users.get(f.createdBy.toHexString()) ?? null) : null,
     createdAt: f.createdAt.toISOString(),
     doneAt: iso(f.doneAt),
   };

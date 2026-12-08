@@ -10,7 +10,7 @@ type WindowWithCapacitor = Window & { Capacitor?: { isNativePlatform?: () => boo
 const isNativeApp = () => (window as WindowWithCapacitor).Capacitor?.isNativePlatform?.() === true;
 
 /** What a new lead push carries. `action` says which part of the notification was tapped. */
-/** kind is 'follow_up' for follow-up reminders; missing for new leads. */
+/** kind is 'follow_up' for reminders, 'assignment' for a task a teammate gave you; missing for new leads. */
 type LeadPush = { leadId?: string; title?: string; body?: string; action?: string; kind?: string };
 
 // This phone's push token, so signing out can stop alerts for this account.
@@ -24,9 +24,10 @@ export async function stopPush() {
   await api.post('/devices/unregister', { token }).catch(() => {});
 }
 
-function playAlert() {
+function playAlert(kind?: string) {
   // The system only plays the channel's sound when the app is in the background.
-  void new Audio('/sounds/new-lead.wav').play().catch(() => {});
+  const sound = kind === 'assignment' ? 'assignment' : 'new-lead';
+  void new Audio(`/sounds/${sound}.wav`).play().catch(() => {});
 }
 
 /** In the Android app: asks for permission, saves this phone, and handles incoming alerts. */
@@ -54,6 +55,17 @@ export function usePushNotifications() {
         lights: true,
         lightColor: '#5CE1FF',
       });
+      await PushNotifications.createChannel({
+        id: 'assignments',
+        name: 'Assigned to you',
+        description: 'Rings when a teammate hands you a lead or a task.',
+        importance: 5,
+        visibility: 1,
+        sound: 'assignment',
+        vibration: true,
+        lights: true,
+        lightColor: '#A78BFA',
+      });
 
       const handles = await Promise.all([
         PushNotifications.addListener('registration', ({ value }) => {
@@ -62,9 +74,9 @@ export function usePushNotifications() {
         }),
         PushNotifications.addListener('pushNotificationReceived', (notification) => {
           const { leadId, title, body, kind } = notification.data as LeadPush;
-          // Follow-up reminders get no Requalify button: that's for new bookings.
-          const isNewLead = kind !== 'follow_up';
-          playAlert();
+          // Only new bookings get a Requalify button.
+          const isNewLead = !kind;
+          playAlert(kind);
           void queryClient.invalidateQueries();
           toast(title ?? 'New lead', {
             description: body,
