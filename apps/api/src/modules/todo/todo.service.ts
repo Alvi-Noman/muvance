@@ -1,9 +1,14 @@
 import { ObjectId } from 'mongodb';
 import webpush from 'web-push';
 import {
+  callOutcomeLabels,
   can,
+  type CallOutcome,
   followUpChannelLabels,
   meetingTypeLabels,
+  type TodoActivityDto,
+  type TodoActivityEntryDto,
+  type TodoActivityQuery,
   type TodoCrmDto,
   type TodoRoleInput,
   type TodoBoardDto,
@@ -11,13 +16,14 @@ import {
   type TodoPersonDto,
   type TodoPushSubscriptionInput,
   type TodoReminderPayload,
+  type TodoRepeat,
   type TodoSyncInput,
   type TodoSyncResultDto,
 } from '@muvance/shared';
 import { env } from '@/config/env';
 import { hostTimeZone } from '@/config/booking';
 import { collections } from '@/db/client';
-import type { TodoBoardDoc, TodoItemDoc, UserDoc } from '@/db/types';
+import type { ActivityDoc, TodoBoardDoc, TodoItemDoc, UserDoc } from '@/db/types';
 import { logger } from '@/lib/logger';
 import { HttpError } from '@/utils/http-error';
 import { appsOf, avatarUrlOf, mailboxOf } from '@/modules/auth/account';
@@ -77,6 +83,7 @@ function itemDto(i: TodoItemDoc): TodoItemDto {
     allDay: i.allDay,
     ring: i.ring ?? false,
     repeat: i.repeat,
+    doneLog: (i.doneLog ?? []).map((d) => d.toISOString()),
     subtasks: i.subtasks,
     position: i.position,
     deleted: i.deleted,
@@ -109,6 +116,102 @@ async function people(user: UserDoc): Promise<TodoPersonDto[]> {
       jobRole: u.jobRole ?? null,
     })),
   );
+}
+
+/**
+ * The next time a repeating task comes back, after now, in Dhaka time (as the app works it out
+ * on the phone; Friday is the weekend). Used when it's ticked off from a notification.
+ */
+export function nextOccurrence(from: Date, repeat: TodoRepeat, now = new Date()): Date {
+  const shift = hostTimeZone.utcOffsetMinutes * 60_000;
+  // Dhaka's wall-clock time, read with the UTC getters.
+  const local = new Date(from.getTime() + shift);
+  const day = local.getUTCDate();
+  const plusDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
+  let d = local;
+  const step = () => {
+    switch (repeat) {
+      case 'weekdays':
+        d = plusDays(d, 1);
+        while (d.getUTCDay() === 5) d = plusDays(d, 1);
+        break;
+      case 'weekly':
+        d = plusDays(d, 7);
+        break;
+      case 'monthly': {
+        const y = d.getUTCFullYear();
+        const m = d.getUTCMonth() + 1;
+        const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+        d = new Date(
+          Date.UTC(
+            y,
+            m,
+            Math.min(day, last),
+            d.getUTCHours(),
+            d.getUTCMinutes(),
+            d.getUTCSeconds(),
+          ),
+        );
+        break;
+      }
+      default:
+        d = plusDays(d, 1);
+    }
+  };
+  const nowLocal = new Date(now.getTime() + shift);
+  step();
+  for (let guard = 0; d <= nowLocal && guard < 1000; guard++) step();
+  return new Date(d.getTime() - shift);
+}
+
+/** Midnight (Dhaka time) at the start of a "2026-12-08" day, `plus` days later. */
+function dayStart(day: string, plus = 0) {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + plus) - hostTimeZone.utcOffsetMinutes * 60_000);
+}
+
+/** A CRM timeline event as a line in someone's day. */
+function describeActivity(
+  a: ActivityDoc,
+): Pick<TodoActivityEntryDto, 'kind' | 'title' | 'detail' | 'outcome'> {
+  const body = a.body.trim();
+  switch (a.type) {
+    case 'call': {
+      const outcome = (a.meta.outcome as CallOutcome | undefined) ?? null;
+      const label = outcome ? callOutcomeLabels[outcome] : null;
+      const at = label ? body.indexOf(label) : -1;
+      if (!label || at < 0) return { kind: 'call', title: label ?? 'Call', detail: body, outcome };
+      // "Discovery call didn’t happen. Didn’t pick up (attempt 2): notes" → title + notes.
+      const rest = body.slice(at + label.length);
+      const attempt = /^ \(attempt \d+\)/.exec(rest)?.[0] ?? '';
+      return {
+        kind: 'call',
+        title: `${body.slice(0, at)}${label}${attempt}`,
+        detail: rest.slice(attempt.length).replace(/^:\s*/, '').trim(),
+        outcome,
+      };
+    }
+    case 'note': {
+      // The first line is the headline; the rest is shown under it.
+      const [first = '', ...rest] = body.split('\n');
+      const long = first.length > 140;
+      return {
+        kind: 'note',
+        title: long ? `${first.slice(0, 140).trimEnd()}…` : first.trim(),
+        detail: long ? body : rest.join('\n').trim(),
+        outcome: null,
+      };
+    }
+    case 'stage_changed':
+      return { kind: 'stage', title: body, detail: '', outcome: null };
+    case 'meeting_booked':
+    case 'meeting_updated':
+      return { kind: 'meeting', title: body, detail: '', outcome: null };
+    case 'follow_up':
+      return { kind: 'follow_up', title: body, detail: '', outcome: null };
+    default:
+      return { kind: 'lead', title: body, detail: '', outcome: null };
+  }
 }
 
 const reminderTime = new Intl.DateTimeFormat('en-US', {
@@ -231,6 +334,7 @@ export const todoService = {
             allDay: i.allDay,
             ring: i.ring,
             repeat: i.repeat,
+            doneLog: i.doneLog.map((d) => new Date(d)),
             subtasks: i.subtasks,
             position: i.position,
             deleted: i.deleted,
@@ -359,6 +463,134 @@ export const todoService = {
         what: meetingTypeLabels[m.type],
         startsAt: m.startsAt.toISOString(),
       })),
+    };
+  },
+
+  /**
+   * "Done" or "Snooze 10 min" pressed on a reminder while the app is closed (so the phone's
+   * copy can't do it): changed here, and the phones get it on their next sync.
+   */
+  async remindAction(id: string, action: 'done' | 'snooze', user: UserDoc) {
+    const item = await collections.todoItems().findOne({ _id: id, deleted: false });
+    if (!item || !mayWrite(user, item.ownerId)) throw HttpError.notFound('Task not found');
+    const now = new Date();
+    let set: Partial<TodoItemDoc>;
+    if (action === 'snooze') {
+      const at = new Date(now.getTime() + 10 * 60_000);
+      at.setUTCSeconds(0, 0);
+      set = { dueAt: at, allDay: false, remindedFor: null };
+    } else if (item.done) {
+      return;
+    } else if (item.repeat !== 'none' && item.dueAt) {
+      set = {
+        dueAt: nextOccurrence(item.dueAt, item.repeat, now),
+        subtasks: item.subtasks.map((s) => ({ ...s, done: false })),
+        doneLog: [...(item.doneLog ?? []), now].slice(-100),
+        remindedFor: null,
+      };
+    } else {
+      set = { done: true, doneAt: now };
+    }
+    await collections
+      .todoItems()
+      .updateOne({ _id: id }, { $set: { ...set, updatedAt: now, rev: now.getTime() } });
+  },
+
+  /**
+   * What people did, day by day: tasks they ticked off in To-do, and their calls, notes and
+   * other work on leads in the Admin CRM. Everyone sees their own; managers see anyone's.
+   */
+  async activity(query: TodoActivityQuery, user: UserDoc): Promise<TodoActivityDto> {
+    const who = query.userId ?? user._id.toHexString();
+    if (who !== user._id.toHexString() && !isManager(user)) {
+      throw HttpError.forbidden('You can only see your own activity');
+    }
+    const everyone = await people(user);
+    const team = who === 'all' ? everyone : everyone.filter((p) => p.id === who);
+    if (!team.length) throw HttpError.notFound('Teammate not found');
+    const ids = team.map((p) => new ObjectId(p.id));
+
+    const range = { $gte: dayStart(query.from), $lt: dayStart(query.to, 1) };
+    const [items, activities] = await Promise.all([
+      collections
+        .todoItems()
+        .find({
+          ownerId: { $in: ids },
+          deleted: false,
+          $or: [{ done: true, doneAt: range }, { doneLog: { $elemMatch: range } }],
+        })
+        .limit(5000)
+        .toArray(),
+      collections
+        .activities()
+        .find({ actorId: { $in: ids }, createdAt: range })
+        .sort({ createdAt: 1 })
+        .limit(5000)
+        .toArray(),
+    ]);
+
+    const boardIds = [...new Set(items.map((i) => i.boardId))];
+    const boards = new Map(
+      (
+        await collections
+          .todoBoards()
+          .find({ _id: { $in: boardIds } }, { projection: { name: 1 } })
+          .toArray()
+      ).map((b) => [b._id, b.name]),
+    );
+    const leadIds = [...new Set(activities.map((a) => a.leadId.toHexString()))];
+    const leads = new Map(
+      (
+        await collections
+          .leads()
+          .find(
+            { _id: { $in: leadIds.map((id) => new ObjectId(id)) } },
+            { projection: { name: 1, businessName: 1 } },
+          )
+          .toArray()
+      ).map((l) => [
+        l._id.toHexString(),
+        l.businessName ? `${l.name} · ${l.businessName}` : l.name,
+      ]),
+    );
+
+    const entries: TodoActivityEntryDto[] = [];
+    const inRange = (d: Date) => d >= range.$gte && d < range.$lt;
+    for (const i of items) {
+      const times = [...(i.doneLog ?? [])];
+      if (i.done && i.doneAt) times.push(i.doneAt);
+      const client = i.boardId.startsWith('personal-') ? null : (boards.get(i.boardId) ?? null);
+      for (const at of times.filter(inRange)) {
+        entries.push({
+          id: `${i._id}@${at.getTime()}`,
+          personId: i.ownerId.toHexString(),
+          at: at.toISOString(),
+          kind: 'task',
+          title: i.title,
+          detail: i.notes.trim(),
+          client,
+          leadId: null,
+          outcome: null,
+        });
+      }
+    }
+    for (const a of activities) {
+      entries.push({
+        id: a._id.toHexString(),
+        personId: a.actorId!.toHexString(),
+        at: a.createdAt.toISOString(),
+        ...describeActivity(a),
+        client: leads.get(a.leadId.toHexString()) ?? 'Lead',
+        leadId: a.leadId.toHexString(),
+      });
+    }
+    entries.sort((a, b) => a.at.localeCompare(b.at));
+    return {
+      from: query.from,
+      to: query.to,
+      people: team,
+      entries,
+      adminUrl: env.ADMIN_URL.replace(/\/$/, ''),
     };
   },
 

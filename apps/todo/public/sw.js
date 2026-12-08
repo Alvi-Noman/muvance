@@ -2,7 +2,7 @@
    it's closed. Tasks themselves live in IndexedDB (the app syncs them), never in these caches. */
 /* global self, caches, fetch, Response, URL */
 
-const SHELL = 'todo-shell-v3';
+const SHELL = 'todo-shell-v4';
 const FONTS = 'todo-fonts-v1';
 const STATIC = [
   '/',
@@ -157,6 +157,18 @@ self.addEventListener('notificationclick', (event) => {
         open.postMessage({ type: 'todo-action', itemId, action });
         if (action === 'open' && 'focus' in open) await open.focus();
         return;
+      }
+      // The app is closed: Done and Snooze are done on the server, without opening it.
+      if (itemId && (action === 'done' || action === 'snooze')) {
+        try {
+          const res = await fetch(`/api/todo/items/${encodeURIComponent(itemId)}/${action}`, {
+            method: 'POST',
+            credentials: 'include',
+          });
+          if (res.ok) return;
+        } catch {
+          // Offline: the app does it when it opens.
+        }
       }
       const url = new URL('/', self.location.origin);
       if (itemId) url.searchParams.set('task', itemId);

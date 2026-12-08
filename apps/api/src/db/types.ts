@@ -709,6 +709,8 @@ export interface TodoItemDoc {
   allDay: boolean;
   ring?: boolean;
   repeat: TodoRepeat;
+  /** When a repeating task was ticked off. */
+  doneLog?: Date[];
   subtasks: TodoSubtask[];
   position: number;
   deleted: boolean;

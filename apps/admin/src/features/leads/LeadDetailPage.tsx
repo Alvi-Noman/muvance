@@ -42,6 +42,7 @@ import {
   type ActivityDto,
   type ActivityType,
   type FollowUpDto,
+  type LeadDetailDto,
   type LeadDto,
   type LeadStage,
   type LostReason,
@@ -86,6 +87,7 @@ import {
 } from './leads-api';
 import { useBackTo } from './back-link';
 import { DueLabel, FollowUpModal, LogCallModal } from './FollowUpTools';
+import { BriefButton } from './BriefButton';
 import { HandoffCard } from './HandoffCard';
 import { LostReasonModal } from './LostReasonModal';
 import {
@@ -167,6 +169,7 @@ export function LeadDetailPage() {
         onDisqualify={() => setDisqualifying(true)}
         onLogCall={() => setLoggingCall({})}
         onAssign={() => setFollowUpFor('assign')}
+        detail={data}
       />
       <HandoffCard
         lead={lead}
@@ -284,6 +287,7 @@ function LeadHeader({
   onDisqualify,
   onLogCall,
   onAssign,
+  detail,
 }: {
   lead: LeadDto;
   back: { path: string; label: string };
@@ -291,6 +295,7 @@ function LeadHeader({
   onDisqualify: () => void;
   onLogCall: () => void;
   onAssign: () => void;
+  detail: LeadDetailDto;
 }) {
   const navigate = useNavigate();
   const canWrite = useCan('leads:write');
@@ -374,6 +379,7 @@ function LeadHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <BriefButton detail={detail} />
           {canWrite && (
             <>
               <Button onClick={onLogCall}>

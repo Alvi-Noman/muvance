@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 /** What's open on screen: the view, a task or client panel, the search, and toasts. */
 
-export type View = 'clients' | 'today' | 'upcoming';
+export type View = 'clients' | 'today' | 'upcoming' | 'activity';
 
 export interface Toast {
   id: number;
@@ -25,7 +25,7 @@ interface UiState {
 
 const savedView = (localStorage.getItem('muvance-todo-view') as View | null) ?? 'clients';
 let ui: UiState = {
-  view: ['clients', 'today', 'upcoming'].includes(savedView) ? savedView : 'clients',
+  view: ['clients', 'today', 'upcoming', 'activity'].includes(savedView) ? savedView : 'clients',
   taskId: null,
   boardId: null,
   search: '',

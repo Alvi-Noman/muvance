@@ -344,6 +344,7 @@ export const actions = {
       allDay: fields.allDay ?? false,
       ring: fields.ring ?? false,
       repeat: fields.repeat ?? 'none',
+      doneLog: [],
       subtasks: [],
       // New tasks go on top, where you can see them.
       position: (first?.position ?? 1000) - 1,
@@ -374,6 +375,8 @@ export const actions = {
       await actions.updateItem(id, {
         dueAt: next,
         subtasks: i.subtasks.map((s) => ({ ...s, done: false })),
+        // Kept for the day's activity: the task itself moves on to its next time.
+        doneLog: [...(i.doneLog ?? []), nowIso()].slice(-100),
       });
       return next;
     }

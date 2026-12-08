@@ -11,3 +11,17 @@ device (IndexedDB) and synced with the API (`/api/todo/sync`) when there's a con
 ```
 npm run dev -w @muvance/todo   # http://localhost:5179 (API on :4000)
 ```
+
+## Activity
+
+The Activity tab shows what each person did, day by day (Day, Week or Month): tasks they ticked off
+in To-do (every time, for repeating tasks: `doneLog`) and their calls, notes, stage changes,
+meetings and follow-ups on leads in the Admin CRM (`GET /api/todo/activity`). Everyone sees their
+own; managers see anyone's, or the whole team at once. Export: a PDF report in the Muvance document
+style (the print dialog, "Save as PDF"), a CSV for Excel, or the phone's share sheet.
+
+## Android app
+
+`apps/todo-app` is the Android app (a Trusted Web Activity, like Muvance Chat's). Tasks set to ring
+ring like an alarm there, full screen, even with the app closed. See its README. The download is
+`public/downloads/muvance-todo.apk`; `public/.well-known/assetlinks.json` lets it open full screen.

@@ -409,6 +409,8 @@ async function ensureIndexes(database: Db) {
     database.collection('todoItems').createIndex({ ownerId: 1, rev: 1 }),
     database.collection('todoItems').createIndex({ rev: 1 }),
     database.collection('todoItems').createIndex({ dueAt: 1, done: 1 }),
+    database.collection('todoItems').createIndex({ ownerId: 1, doneAt: 1 }),
+    database.collection('todoItems').createIndex({ ownerId: 1, doneLog: 1 }),
     database.collection('todoPushSubscriptions').createIndex({ endpoint: 1 }, { unique: true }),
     database.collection('todoPushSubscriptions').createIndex({ userId: 1 }),
     database
@@ -431,6 +433,7 @@ async function ensureIndexes(database: Db) {
     database.collection('meetings').createIndex({ leadId: 1, startsAt: -1 }),
     database.collection('activities').createIndex({ leadId: 1, createdAt: -1 }),
     database.collection('activities').createIndex({ createdAt: -1 }),
+    database.collection('activities').createIndex({ actorId: 1, createdAt: -1 }),
   ]);
 }
 

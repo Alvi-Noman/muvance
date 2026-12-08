@@ -92,6 +92,8 @@ export const todoItemSchema = z.object({
   /** Rings like a phone call when its time comes (instead of a short chime). */
   ring: z.boolean().default(false),
   repeat: z.enum(todoRepeats),
+  /** When a repeating task was ticked off (it moves to its next time instead of staying done). */
+  doneLog: z.array(isoDate).max(100).default([]),
   subtasks: z.array(todoSubtaskSchema).max(50),
   position: z.number().finite(),
   deleted: z.boolean().default(false),
@@ -172,4 +174,69 @@ export interface TodoReminderPayload {
   dueAt: string;
   tag: string;
   ring: boolean;
+}
+
+/* ------------------------------------------------------------------ */
+/* Daily activity: what each person did, day by day                    */
+/* ------------------------------------------------------------------ */
+
+export const todoActivityQuerySchema = z
+  .object({
+    /** Days in Dhaka time, both included. */
+    from: z.iso.date(),
+    to: z.iso.date(),
+    /** Whose: 'all' or someone's id (managers), or left out for your own. */
+    userId: z.union([z.literal('all'), z.string().regex(/^[a-f\d]{24}$/i)]).optional(),
+  })
+  .refine((q) => q.to >= q.from, { message: 'The end must be on or after the start', path: ['to'] })
+  .refine((q) => Date.parse(q.to) - Date.parse(q.from) <= 92 * 86_400_000, {
+    message: 'Pick at most three months',
+    path: ['to'],
+  });
+export type TodoActivityQuery = z.infer<typeof todoActivityQuerySchema>;
+
+export const todoActivityKinds = [
+  'task',
+  'call',
+  'note',
+  'stage',
+  'meeting',
+  'follow_up',
+  'lead',
+] as const;
+export type TodoActivityKind = (typeof todoActivityKinds)[number];
+
+export const todoActivityKindLabels: Record<TodoActivityKind, string> = {
+  task: 'Task done',
+  call: 'Call',
+  note: 'Note',
+  stage: 'Stage',
+  meeting: 'Meeting',
+  follow_up: 'Follow-up',
+  lead: 'Lead',
+};
+
+export interface TodoActivityEntryDto {
+  id: string;
+  personId: string;
+  at: string;
+  kind: TodoActivityKind;
+  /** "Weekly report", "Talked to them", "Moved to Proposal sent". */
+  title: string;
+  /** Notes: what was said on the call, the task's notes. */
+  detail: string;
+  /** The client (task board) or the lead it was about; null for personal tasks. */
+  client: string | null;
+  /** For CRM entries: the lead, to open it in Admin. */
+  leadId: string | null;
+  /** For calls: connected, no_answer… */
+  outcome: string | null;
+}
+
+export interface TodoActivityDto {
+  from: string;
+  to: string;
+  people: TodoPersonDto[];
+  entries: TodoActivityEntryDto[];
+  adminUrl: string;
 }

@@ -6,6 +6,7 @@ import { ALL, actions, boardsOf, getState, useStore } from '@/lib/store';
 import { accountsUrl, start, syncNow } from '@/lib/sync';
 import { dismissToast, setUi, useUi } from '@/lib/ui-state';
 import { unlockAudio } from '@/lib/sound';
+import { ActivityView } from '@/components/ActivityView';
 import { AgendaView } from '@/components/AgendaView';
 import { AlertStack, snooze } from '@/components/AlertStack';
 import { ClientsGrid, TeamClients } from '@/components/ClientsViews';
@@ -172,7 +173,13 @@ export function App() {
     <div className="min-h-dvh">
       <Header />
       <main className="mx-auto max-w-[1800px] px-3 pt-3 pb-24 sm:px-5 sm:pt-4">
-        {view === 'clients' ? first : <AgendaView mode={view} />}
+        {view === 'clients' ? (
+          first
+        ) : view === 'activity' ? (
+          <ActivityView />
+        ) : (
+          <AgendaView mode={view} />
+        )}
       </main>
       <TaskSheet />
       <BoardSheet />

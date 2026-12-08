@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Smartphone,
   Users,
   UserRound,
   X,
@@ -21,6 +22,14 @@ import { ALL, useStore, viewPerson } from '@/lib/store';
 import { accountsUrl, syncNow } from '@/lib/sync';
 import { setUi, toast, useUi, type View } from '@/lib/ui-state';
 import { Avatar, LogoMark, Menu, MenuItem, Spinner } from '@/ui';
+
+/** On an Android phone, outside the Android app: offer the app (it rings tasks like an alarm). */
+const offerAndroidApp =
+  /Android/i.test(navigator.userAgent) &&
+  !document.referrer.startsWith('android-app://com.muvance.todo') &&
+  sessionStorage.getItem('muvance-todo-in-app') !== '1';
+if (document.referrer.startsWith('android-app://com.muvance.todo'))
+  sessionStorage.setItem('muvance-todo-in-app', '1');
 
 /** The browser's "install this app" prompt, kept for the menu. */
 type InstallPrompt = Event & { prompt: () => Promise<void> };
@@ -108,6 +117,7 @@ const tabs: { id: View; label: string }[] = [
   { id: 'clients', label: 'Clients' },
   { id: 'today', label: 'Today' },
   { id: 'upcoming', label: 'Upcoming' },
+  { id: 'activity', label: 'Activity' },
 ];
 
 export function Header() {
@@ -306,6 +316,22 @@ export function Header() {
                   <p className="text-[12px] text-muted">Muvance account</p>
                 </div>
                 <div className="mb-1 h-px bg-line" />
+                {offerAndroidApp && (
+                  <MenuItem
+                    icon={<Smartphone />}
+                    onClick={() => {
+                      close();
+                      window.location.href = '/downloads/muvance-todo.apk';
+                    }}
+                  >
+                    <span>
+                      Get the Android app
+                      <span className="block text-[11px] text-muted">
+                        Ringing tasks ring even when it's closed
+                      </span>
+                    </span>
+                  </MenuItem>
+                )}
                 {installPrompt && (
                   <MenuItem
                     icon={<Download />}

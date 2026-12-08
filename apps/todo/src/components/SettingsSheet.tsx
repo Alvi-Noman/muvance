@@ -1,4 +1,4 @@
-import { Bell, BellRing, Check, Play, Square, Volume2 } from 'lucide-react';
+import { Bell, BellRing, Check, Play, Square, Volume2, Smartphone } from 'lucide-react';
 import { jobRoleLabels, jobRoles } from '@muvance/shared';
 import { cn } from '@/lib/cn';
 import {
@@ -213,8 +213,17 @@ export function SettingsSheet() {
 
         <Section
           title="When the app is closed"
-          hint="You get a notification instead (your phone's own sound and a long vibration for ringing tasks). It can't keep ringing like an open app."
+          hint="You get a notification instead. In a browser, ringing tasks get one sound and a long vibration; the Android app rings them like an alarm until you act."
         >
+          {/Android/i.test(navigator.userAgent) &&
+            !document.referrer.startsWith('android-app://') && (
+              <a
+                href="/downloads/muvance-todo.apk"
+                className="mb-3 inline-flex h-10 items-center gap-2 rounded-xl bg-ink px-4 text-sm font-medium text-white"
+              >
+                <Smartphone className="size-4" /> Get the Android app
+              </a>
+            )}
           {alerts.state === 'on' ? (
             <p className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
               <Check className="size-4" /> Alerts are on for this device
