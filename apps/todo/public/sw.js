@@ -2,7 +2,7 @@
    it's closed. Tasks themselves live in IndexedDB (the app syncs them), never in these caches. */
 /* global self, caches, fetch, Response, URL */
 
-const SHELL = 'todo-shell-v2';
+const SHELL = 'todo-shell-v3';
 const FONTS = 'todo-fonts-v1';
 const STATIC = [
   '/',
@@ -123,7 +123,11 @@ self.addEventListener('push', (event) => {
         w.postMessage({ type: 'todo-reminder', itemId: data.itemId, dueAt: data.dueAt });
       // The app is in front: it shows the alert itself.
       if (windows.some((w) => w.focused && w.visibilityState === 'visible')) return;
-      await self.registration.showNotification(data.title || 'Muvance To-do', {
+      // A ringing task: the phone's notification sound plus a long vibration (a closed app
+      // can't play its own ringtone).
+      const title = (data.ring ? '⏰ ' : '') + (data.title || 'Muvance To-do');
+      await self.registration.showNotification(title, {
+        vibrate: data.ring ? [800, 400, 800, 400, 800, 400, 800, 400, 800] : [200, 100, 200],
         body: data.body || '',
         tag: data.tag || `todo:${data.itemId}`,
         renotify: true,

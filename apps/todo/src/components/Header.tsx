@@ -9,13 +9,15 @@ import {
   LogOut,
   RefreshCw,
   Search,
+  Settings,
+  Users,
   UserRound,
   X,
 } from 'lucide-react';
 import { isOverdue, sameDay } from '@/lib/dates';
 import { cn } from '@/lib/cn';
 import { alertsState, turnOnAlerts, type AlertsState } from '@/lib/push';
-import { useStore, viewPerson } from '@/lib/store';
+import { ALL, useStore, viewPerson } from '@/lib/store';
 import { accountsUrl, syncNow } from '@/lib/sync';
 import { setUi, toast, useUi, type View } from '@/lib/ui-state';
 import { Avatar, LogoMark, Menu, MenuItem, Spinner } from '@/ui';
@@ -34,7 +36,8 @@ function useDueCount() {
     let n = 0;
     for (const i of Object.values(s.items)) {
       const b = s.boards[i.boardId];
-      if (!b || b.deleted || b.ownerId !== s.viewingId || i.done || i.deleted || !i.dueAt) continue;
+      if (!b || b.deleted || i.done || i.deleted || !i.dueAt) continue;
+      if (s.viewingId !== ALL && b.ownerId !== s.viewingId) continue;
       if (isOverdue(i.dueAt, i.allDay, now) || sameDay(new Date(i.dueAt), now)) n++;
     }
     return n;
@@ -118,6 +121,15 @@ export function Header() {
   const [searching, setSearching] = useState(false);
   const alerts = useAlertsState();
   const viewing = people.find((p) => p.id === viewingId);
+  const everyone = viewingId === ALL;
+  // BDEs (or a manager looking at one) see their list, not client boards.
+  const firstTab = useStore((s) => {
+    if (s.viewingId === ALL) return 'Clients';
+    const role =
+      s.viewingId === s.me?.id ? s.jobRole : s.people.find((p) => p.id === s.viewingId)?.jobRole;
+    return role === 'bde' ? 'Tasks' : 'Clients';
+  });
+  const tabsNow = tabs.map((t) => (t.id === 'clients' ? { ...t, label: firstTab } : t));
 
   const signOut = async () => {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
@@ -135,7 +147,7 @@ export function Header() {
         </div>
 
         <nav className="ml-4 hidden rounded-xl bg-black/[0.04] p-1 md:flex">
-          {tabs.map((t) => (
+          {tabsNow.map((t) => (
             <TabButton
               key={t.id}
               tab={t}
@@ -206,15 +218,25 @@ export function Header() {
                 onClick={toggle}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white pr-2 pl-1 text-[13px] font-medium ring-1 ring-line hover:bg-canvas"
               >
-                {viewing && (
-                  <Avatar
-                    name={viewing.name}
-                    url={viewing.avatarUrl}
-                    className="size-7 text-[10px]"
-                  />
+                {everyone ? (
+                  <span className="flex size-7 items-center justify-center rounded-full bg-canvas">
+                    <Users className="size-4" />
+                  </span>
+                ) : (
+                  viewing && (
+                    <Avatar
+                      name={viewing.name}
+                      url={viewing.avatarUrl}
+                      className="size-7 text-[10px]"
+                    />
+                  )
                 )}
                 <span className="hidden max-w-[120px] truncate lg:inline">
-                  {viewing?.id === me?.id ? 'My clients' : viewing?.name.split(' ')[0]}
+                  {everyone
+                    ? 'Everyone'
+                    : viewing?.id === me?.id
+                      ? 'Me'
+                      : viewing?.name.split(' ')[0]}
                 </span>
                 <ChevronDown className="size-3.5 text-muted" />
               </button>
@@ -223,8 +245,23 @@ export function Header() {
             {(close) => (
               <div className="max-h-[60vh] overflow-y-auto">
                 <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
-                  Whose clients
+                  Whose to-dos
                 </p>
+                <MenuItem
+                  icon={
+                    <span className="flex size-6 items-center justify-center rounded-full bg-canvas">
+                      <Users className="size-3.5" />
+                    </span>
+                  }
+                  onClick={() => {
+                    close();
+                    void viewPerson(ALL);
+                  }}
+                >
+                  <span className="flex-1">Everyone's clients</span>
+                  {everyone && <Check className="size-4 text-accent" />}
+                </MenuItem>
+                <div className="my-1 h-px bg-line" />
                 {people.map((p) => (
                   <MenuItem
                     key={p.id}
@@ -234,7 +271,14 @@ export function Header() {
                       void viewPerson(p.id);
                     }}
                   >
-                    <span className="flex-1">{p.id === me?.id ? `${p.name} (you)` : p.name}</span>
+                    <span className="flex-1">
+                      {p.id === me?.id ? `${p.name} (you)` : p.name}
+                      {p.jobRole && (
+                        <span className="block text-[11px] text-muted">
+                          {p.jobRole === 'bde' ? 'Business Development' : 'Digital Marketer'}
+                        </span>
+                      )}
+                    </span>
                     {p.id === viewingId && <Check className="size-4 text-accent" />}
                   </MenuItem>
                 ))}
@@ -280,6 +324,15 @@ export function Header() {
                   </MenuItem>
                 )}
                 <MenuItem
+                  icon={<Settings />}
+                  onClick={() => {
+                    close();
+                    setUi({ settingsOpen: true });
+                  }}
+                >
+                  Settings
+                </MenuItem>
+                <MenuItem
                   icon={<UserRound />}
                   onClick={() => (window.location.href = accountsUrl())}
                 >
@@ -295,7 +348,7 @@ export function Header() {
       </div>
 
       <nav className="flex gap-1 px-3 pb-2 md:hidden">
-        {tabs.map((t) => (
+        {tabsNow.map((t) => (
           <TabButton
             key={t.id}
             tab={t}

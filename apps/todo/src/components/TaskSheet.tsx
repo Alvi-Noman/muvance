@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, CalendarDays, Check, Flag, Plus, Repeat, Trash2, X } from 'lucide-react';
+import { Bell, BellRing, CalendarDays, Check, Flag, Plus, Repeat, Trash2, X } from 'lucide-react';
 import { todoRepeatLabels, todoRepeats, type TodoRepeat } from '@muvance/shared';
 import {
   formatLongDay,
@@ -10,7 +10,9 @@ import {
   toTimeInput,
 } from '@/lib/dates';
 import { cn } from '@/lib/cn';
-import { actions, boardsOf, newId, useStore, type Item } from '@/lib/store';
+import { actions, boardsOf, isPersonal, newId, useStore, type Item } from '@/lib/store';
+import { getSettings, ringsFor, useSettings } from '@/lib/settings';
+import { previewRingtone, stopRinging } from '@/lib/sound';
 import { setUi, toast, useUi } from '@/lib/ui-state';
 import { Button, colorStyles, Sheet } from '@/ui';
 import { completeWithUndo } from './TaskRow';
@@ -132,6 +134,50 @@ function TaskFooter({ item }: { item: Item }) {
   );
 }
 
+/** Chime (a short sound) or Ring (like a phone call, until stopped). */
+function AlertStyle({ item }: { item: Item }) {
+  useSettings();
+  const ringing = ringsFor(item);
+  const bySetting = ringing && !item.ring;
+  return (
+    <div className="mt-3">
+      <div className="flex h-10 rounded-xl bg-canvas p-1">
+        {(
+          [
+            [false, 'Chime', Bell],
+            [true, 'Ring', BellRing],
+          ] as const
+        ).map(([ring, label, Icon]) => (
+          <button
+            key={label}
+            onClick={() => {
+              void actions.updateItem(item.id, { ring });
+              if (ring) previewRingtone(getSettings().ringtone);
+              else stopRinging();
+            }}
+            className={cn(
+              'flex flex-1 items-center justify-center gap-1.5 rounded-lg text-[13px] transition',
+              item.ring === ring || (!ring && !item.ring)
+                ? cn('bg-white font-medium shadow-sm', ring && 'text-accent')
+                : 'text-muted hover:text-ink',
+            )}
+          >
+            <Icon className="size-3.5" />
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[12px] text-muted">
+        {item.ring
+          ? 'Rings like a phone call until you stop it.'
+          : bySetting
+            ? 'Rings anyway, because of your settings.'
+            : 'A short sound and a notification.'}
+      </p>
+    </div>
+  );
+}
+
 function TaskBody({ item }: { item: Item }) {
   const me = useStore((s) => s.me);
   const people = useStore((s) => s.people);
@@ -161,8 +207,8 @@ function TaskBody({ item }: { item: Item }) {
 
   return (
     <div className="space-y-6 pt-1">
-      {/* Client */}
-      <div>
+      {/* Client (a BDE's own tasks have none) */}
+      <div className={isPersonal(item.boardId) ? 'hidden' : undefined}>
         <Label>Client</Label>
         <div className="flex flex-wrap gap-1.5">
           {boards.map((b) => (
@@ -257,6 +303,7 @@ function TaskBody({ item }: { item: Item }) {
             )}
           </p>
         )}
+        {due && !item.allDay && <AlertStyle item={item} />}
       </div>
 
       {/* Repeat + priority */}

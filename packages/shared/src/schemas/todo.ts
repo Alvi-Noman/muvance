@@ -17,6 +17,25 @@ export const todoColors = [
 ] as const;
 export type TodoColor = (typeof todoColors)[number];
 
+/** What someone does at Muvance: decides what To-do shows them. Chosen on first use. */
+export const jobRoles = ['digital_marketer', 'bde'] as const;
+export type JobRole = (typeof jobRoles)[number];
+
+export const jobRoleLabels: Record<JobRole, string> = {
+  digital_marketer: 'Digital Marketer',
+  bde: 'Business Development Executive',
+};
+
+export const todoRoleSchema = z.object({
+  jobRole: z.enum(jobRoles),
+  /** A manager setting a teammate's role; leave out for your own. */
+  userId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i)
+    .optional(),
+});
+export type TodoRoleInput = z.infer<typeof todoRoleSchema>;
+
 /** How a task comes back after it's ticked off. */
 export const todoRepeats = ['none', 'daily', 'weekdays', 'weekly', 'monthly'] as const;
 export type TodoRepeat = (typeof todoRepeats)[number];
@@ -70,6 +89,8 @@ export const todoItemSchema = z.object({
   /** When to do it. With a time (allDay false) you get an alert at that moment. */
   dueAt: isoDate.nullable(),
   allDay: z.boolean(),
+  /** Rings like a phone call when its time comes (instead of a short chime). */
+  ring: z.boolean().default(false),
   repeat: z.enum(todoRepeats),
   subtasks: z.array(todoSubtaskSchema).max(50),
   position: z.number().finite(),
@@ -102,6 +123,7 @@ export interface TodoPersonDto {
   id: string;
   name: string;
   avatarUrl: string | null;
+  jobRole: JobRole | null;
 }
 
 export interface TodoSyncResultDto {
@@ -113,6 +135,25 @@ export interface TodoSyncResultDto {
   /** Whose boards this account can see: just you, or the whole team for managers. */
   people: TodoPersonDto[];
   canSeeTeam: boolean;
+  /** Your own role; null until you choose one. */
+  jobRole: JobRole | null;
+}
+
+/** A BDE's CRM work for today, shown read-only in To-do (it's done in the Admin CRM). */
+export interface TodoCrmDto {
+  /** False when the account can't see leads. */
+  available: boolean;
+  adminUrl: string;
+  followUps: {
+    id: string;
+    leadId: string;
+    leadName: string;
+    what: string;
+    note: string;
+    dueAt: string;
+  }[];
+  meetings: { id: string; leadId: string; leadName: string; what: string; startsAt: string }[];
+  fetchedAt: string;
 }
 
 export const todoPushSubscriptionSchema = z.object({
@@ -130,4 +171,5 @@ export interface TodoReminderPayload {
   boardId: string;
   dueAt: string;
   tag: string;
+  ring: boolean;
 }

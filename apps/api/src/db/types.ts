@@ -21,6 +21,7 @@ import type {
   OfferDto,
   RecordingDto,
   RecordingSource,
+  JobRole,
   Role,
   TodoColor,
   TodoPriority,
@@ -56,6 +57,8 @@ export interface UserDoc {
   apps?: AppAccess;
   /** The email they used before getting a Muvance address; still accepted at sign-in. */
   contactEmail?: string | null;
+  /** Digital Marketer or BDE, chosen in To-do on first use. */
+  jobRole?: JobRole | null;
 }
 
 /** A phone with the Android app, which gets a push when a new lead books. */
@@ -704,6 +707,7 @@ export interface TodoItemDoc {
   priority: TodoPriority;
   dueAt: Date | null;
   allDay: boolean;
+  ring?: boolean;
   repeat: TodoRepeat;
   subtasks: TodoSubtask[];
   position: number;

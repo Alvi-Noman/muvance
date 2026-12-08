@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { AlignLeft, Bell, CalendarDays, Check, ListChecks, Repeat } from 'lucide-react';
+import { AlignLeft, Bell, BellRing, CalendarDays, Check, ListChecks, Repeat } from 'lucide-react';
 import { formatDue, isOverdue, sameDay } from '@/lib/dates';
 import { cn } from '@/lib/cn';
-import { actions, getState, type Item } from '@/lib/store';
+import { actions, getState, isPersonal, type Item } from '@/lib/store';
 import { setUi, toast } from '@/lib/ui-state';
 import { colorStyles } from '@/ui';
 
@@ -27,7 +27,7 @@ export function DueChip({ item, className }: { item: Item; className?: string })
   if (!item.dueAt) return null;
   const overdue = !item.done && isOverdue(item.dueAt, item.allDay);
   const today = sameDay(new Date(item.dueAt), new Date());
-  const Icon = item.allDay ? CalendarDays : Bell;
+  const Icon = item.allDay ? CalendarDays : item.ring ? BellRing : Bell;
   return (
     <span
       className={cn(
@@ -50,16 +50,21 @@ export function DueChip({ item, className }: { item: Item; className?: string })
 export function TaskRow({
   item,
   showClient,
+  showOwner,
   dragProps,
   dropHint,
 }: {
   item: Item;
   showClient?: boolean;
+  /** Whose task it is (when everyone's are shown). */
+  showOwner?: boolean;
   dragProps?: React.HTMLAttributes<HTMLDivElement> & { draggable?: boolean };
   dropHint?: 'before' | 'after' | null;
 }) {
   const [ticking, setTicking] = useState(false);
-  const board = showClient ? getState().boards[item.boardId] : undefined;
+  const s = getState();
+  const board = showClient && !isPersonal(item.boardId) ? s.boards[item.boardId] : undefined;
+  const owner = showOwner ? s.people.find((p) => p.id === item.ownerId) : undefined;
   const subDone = item.subtasks.filter((s) => s.done).length;
   const done = item.done || ticking;
 
@@ -115,7 +120,7 @@ export function TaskRow({
         >
           {item.title}
         </p>
-        {(item.dueAt || item.subtasks.length > 0 || item.notes || board) && (
+        {(item.dueAt || item.subtasks.length > 0 || item.notes || board || owner) && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {board && (
               <span
@@ -127,6 +132,11 @@ export function TaskRow({
               >
                 <span className={cn('size-1.5 rounded-full', colorStyles[board.color].dot)} />
                 {board.name}
+              </span>
+            )}
+            {owner && (
+              <span className="rounded-md bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-muted">
+                {owner.name.split(' ')[0]}
               </span>
             )}
             {!item.done && <DueChip item={item} />}

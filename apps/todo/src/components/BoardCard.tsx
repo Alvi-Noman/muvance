@@ -206,10 +206,18 @@ export function BoardCard({ board, index, count }: { board: Board; index: number
 }
 
 /** An empty spot on the grid, up to ten clients. */
-export function EmptySlot({ first, index }: { first: boolean; index: number }) {
+export function EmptySlot({
+  first,
+  index,
+  ownerId,
+}: {
+  first: boolean;
+  index: number;
+  ownerId: string;
+}) {
   return (
     <button
-      onClick={() => setUi({ boardId: 'new' })}
+      onClick={() => setUi({ boardId: 'new', newBoardOwner: ownerId })}
       style={{ animationDelay: `${Math.min(index, 10) * 30}ms` }}
       className={cn(
         'animate-fade-up group flex flex-col items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed border-line text-sm text-muted transition hover:border-stone-400 hover:bg-white/60 hover:text-ink',

@@ -2,6 +2,10 @@ import { ObjectId } from 'mongodb';
 import webpush from 'web-push';
 import {
   can,
+  followUpChannelLabels,
+  meetingTypeLabels,
+  type TodoCrmDto,
+  type TodoRoleInput,
   type TodoBoardDto,
   type TodoItemDto,
   type TodoPersonDto,
@@ -15,7 +19,8 @@ import { hostTimeZone } from '@/config/booking';
 import { collections } from '@/db/client';
 import type { TodoBoardDoc, TodoItemDoc, UserDoc } from '@/db/types';
 import { logger } from '@/lib/logger';
-import { avatarUrlOf, mailboxOf } from '@/modules/auth/account';
+import { HttpError } from '@/utils/http-error';
+import { appsOf, avatarUrlOf, mailboxOf } from '@/modules/auth/account';
 import { vapidKeys } from '@/modules/chat/push';
 
 /**
@@ -70,6 +75,7 @@ function itemDto(i: TodoItemDoc): TodoItemDto {
     priority: i.priority,
     dueAt: iso(i.dueAt),
     allDay: i.allDay,
+    ring: i.ring ?? false,
     repeat: i.repeat,
     subtasks: i.subtasks,
     position: i.position,
@@ -100,6 +106,7 @@ async function people(user: UserDoc): Promise<TodoPersonDto[]> {
       id: u._id.toHexString(),
       name: u.name,
       avatarUrl: avatarUrlOf(u, await mailboxOf(u).catch(() => null)),
+      jobRole: u.jobRole ?? null,
     })),
   );
 }
@@ -222,6 +229,7 @@ export const todoService = {
             priority: i.priority,
             dueAt,
             allDay: i.allDay,
+            ring: i.ring,
             repeat: i.repeat,
             subtasks: i.subtasks,
             position: i.position,
@@ -275,6 +283,82 @@ export const todoService = {
       items: [...itemDocs, ...stale.items.values()].map(itemDto),
       people: await people(user),
       canSeeTeam: isManager(user),
+      jobRole: user.jobRole ?? null,
+    };
+  },
+
+  /** Your role (or, for a manager, a teammate's). */
+  async setRole(input: TodoRoleInput, user: UserDoc) {
+    const target = input.userId ? new ObjectId(input.userId) : user._id;
+    if (!target.equals(user._id) && !isManager(user)) throw HttpError.forbidden();
+    const res = await collections
+      .users()
+      .updateOne({ _id: target }, { $set: { jobRole: input.jobRole, updatedAt: new Date() } });
+    if (!res.matchedCount) throw HttpError.notFound('Teammate not found');
+  },
+
+  /**
+   * A BDE's CRM work, read-only: their open follow-ups due by the end of today (late ones too),
+   * and today's booked calls for leads they own. The work itself is done in the Admin CRM.
+   */
+  async crm(user: UserDoc): Promise<TodoCrmDto> {
+    const base = {
+      adminUrl: env.ADMIN_URL.replace(/\/$/, ''),
+      fetchedAt: new Date().toISOString(),
+    };
+    if (!appsOf(user).admin || !can(user.role, 'leads:read')) {
+      return { ...base, available: false, followUps: [], meetings: [] };
+    }
+    const endOfDay = new Date(Date.now() + 36 * 60 * 60_000);
+    const [followUps, leads] = await Promise.all([
+      collections
+        .followUps()
+        .find({ assigneeId: user._id, status: 'open', dueAt: { $lte: endOfDay } })
+        .sort({ dueAt: 1 })
+        .limit(50)
+        .toArray(),
+      collections
+        .leads()
+        .find({ assigneeId: user._id }, { projection: { _id: 1 } })
+        .toArray(),
+    ]);
+    const meetings = await collections
+      .meetings()
+      .find({
+        leadId: { $in: leads.map((l) => l._id) },
+        status: 'scheduled',
+        startsAt: { $gte: new Date(Date.now() - 2 * 60 * 60_000), $lte: endOfDay },
+      })
+      .sort({ startsAt: 1 })
+      .limit(20)
+      .toArray();
+    const ids = [...new Set([...followUps, ...meetings].map((x) => x.leadId.toHexString()))];
+    const names = new Map(
+      (
+        await collections
+          .leads()
+          .find({ _id: { $in: ids.map((id) => new ObjectId(id)) } }, { projection: { name: 1 } })
+          .toArray()
+      ).map((l) => [l._id.toHexString(), l.name]),
+    );
+    return {
+      ...base,
+      available: true,
+      followUps: followUps.map((f) => ({
+        id: f._id.toHexString(),
+        leadId: f.leadId.toHexString(),
+        leadName: names.get(f.leadId.toHexString()) ?? 'Lead',
+        what: followUpChannelLabels[f.channel],
+        note: f.note,
+        dueAt: f.dueAt.toISOString(),
+      })),
+      meetings: meetings.map((m) => ({
+        id: m._id.toHexString(),
+        leadId: m.leadId.toHexString(),
+        leadName: names.get(m.leadId.toHexString()) ?? 'Lead',
+        what: meetingTypeLabels[m.type],
+        startsAt: m.startsAt.toISOString(),
+      })),
     };
   },
 
@@ -344,6 +428,7 @@ export const todoService = {
           boardId: item.boardId,
           dueAt: item.dueAt!.toISOString(),
           tag: `todo:${item._id}`,
+          ring: item.ring ?? false,
         };
         const results = await Promise.all(subs.map((s) => todoPushTransport.send(s, payload)));
         const gone = subs.filter((_, i) => !results[i]).map((s) => s._id);

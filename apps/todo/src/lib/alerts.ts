@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { getState, type Item } from './store';
-import { chime } from './sound';
+import { ringsFor } from './settings';
+import { chime, startRinging, stopRinging } from './sound';
 
 /**
  * Alerts for tasks whose time has come. The open app checks every few seconds by itself (so it
@@ -31,8 +32,14 @@ function markFired(key: string) {
 
 /** Alerts on screen (newest first): just ids, the task itself is read fresh. */
 let active: string[] = [];
+/** The task ringing right now, if any. */
+let ringingId: string | null = null;
+let snapshot: { ids: string[]; ringingId: string | null } = { ids: active, ringingId };
 const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
+const emit = () => {
+  snapshot = { ids: active, ringingId };
+  listeners.forEach((l) => l());
+};
 
 export function useActiveAlerts() {
   return useSyncExternalStore(
@@ -40,11 +47,22 @@ export function useActiveAlerts() {
       listeners.add(l);
       return () => listeners.delete(l);
     },
-    () => active,
+    () => snapshot,
   );
 }
 
+/** Stops the ringing (the alert stays). */
+export function silence() {
+  stopRinging();
+  ringingId = null;
+  emit();
+}
+
 export function dismissAlert(id: string) {
+  if (ringingId === id) {
+    stopRinging();
+    ringingId = null;
+  }
   active = active.filter((a) => a !== id);
   emit();
   void navigator.serviceWorker?.ready
@@ -57,7 +75,7 @@ export function dismissAll() {
   for (const id of active) dismissAlert(id);
 }
 
-async function systemNotification(item: Item, boardName: string) {
+async function systemNotification(item: Item, boardName: string, ring: boolean) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker?.ready;
@@ -67,6 +85,7 @@ async function systemNotification(item: Item, boardName: string) {
       tag: `todo:${item.id}`,
       renotify: true,
       requireInteraction: true,
+      vibrate: ring ? [600, 300, 600, 300, 600, 300, 600] : [200, 100, 200],
       icon: '/icons/icon-192.png',
       badge: '/icons/badge-96.png',
       data: { itemId: item.id },
@@ -75,8 +94,9 @@ async function systemNotification(item: Item, boardName: string) {
         { action: 'snooze', title: 'Snooze 10 min' },
       ],
     } as NotificationOptions;
-    if (reg) await reg.showNotification(item.title, options);
-    else new Notification(item.title, options);
+    const title = ring ? `⏰ ${item.title}` : item.title;
+    if (reg) await reg.showNotification(title, options);
+    else new Notification(title, options);
   } catch {
     // Not supported here: the in-app alert is enough.
   }
@@ -101,12 +121,22 @@ export function fire(item: Item, { notify = true } = {}) {
   if (readFired()[key]) return;
   markFired(key);
   active = [item.id, ...active.filter((a) => a !== item.id)];
+  // Rings only when it's just come due (one found late, on opening the app, just chimes).
+  const ring = ringsFor(item) && Date.now() - new Date(item.dueAt!).getTime() < 3 * 60_000;
+  if (ring) {
+    ringingId = item.id;
+    startRinging(undefined, undefined, () => {
+      ringingId = null;
+      emit();
+    });
+  } else {
+    chime();
+    navigator.vibrate?.([200, 100, 200]);
+  }
   emit();
-  chime();
-  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   flashTitle();
   const board = getState().boards[item.boardId];
-  if (notify && document.hidden) void systemNotification(item, board?.name ?? '');
+  if (notify && document.hidden) void systemNotification(item, board?.name ?? '', ring);
 }
 
 /** Alerts for my own tasks whose time has come. */
@@ -129,6 +159,10 @@ function check() {
     return !i || i.done || i.deleted || !i.dueAt || new Date(i.dueAt).getTime() > now;
   });
   if (stale.length) {
+    if (ringingId && stale.includes(ringingId)) {
+      stopRinging();
+      ringingId = null;
+    }
     active = active.filter((id) => !stale.includes(id));
     emit();
   }

@@ -22,6 +22,7 @@
   --animate-pop: pop 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-alert-in: alert-in 0.45s cubic-bezier(0.22, 1.4, 0.36, 1) both;
   --animate-ring: ring 1.6s ease-in-out infinite;
+  --animate-ring-fast: ring 0.8s ease-in-out infinite;
   --animate-tick: tick 0.3s cubic-bezier(0.22, 1.6, 0.36, 1) both;
 
   @keyframes fade-in {

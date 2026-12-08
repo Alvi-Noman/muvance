@@ -1,5 +1,5 @@
-import { BellRing, Check, Clock, X } from 'lucide-react';
-import { dismissAlert, dismissAll, useActiveAlerts } from '@/lib/alerts';
+import { BellOff, BellRing, Check, Clock, X } from 'lucide-react';
+import { dismissAlert, dismissAll, silence, useActiveAlerts } from '@/lib/alerts';
 import { addDays, formatDue } from '@/lib/dates';
 import { cn } from '@/lib/cn';
 import { actions, useStore } from '@/lib/store';
@@ -24,7 +24,7 @@ export function snooze(id: string, minutes: number | 'tomorrow') {
 
 /** Reminders whose time came, until you act on them. */
 export function AlertStack() {
-  const ids = useActiveAlerts();
+  const { ids, ringingId } = useActiveAlerts();
   const items = useStore((s) => s.items);
   const boards = useStore((s) => s.boards);
   const shown = ids
@@ -39,17 +39,31 @@ export function AlertStack() {
       {shown.map((item) => {
         const board = boards[item!.boardId];
         const style = board ? colorStyles[board.color] : colorStyles.slate;
+        const ringing = ringingId === item!.id;
         return (
           <div
             key={item!.id}
             role="alert"
-            className="animate-alert-in pointer-events-auto w-full rounded-2xl bg-white p-3.5 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.35)] ring-1 ring-line"
+            className={cn(
+              'animate-alert-in pointer-events-auto w-full rounded-2xl bg-white p-3.5 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.35)] ring-1 ring-line',
+              ringing && 'ring-2 ring-accent',
+            )}
           >
             <div className="flex items-start gap-3">
-              <span className="animate-ring flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-white">
+              <span
+                className={cn(
+                  'flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-white',
+                  ringing ? 'animate-ring-fast' : 'animate-ring',
+                )}
+              >
                 <BellRing className="size-[18px]" />
               </span>
               <div className="min-w-0 flex-1">
+                {ringing && (
+                  <p className="mb-0.5 text-[11px] font-semibold tracking-wide text-accent uppercase">
+                    Ringing
+                  </p>
+                )}
                 <p className="text-[14.5px] leading-snug font-semibold">{item!.title}</p>
                 <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-muted">
                   {board && (
@@ -69,7 +83,15 @@ export function AlertStack() {
                 <X className="size-4" />
               </button>
             </div>
-            <div className="mt-3 flex gap-1.5">
+            {ringing && (
+              <button
+                onClick={silence}
+                className="mt-3 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-accent-soft text-[13px] font-semibold text-accent hover:bg-[#e2e8ff]"
+              >
+                <BellOff className="size-4" /> Stop ringing
+              </button>
+            )}
+            <div className="mt-2 flex gap-1.5">
               <button
                 onClick={() => {
                   dismissAlert(item!.id);

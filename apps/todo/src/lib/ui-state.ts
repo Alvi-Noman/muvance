@@ -17,6 +17,9 @@ interface UiState {
   boardId: string | null;
   search: string;
   showDone: boolean;
+  settingsOpen: boolean;
+  /** Whose client a new one is (managers add for teammates). */
+  newBoardOwner: string | null;
   toasts: Toast[];
 }
 
@@ -27,6 +30,8 @@ let ui: UiState = {
   boardId: null,
   search: '',
   showDone: false,
+  settingsOpen: false,
+  newBoardOwner: null,
   toasts: [],
 };
 const listeners = new Set<() => void>();

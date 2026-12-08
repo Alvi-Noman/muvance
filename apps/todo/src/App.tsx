@@ -2,20 +2,21 @@ import { useEffect, useState } from 'react';
 import { WifiOff, X } from 'lucide-react';
 import { startAlerts } from '@/lib/alerts';
 import { refreshSubscription } from '@/lib/push';
-import { actions, boardsOf, getState, useStore } from '@/lib/store';
+import { ALL, actions, boardsOf, getState, useStore } from '@/lib/store';
 import { accountsUrl, start, syncNow } from '@/lib/sync';
 import { dismissToast, setUi, useUi } from '@/lib/ui-state';
 import { unlockAudio } from '@/lib/sound';
 import { AgendaView } from '@/components/AgendaView';
 import { AlertStack, snooze } from '@/components/AlertStack';
-import { BoardCard, EmptySlot } from '@/components/BoardCard';
+import { ClientsGrid, TeamClients } from '@/components/ClientsViews';
+import { ListView } from '@/components/ListView';
+import { RolePicker } from '@/components/RolePicker';
+import { SettingsSheet } from '@/components/SettingsSheet';
 import { BoardSheet } from '@/components/BoardSheet';
 import { Header } from '@/components/Header';
 import { TaskSheet } from '@/components/TaskSheet';
 import { completeWithUndo } from '@/components/TaskRow';
 import { Button, LogoMark, Spinner } from '@/ui';
-
-const SLOTS = 10;
 
 /** A task opened (or ticked off, or snoozed) from a notification. */
 function handleTaskAction(itemId: string, action: string) {
@@ -24,41 +25,6 @@ function handleTaskAction(itemId: string, action: string) {
   if (action === 'done' && !item.done) void completeWithUndo(item);
   else if (action === 'snooze') snooze(itemId, 10);
   else setUi({ taskId: itemId });
-}
-
-function ClientsGrid() {
-  const boards = useStore((s) => boardsOf(s, s.viewingId));
-  const viewingId = useStore((s) => s.viewingId);
-  const me = useStore((s) => s.me);
-  const people = useStore((s) => s.people);
-  const empty = Math.max(0, SLOTS - boards.length);
-  const someoneElse = viewingId !== me?.id ? people.find((p) => p.id === viewingId) : null;
-
-  return (
-    <>
-      {someoneElse && (
-        <p className="mb-3 text-sm text-muted">
-          You're looking at <span className="font-medium text-ink">{someoneElse.name}</span>'s
-          clients. Their alerts go to them.
-        </p>
-      )}
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {boards.map((b, i) => (
-          <BoardCard key={b.id} board={b} index={i} count={boards.length} />
-        ))}
-        {Array.from({ length: empty }, (_, i) => (
-          <EmptySlot key={`slot-${i}`} first={i === 0} index={boards.length + i} />
-        ))}
-      </div>
-      {boards.length >= SLOTS && (
-        <div className="mt-4 flex justify-center">
-          <Button variant="soft" onClick={() => setUi({ boardId: 'new' })}>
-            Add another client
-          </Button>
-        </div>
-      )}
-    </>
-  );
 }
 
 function Toasts() {
@@ -112,6 +78,14 @@ export function App() {
   );
   const view = useUi((s) => s.view);
   const status = useStore((s) => s.status);
+  const jobRole = useStore((s) => s.jobRole);
+  const roleKnown = useStore((s) => s.roleKnown);
+  const viewingId = useStore((s) => s.viewingId);
+  const meId = useStore((s) => s.me?.id);
+  // What the viewed person does: their board grid or their simple list.
+  const viewingRole = useStore((s) =>
+    s.viewingId === s.me?.id ? s.jobRole : s.people.find((p) => p.id === s.viewingId)?.jobRole,
+  );
 
   useEffect(() => {
     void start().then((result) => {
@@ -130,10 +104,17 @@ export function App() {
         handleTaskAction(task, params.get('action') ?? 'open');
         window.history.replaceState(null, '', '/');
       }
-      // First time here with no clients: start with adding one.
+      // A marketer's first time here, with no clients: start with adding one.
       void syncNow().then(() => {
         const s = getState();
-        if (s.lastSyncedAt && !boardsOf(s, s.viewingId).length) setUi({ boardId: 'new' });
+        if (
+          s.lastSyncedAt &&
+          s.jobRole === 'digital_marketer' &&
+          s.viewingId === s.me?.id &&
+          !boardsOf(s, s.me.id).length
+        ) {
+          setUi({ boardId: 'new', newBoardOwner: s.me.id });
+        }
       });
     });
     const onMessage = (event: MessageEvent) => {
@@ -171,14 +152,31 @@ export function App() {
     );
   }
 
+  // Waiting for the first sync to say whether a role was already chosen (on another device).
+  if (jobRole === null && !roleKnown && status !== 'offline' && status !== 'error') {
+    return <Splash />;
+  }
+  if (jobRole === null) return <RolePicker />;
+
+  const owner = viewingId ?? meId ?? '';
+  const first =
+    viewingId === ALL ? (
+      <TeamClients />
+    ) : viewingRole === 'bde' ? (
+      <ListView ownerId={owner} />
+    ) : (
+      <ClientsGrid ownerId={owner} />
+    );
+
   return (
     <div className="min-h-dvh">
       <Header />
       <main className="mx-auto max-w-[1800px] px-3 pt-3 pb-24 sm:px-5 sm:pt-4">
-        {view === 'clients' ? <ClientsGrid /> : <AgendaView mode={view} />}
+        {view === 'clients' ? first : <AgendaView mode={view} />}
       </main>
       <TaskSheet />
       <BoardSheet />
+      <SettingsSheet />
       <AlertStack />
       <Toasts />
     </div>

@@ -1,5 +1,6 @@
 import { useRef, useSyncExternalStore } from 'react';
 import type {
+  JobRole,
   MeDto,
   TodoBoardDto,
   TodoColor,
@@ -19,6 +20,13 @@ export type Board = Omit<TodoBoardDto, 'rev'> & { rev?: number };
 export type Item = Omit<TodoItemDto, 'rev'> & { rev?: number };
 export type Me = Pick<MeDto, 'id' | 'name' | 'avatarUrl' | 'role'>;
 
+/** Managers' default: every marketer's clients at once. */
+export const ALL = 'all';
+
+/** A BDE's own list is a board too, with an id every device agrees on. */
+export const personalBoardId = (userId: string) => `personal-${userId}`;
+export const isPersonal = (boardId: string) => boardId.startsWith('personal-');
+
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'error' | 'signed-out';
 
 export interface State {
@@ -32,8 +40,12 @@ export interface State {
   dirty: Set<string>;
   status: SyncStatus;
   lastSyncedAt: number | null;
-  /** Whose boards are on screen (managers can switch). */
+  /** Whose boards are on screen: a person's id, or ALL (managers can switch). */
   viewingId: string | null;
+  /** What you do here; null until chosen. */
+  jobRole: JobRole | null;
+  /** Known from the server (or chosen here) at least once. */
+  roleKnown: boolean;
 }
 
 let state: State = {
@@ -47,6 +59,8 @@ let state: State = {
   status: 'idle',
   lastSyncedAt: null,
   viewingId: null,
+  jobRole: null,
+  roleKnown: false,
 };
 
 const listeners = new Set<() => void>();
@@ -94,7 +108,7 @@ const nowIso = () => new Date().toISOString();
 
 /** Reads what's on the device. Fast, and works with no connection. */
 export async function loadLocal() {
-  const [boards, items, outbox, me, people, canSeeTeam, lastSyncedAt, viewingId] =
+  const [boards, items, outbox, me, people, canSeeTeam, lastSyncedAt, viewingId, jobRole] =
     await Promise.all([
       idb.all<Board>('boards'),
       idb.all<Item>('items'),
@@ -104,17 +118,22 @@ export async function loadLocal() {
       idb.get<boolean>('meta', 'canSeeTeam'),
       idb.get<number>('meta', 'lastSyncedAt'),
       idb.get<string>('meta', 'viewingId'),
+      idb.get<JobRole | null>('meta', 'jobRole'),
     ]);
   set({
     ready: true,
     me: me ?? null,
-    people: people ?? (me ? [{ id: me.id, name: me.name, avatarUrl: me.avatarUrl }] : []),
+    people:
+      people ??
+      (me ? [{ id: me.id, name: me.name, avatarUrl: me.avatarUrl, jobRole: jobRole ?? null }] : []),
     canSeeTeam: canSeeTeam ?? false,
     boards: Object.fromEntries(boards.map((b) => [b.id, b])),
     items: Object.fromEntries(items.map((i) => [i.id, i])),
     dirty: new Set(outbox.map((o) => o.key)),
     lastSyncedAt: lastSyncedAt ?? null,
-    viewingId: viewingId ?? me?.id ?? null,
+    viewingId: viewingId ?? (canSeeTeam ? ALL : (me?.id ?? null)),
+    jobRole: jobRole ?? null,
+    roleKnown: jobRole !== undefined,
   });
 }
 
@@ -128,7 +147,16 @@ export async function setMe(me: Me) {
       { store: 'outbox', clear: true },
       { store: 'meta', clear: true },
     ]);
-    set({ boards: {}, items: {}, dirty: new Set(), lastSyncedAt: null, people: [] });
+    set({
+      boards: {},
+      items: {},
+      dirty: new Set(),
+      lastSyncedAt: null,
+      people: [],
+      jobRole: null,
+      roleKnown: false,
+      viewingId: null,
+    });
   }
   await idb.write([{ store: 'meta', put: me, key: 'me' }]);
   set({
@@ -136,12 +164,59 @@ export async function setMe(me: Me) {
     viewingId: previous?.id === me.id ? (state.viewingId ?? me.id) : me.id,
     people: state.people.length
       ? state.people
-      : [{ id: me.id, name: me.name, avatarUrl: me.avatarUrl }],
+      : [{ id: me.id, name: me.name, avatarUrl: me.avatarUrl, jobRole: null }],
   });
 }
 
 export function setStatus(status: SyncStatus) {
   if (state.status !== status) set({ status });
+}
+
+/** Chooses your role. Saved here at once, and sent when there's a connection. */
+export async function setJobRole(jobRole: JobRole) {
+  set({ jobRole, roleKnown: true });
+  await idb.write([
+    { store: 'meta', put: jobRole, key: 'jobRole' },
+    { store: 'meta', put: jobRole, key: 'pendingRole' },
+  ]);
+  await ensurePersonalBoard();
+  await sendPendingRole();
+}
+
+async function sendPendingRole() {
+  const pending = await idb.get<JobRole>('meta', 'pendingRole');
+  if (!pending) return;
+  try {
+    const res = await fetch('/api/todo/role', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jobRole: pending }),
+    });
+    if (res.ok) await idb.write([{ store: 'meta', del: 'pendingRole' }]);
+  } catch {
+    // Offline: sent with the next sync.
+  }
+}
+
+/** A BDE's own list, made once (the same id on every device, so it's never made twice). */
+export async function ensurePersonalBoard() {
+  const me = state.me;
+  if (!me || state.jobRole !== 'bde') return;
+  const id = personalBoardId(me.id);
+  if (state.boards[id] && !state.boards[id].deleted) return;
+  await saveBoards([
+    {
+      id,
+      ownerId: me.id,
+      name: 'My tasks',
+      color: 'blue',
+      note: '',
+      position: 0,
+      deleted: false,
+      updatedAt: '2000-01-01T00:00:00.000Z',
+    },
+  ]);
 }
 
 export async function viewPerson(id: string) {
@@ -193,9 +268,10 @@ async function saveItems(items: Item[]) {
   onChange();
 }
 
+/** Someone's client boards (not a BDE's own list). */
 export const boardsOf = (s: State, ownerId: string | null) =>
   Object.values(s.boards)
-    .filter((b) => !b.deleted && b.ownerId === ownerId)
+    .filter((b) => !b.deleted && b.ownerId === ownerId && !isPersonal(b.id))
     .sort((a, b) => a.position - b.position);
 
 export const itemsOf = (s: State, boardId: string) =>
@@ -204,8 +280,9 @@ export const itemsOf = (s: State, boardId: string) =>
     .sort((a, b) => a.position - b.position);
 
 export const actions = {
-  async addBoard(name: string, color: TodoColor, note = '') {
-    const ownerId = state.viewingId ?? state.me!.id;
+  async addBoard(name: string, color: TodoColor, note = '', owner?: string) {
+    const ownerId =
+      owner ?? (state.viewingId && state.viewingId !== ALL ? state.viewingId : state.me!.id);
     const last = boardsOf(state, ownerId).at(-1);
     const board: Board = {
       id: newId(),
@@ -248,7 +325,7 @@ export const actions = {
   async addItem(
     boardId: string,
     fields: Pick<Item, 'title'> &
-      Partial<Pick<Item, 'dueAt' | 'allDay' | 'priority' | 'repeat' | 'notes'>>,
+      Partial<Pick<Item, 'dueAt' | 'allDay' | 'priority' | 'repeat' | 'notes' | 'ring'>>,
   ) {
     const board = state.boards[boardId]!;
     const first = itemsOf(state, boardId).find((i) => !i.done);
@@ -265,6 +342,7 @@ export const actions = {
       priority: fields.priority ?? 0,
       dueAt: fields.dueAt ?? null,
       allDay: fields.allDay ?? false,
+      ring: fields.ring ?? false,
       repeat: fields.repeat ?? 'none',
       subtasks: [],
       // New tasks go on top, where you can see them.
@@ -316,6 +394,7 @@ export class SignedOutError extends Error {}
 
 /** Sends the outbox and applies what came back. Throws when offline or signed out. */
 export async function syncOnce() {
+  await sendPendingRole();
   const sentKeys = [...state.dirty];
   const sentAt = new Map<string, string>();
   const boards: Board[] = [];
@@ -414,10 +493,19 @@ export async function syncOnce() {
     { store: 'meta', put: data.canSeeTeam, key: 'canSeeTeam' },
     { store: 'meta', put: now, key: 'lastSyncedAt' },
   );
+  // The server's role, unless one chosen here is still on its way.
+  const pendingRole = await idb.get<JobRole>('meta', 'pendingRole');
+  const jobRole = pendingRole ?? data.jobRole;
+  ops.push({ store: 'meta', put: jobRole, key: 'jobRole' });
   await idb.write(ops);
 
   const me = state.me;
-  const viewingOk = data.people.some((p) => p.id === state.viewingId);
+  const viewingOk =
+    state.viewingId === ALL ? data.canSeeTeam : data.people.some((p) => p.id === state.viewingId);
+  const fallback = data.canSeeTeam ? ALL : (me?.id ?? null);
+  // A manager who never picked someone starts with everyone.
+  const picked = await idb.get<string>('meta', 'viewingId');
+  const viewingId = !picked && data.canSeeTeam ? ALL : viewingOk ? state.viewingId : fallback;
   set({
     boards: nextBoards,
     items: nextItems,
@@ -425,6 +513,9 @@ export async function syncOnce() {
     people: data.people,
     canSeeTeam: data.canSeeTeam,
     lastSyncedAt: now,
-    viewingId: viewingOk ? state.viewingId : (me?.id ?? null),
+    viewingId,
+    jobRole,
+    roleKnown: true,
   });
+  await ensurePersonalBoard();
 }

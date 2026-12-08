@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { TodoSyncResultDto } from '@muvance/shared';
+import type { TodoCrmDto, TodoSyncResultDto } from '@muvance/shared';
 import { collections } from '@/db/client';
 import { todoPushTransport, todoService } from '@/modules/todo/todo.service';
 import request from 'supertest';
@@ -143,5 +143,65 @@ describe('to-do sync', () => {
 
   it('needs a Muvance sign-in', async () => {
     expect((await request(app).post('/api/todo/sync').send({ cursor: null })).status).toBe(401);
+  });
+});
+
+describe('to-do roles, ringing tasks and the CRM box', () => {
+  it('saves your role, and a manager can set a teammate’s', async () => {
+    const { agent, user } = await signedIn('member');
+    const boss = await signedIn('owner');
+    let res = (await agent.post('/api/todo/sync').send({ cursor: null })).body as TodoSyncResultDto;
+    expect(res.jobRole).toBeNull();
+
+    expect((await agent.post('/api/todo/role').send({ jobRole: 'bde' })).status).toBe(204);
+    res = (await agent.post('/api/todo/sync').send({ cursor: null })).body as TodoSyncResultDto;
+    expect(res.jobRole).toBe('bde');
+
+    // Someone else's role: managers only.
+    const other = await signedIn('member');
+    expect(
+      (
+        await other.agent
+          .post('/api/todo/role')
+          .send({ jobRole: 'digital_marketer', userId: user._id.toHexString() })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await boss.agent
+          .post('/api/todo/role')
+          .send({ jobRole: 'digital_marketer', userId: user._id.toHexString() })
+      ).status,
+    ).toBe(204);
+    const team = (await boss.agent.post('/api/todo/sync').send({ cursor: null }))
+      .body as TodoSyncResultDto;
+    expect(team.people.find((p) => p.id === user._id.toHexString())?.jobRole).toBe(
+      'digital_marketer',
+    );
+  });
+
+  it('keeps a task’s ring setting', async () => {
+    const { agent, user } = await signedIn('member');
+    const b = board(user._id.toHexString());
+    const t = item(b.id, { ring: true, dueAt: at(60_000) });
+    const res = (await agent.post('/api/todo/sync').send({ cursor: null, boards: [b], items: [t] }))
+      .body as TodoSyncResultDto;
+    expect(res.items.find((i) => i.id === t.id)?.ring).toBe(true);
+  });
+
+  it('shows a BDE their CRM follow-ups for today, read-only', async () => {
+    const { agent } = await signedIn('member');
+    const id = (await agent.post('/api/leads').send({ name: 'Karim', phone: '01799000001' })).body
+      .id as string;
+    await agent.post(`/api/leads/${id}/activities`).send({
+      type: 'call',
+      outcome: 'call_back',
+      body: 'Busy',
+      followUp: { dueAt: at(2 * 60 * 60_000), note: 'After 4 PM' },
+    });
+    const crm = (await agent.get('/api/todo/crm')).body as TodoCrmDto;
+    expect(crm.available).toBe(true);
+    expect(crm.followUps).toHaveLength(1);
+    expect(crm.followUps[0]).toMatchObject({ leadId: id, leadName: 'Karim', note: 'After 4 PM' });
   });
 });

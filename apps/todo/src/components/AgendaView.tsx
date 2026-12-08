@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { CalendarCheck2 } from 'lucide-react';
 import { addDays, dayDiff, formatLongDay, isOverdue, startOfDay } from '@/lib/dates';
 import { cn } from '@/lib/cn';
-import { useStore, type Item } from '@/lib/store';
+import { ALL, useStore, type Item } from '@/lib/store';
 import { useUi } from '@/lib/ui-state';
 import { TaskRow } from './TaskRow';
 
@@ -20,7 +20,7 @@ export function AgendaView({ mode }: { mode: 'today' | 'upcoming' }) {
     const now = new Date();
     const open = Object.values(items).filter((i) => {
       const b = boards[i.boardId];
-      if (!b || b.deleted || b.ownerId !== viewingId) return false;
+      if (!b || b.deleted || (viewingId !== ALL && b.ownerId !== viewingId)) return false;
       if (i.done || i.deleted || !i.dueAt) return false;
       return (
         !search || i.title.toLowerCase().includes(search) || b.name.toLowerCase().includes(search)
@@ -77,7 +77,7 @@ export function AgendaView({ mode }: { mode: 'today' | 'upcoming' }) {
             </span>
           </header>
           {g.items.map((i) => (
-            <TaskRow key={i.id} item={i} showClient />
+            <TaskRow key={i.id} item={i} showClient showOwner={viewingId === ALL} />
           ))}
           {!g.items.length && (
             <p className="px-2 pt-1 pb-2 text-[13px] text-stone-400">Nothing scheduled</p>

@@ -9,10 +9,14 @@ import { Button, colorStyles, Sheet } from '@/ui';
 /** Add a client, or change one: name, colour and notes (brief, links, logins hints). */
 export function BoardSheet() {
   const boardId = useUi((s) => s.boardId);
+  const newOwner = useUi((s) => s.newBoardOwner);
   const board = useStore((s) => (boardId && boardId !== 'new' ? s.boards[boardId] : undefined));
   const isNew = boardId === 'new';
+  const forName = useStore((s) =>
+    newOwner && newOwner !== s.me?.id ? s.people.find((p) => p.id === newOwner)?.name : undefined,
+  );
   const open = isNew || Boolean(board && !board.deleted);
-  const close = () => setUi({ boardId: null });
+  const close = () => setUi({ boardId: null, newBoardOwner: null });
 
   const [name, setName] = useState('');
   const [color, setColor] = useState<TodoColor>('blue');
@@ -27,7 +31,7 @@ export function BoardSheet() {
     } else {
       // A colour not used yet.
       const s = getState();
-      const used = new Set(boardsOf(s, s.viewingId).map((b) => b.color));
+      const used = new Set(boardsOf(s, newOwner ?? s.me?.id ?? null).map((b) => b.color));
       setName('');
       setColor(todoColors.find((c) => !used.has(c)) ?? 'blue');
       setNote('');
@@ -39,7 +43,7 @@ export function BoardSheet() {
     if (board) {
       await actions.updateBoard(board.id, { name: name.trim(), color, note });
     } else {
-      await actions.addBoard(name, color, note);
+      await actions.addBoard(name, color, note, newOwner ?? undefined);
       toast(`${name.trim()} added`);
     }
     close();
@@ -51,7 +55,7 @@ export function BoardSheet() {
       onClose={close}
       title={
         <h2 className="text-lg font-semibold tracking-tight">
-          {isNew ? 'Add a client' : 'Client'}
+          {isNew ? `Add a client${forName ? ` for ${forName.split(' ')[0]}` : ''}` : 'Client'}
         </h2>
       }
       footer={
