@@ -1,12 +1,16 @@
 import { useEffect } from 'react';
+import { showProof } from '@/features/landing/content';
 import {
   CtaSection,
   FaqSection,
   Hero,
+  LogoMarquee,
   ProblemSection,
   ProcessSection,
   PromiseSection,
+  ResultsSection,
   ServicesSection,
+  TestimonialsSection,
 } from '@/features/landing';
 
 export function HomePage() {
@@ -21,10 +25,13 @@ export function HomePage() {
   return (
     <>
       <Hero />
+      {showProof && <LogoMarquee />}
       <ProblemSection />
       <PromiseSection />
       <ServicesSection />
+      {showProof && <ResultsSection />}
       <ProcessSection />
+      {showProof && <TestimonialsSection />}
       <FaqSection />
       <CtaSection />
     </>

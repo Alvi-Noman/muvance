@@ -173,3 +173,106 @@ export const bookingPerks = [
   'The 3 biggest opportunities we see',
   'A clear plan, whether or not you hire us',
 ];
+
+// PLACEHOLDER PROOF: every name, number and quote below is invented sample content.
+// Replace it with real clients and results, then turn showProof on.
+
+/** The logo strip, results and testimonials on the home page. Off until the proof is real. */
+export const showProof = false;
+
+export const clientLogos = [
+  'Northwind',
+  'Lumen & Co',
+  'KOVA',
+  'Atlas Supply',
+  'Verdant',
+  'Halcyon',
+  'Brightside',
+  'Oakline',
+];
+
+export const stats = [
+  { value: '4.8×', label: 'Average ROAS across client accounts' },
+  { value: '$12M+', label: 'Ad spend managed on Meta' },
+  { value: '−32%', label: 'Average drop in cost per purchase' },
+  { value: '200+', label: 'Brands scaled since 2019' },
+];
+
+export type CaseStudy = {
+  brand: string;
+  industry: string;
+  headline: string;
+  metrics: { value: string; label: string }[];
+  tone: string;
+};
+
+export const caseStudies: CaseStudy[] = [
+  {
+    brand: 'Verdant',
+    industry: 'Skincare · DTC',
+    headline: 'From 1.9× to 5.2× ROAS in 90 days',
+    metrics: [
+      { value: '5.2×', label: 'ROAS' },
+      { value: '+214%', label: 'Revenue' },
+    ],
+    tone: 'from-emerald-200 via-emerald-100 to-lime-50',
+  },
+  {
+    brand: 'Atlas Supply',
+    industry: 'Outdoor gear · eCommerce',
+    headline: 'Scaled spend 4× while cutting CPA by 41%',
+    metrics: [
+      { value: '−41%', label: 'CPA' },
+      { value: '4×', label: 'Ad spend' },
+    ],
+    tone: 'from-orange-200 via-amber-100 to-orange-50',
+  },
+  {
+    brand: 'Lumen & Co',
+    industry: 'Home decor · DTC',
+    headline: 'Creative testing engine that ships 30 ads a month',
+    metrics: [
+      { value: '3.4%', label: 'CTR' },
+      { value: '+167%', label: 'New customers' },
+    ],
+    tone: 'from-violet-200 via-indigo-100 to-sky-50',
+  },
+];
+
+export type Testimonial = { quote: string; name: string; role: string; tone: string };
+
+export const testimonials: Testimonial[] = [
+  {
+    quote:
+      'We had tried three agencies before Muvance. Within two months our ROAS doubled and, for the first time, I actually understood why.',
+    name: 'Priya Malhotra',
+    role: 'Founder, Verdant',
+    tone: 'from-emerald-200 to-emerald-400',
+  },
+  {
+    quote: 'The creative testing alone paid for the retainer in the first month.',
+    name: 'Daniel Reyes',
+    role: 'Head of Growth, Atlas Supply',
+    tone: 'from-orange-200 to-orange-400',
+  },
+  {
+    quote:
+      'They fixed our tracking in a week. Suddenly the numbers in Ads Manager matched Shopify and every decision got easier.',
+    name: 'Hannah Cole',
+    role: 'eCommerce Manager, Lumen & Co',
+    tone: 'from-violet-200 to-violet-400',
+  },
+  {
+    quote: 'Calm, sharp, and always one step ahead. It feels like an in-house team.',
+    name: 'Omar Farouk',
+    role: 'CEO, Halcyon',
+    tone: 'from-sky-200 to-sky-400',
+  },
+  {
+    quote:
+      'We scaled from $8k to $45k a month in spend without our cost per purchase moving. That is the whole story.',
+    name: 'Lena Brandt',
+    role: 'Co-founder, Oakline',
+    tone: 'from-rose-200 to-rose-400',
+  },
+];
