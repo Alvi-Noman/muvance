@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "Muvance",
+  "version": "1.0.0",
+  "description": "Muvance for Chrome: sign in once for every Muvance tool, your tools on the home page, breaks and work activity.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApO5cUofzeVac/CE2Kov6qzjP/0jDBbt/s7bdVG5YwYICSS9smtKNoRc3aFvDLeM/jpcDvbzhL7Ytr3SQVwQxAjdM4fPTH0ugDV+cwMpREbxGRbCTaJexQZBvoGnX/QFRsCXGZrahmCJGEQpw5XJmf6P621K+ics/OcLlJ84uH5Nc5mP1pTtUunvzLkKYZd6l3n8cQkU0U2L0IJJZOwWZilCVH2nfNxN8+Q8v7exeZ9YtdSaD6QMPoL/+7caeOtpveo7l//CkkG8CEwb6fya7WKYP4uFILMfRAqlr0ncH6Dx4jPaVi1gPOZ8CE7tM/OncmTPIellYYHgW4QgjBYE0SQIDAQAB",
+  "minimum_chrome_version": "120",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_title": "Muvance",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "permissions": [
+    "alarms",
+    "clipboardWrite",
+    "contextMenus",
+    "cookies",
+    "declarativeNetRequest",
+    "idle",
+    "notifications",
+    "offscreen",
+    "search",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "web_accessible_resources": [
+    {
+      "resources": ["signin.html"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

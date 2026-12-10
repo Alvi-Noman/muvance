@@ -1,3 +1,4 @@
+import { muvanceExtensionId } from '@muvance/shared';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { collections } from '@/db/client';
@@ -29,6 +30,20 @@ describe('Muvance Browser sign-in', () => {
     // Kept encrypted (never in plain text) so single sign-on can open Mail and Chat.
     expect(typeof session?.passwordEnc).toBe('string');
     expect(session?.passwordEnc).not.toContain(PASSWORD);
+  });
+
+  it('accepts the Muvance extension on the browser routes only, and no other extension', async () => {
+    const user = await createUser('member');
+    const post = (path: string, origin: string) =>
+      request(app)
+        .post(path)
+        .set('Origin', origin)
+        .send({ identifier: user.email, password: PASSWORD });
+    const ours = `chrome-extension://${muvanceExtensionId}`;
+    expect((await post('/api/auth/browser/login', ours)).status).toBe(200);
+    expect((await post('/api/auth/login', ours)).status).toBe(403);
+    const other = `chrome-extension://${'a'.repeat(32)}`;
+    expect((await post('/api/auth/browser/login', other)).status).toBe(403);
   });
 
   it('rejects wrong passwords and disabled accounts', async () => {

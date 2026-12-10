@@ -1,0 +1,282 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/exo-2/index.css';
+@import '@fontsource-variable/orbitron/index.css';
+@import '@fontsource-variable/jetbrains-mono/index.css';
+
+/*
+ * Muvance HUD: the same look as the Admin CRM. Always dark (deep navy "void"), a cyan HUD accent
+ * with a little amber, Orbitron for titles, Exo 2 for text, JetBrains Mono for labels, small radii,
+ * panels with corner brackets and a faint holo grid.
+ */
+:root {
+  --void: #040b13;
+  --hud: #5ce1ff;
+  --hud-soft: #a5f0ff;
+  --amber: #ffb454;
+
+  /* Kept for components: the accent is the HUD cyan; each space only tints its own dot and glow. */
+  --space: var(--hud);
+  --space-2: var(--hud-soft);
+  --space-tint: #5ce1ff;
+
+  --canvas: var(--void);
+  --chrome-solid: #06111c;
+  --surface: rgb(19 56 80 / 0.34);
+  --surface-2: rgb(92 225 255 / 0.09);
+  --field: rgb(7 19 30 / 0.85);
+  --field-focus: #081622;
+  --text: #ecfcff;
+  --muted: #93b6c7;
+  --faint: #5f8599;
+  --line: rgb(92 225 255 / 0.16);
+  --hover: rgb(92 225 255 / 0.06);
+  --press: rgb(92 225 255 / 0.12);
+  --accent: var(--hud);
+  --accent-text: var(--void);
+  --ring: rgb(92 225 255 / 0.55);
+  --danger: #ff6b7a;
+  --ok: #4eeab0;
+  --shadow:
+    0 24px 60px -24px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(92 225 255 / 0.14),
+    0 18px 50px -28px rgb(92 225 255 / 0.3);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-field: var(--field);
+  --color-field-focus: var(--field-focus);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-hover: var(--hover);
+  --color-press: var(--press);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-text);
+  --color-space: var(--space);
+  --color-hud: var(--hud);
+  --color-amber: var(--amber);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --font-sans: 'Exo 2 Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Orbitron Variable', 'Exo 2 Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', Consolas, ui-monospace, monospace;
+  --shadow-pop: var(--shadow);
+
+  /* Admin's small, precise corners. */
+  --radius-sm: 0.125rem;
+  --radius-md: 0.1875rem;
+  --radius-lg: 0.25rem;
+  --radius-xl: 0.3125rem;
+  --radius-2xl: 0.4375rem;
+  --radius-3xl: 0.625rem;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    color: var(--text);
+    background-color: var(--void);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+
+  ::selection {
+    background: rgb(92 225 255 / 0.3);
+  }
+
+  kbd {
+    font-family: var(--font-mono);
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    border: 1px solid rgb(92 225 255 / 0.5);
+    background: var(--void);
+    cursor: pointer;
+  }
+  input[type='checkbox'] {
+    border-radius: 0.1875rem;
+  }
+  input[type='radio'] {
+    border-radius: 9999px;
+  }
+  input[type='checkbox']:checked,
+  input[type='radio']:checked {
+    border-color: var(--hud);
+    background: var(--hud);
+    box-shadow: 0 0 10px rgb(92 225 255 / 0.7);
+  }
+  input[type='checkbox']:checked::after {
+    content: '';
+    width: 0.55em;
+    height: 0.3em;
+    margin-top: -0.15em;
+    border-bottom: 2px solid var(--void);
+    border-left: 2px solid var(--void);
+    transform: rotate(-45deg);
+  }
+  input[type='radio']:checked::after {
+    content: '';
+    width: 0.4em;
+    height: 0.4em;
+    border-radius: 9999px;
+    background: var(--void);
+  }
+
+  select option {
+    background: #081622;
+    color: var(--text);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(92 225 255 / 0.18);
+    border-radius: 99px;
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(92 225 255 / 0.35);
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* Display titles: Orbitron, uppercase; the key words glow cyan. */
+  .hud-title {
+    font-family: var(--font-display);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Glowing HUD text (was a gradient; Admin uses a cyan glow). */
+  .text-gradient {
+    color: var(--hud);
+    text-shadow: 0 0 22px rgb(92 225 255 / 0.55);
+  }
+
+  /* Small uppercase mono label, as in Admin ("API ONLINE", "WORKING NOW"). */
+  .hud-label {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  /* A thin line that fades out, under titles. */
+  .hud-rule {
+    height: 1px;
+    background: linear-gradient(90deg, var(--hud), rgb(92 225 255 / 0.12) 40%, transparent);
+  }
+
+  /* Glass panel (tiles, fields, chips). */
+  .glass {
+    background: linear-gradient(160deg, rgb(19 56 80 / 0.5), rgb(7 19 30 / 0.78));
+    border: 1px solid var(--line);
+    box-shadow: inset 0 1px 0 rgb(127 233 255 / 0.07);
+    backdrop-filter: blur(8px);
+  }
+
+  /* Admin's panel: glass with targeting brackets on its four corners. */
+  .hud-panel {
+    position: relative;
+    border: 1px solid var(--line);
+    background: linear-gradient(160deg, rgb(19 56 80 / 0.5), rgb(7 19 30 / 0.78));
+    box-shadow:
+      inset 0 1px 0 rgb(127 233 255 / 0.07),
+      0 18px 50px -28px rgb(92 225 255 / 0.25);
+    backdrop-filter: blur(8px);
+  }
+  .hud-panel::before {
+    --c: rgb(92 225 255 / 0.85);
+    content: '';
+    position: absolute;
+    inset: -1px;
+    z-index: 1;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+      linear-gradient(var(--c), var(--c)) top left / 14px 1px,
+      linear-gradient(var(--c), var(--c)) top left / 1px 14px,
+      linear-gradient(var(--c), var(--c)) top right / 14px 1px,
+      linear-gradient(var(--c), var(--c)) top right / 1px 14px,
+      linear-gradient(var(--c), var(--c)) bottom left / 14px 1px,
+      linear-gradient(var(--c), var(--c)) bottom left / 1px 14px,
+      linear-gradient(var(--c), var(--c)) bottom right / 14px 1px,
+      linear-gradient(var(--c), var(--c)) bottom right / 1px 14px;
+    background-repeat: no-repeat;
+  }
+
+  /* Neon outline for focus and the active item. */
+  .glow {
+    box-shadow:
+      0 0 0 1px rgb(92 225 255 / 0.6),
+      0 0 22px -4px rgb(92 225 255 / 0.55);
+  }
+
+  /* Admin's primary button: solid cyan with a glow. */
+  .hud-button {
+    background: var(--hud);
+    color: var(--void);
+    box-shadow: 0 0 18px rgb(92 225 255 / 0.4);
+    transition:
+      box-shadow 0.15s,
+      background-color 0.15s;
+  }
+  .hud-button:hover {
+    background: #ecfcff;
+    box-shadow: 0 0 26px rgb(92 225 255 / 0.65);
+  }
+
+  /* Page background: void, a cyan glow top-right and a faint amber one bottom-left (no grid). */
+  .aurora {
+    position: relative;
+    background:
+      radial-gradient(70rem 40rem at 85% -10%, rgb(92 225 255 / 0.13), transparent 70%),
+      radial-gradient(50rem 34rem at 0% 110%, rgb(255 180 84 / 0.05), transparent 70%), var(--void);
+    background-attachment: fixed;
+  }
+  .aurora > * {
+    position: relative;
+  }
+
+  @keyframes hud-pulse {
+    0%,
+    100% {
+      opacity: 0.72;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  .hud-pulse {
+    animation: hud-pulse 3.2s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-pulse {
+    animation: none;
+  }
+}

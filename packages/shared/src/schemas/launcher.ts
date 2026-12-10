@@ -55,6 +55,9 @@ export const muvanceTools: MuvanceTool[] = [
   { id: 'website', name: 'Website', description: 'muvance.com', icon: 'website', access: null },
 ];
 
+/** The Muvance extension for Chrome. Its ID comes from the key in apps/extension's manifest. */
+export const muvanceExtensionId = 'efigbghoojbhpppclbhkcljgfigfbhig';
+
 /** A Muvance tool as the browser gets it: with its address. */
 export interface LauncherAppDto {
   id: string;
