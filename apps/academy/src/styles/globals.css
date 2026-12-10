@@ -1,0 +1,189 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* The same calm palette as the other Muvance apps, plus a dark one for watching at night. */
+:root {
+  color-scheme: light;
+  --canvas: #f4f4f2;
+  --surface: #ffffff;
+  --sunken: #ebeae6;
+  --line: #e1e0db;
+  --ink: #121212;
+  --muted: #666663;
+  --accent: #2f5bff;
+  --accent-soft: #e8edff;
+  --accent-ink: #2443c4;
+  --danger: #c9302c;
+  --danger-soft: #fdeceb;
+  --good: #16794c;
+  --good-soft: #e3f5ec;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0f0f11;
+  --surface: #18181b;
+  --sunken: #232327;
+  --line: #2c2c31;
+  --ink: #f3f3f1;
+  --muted: #a0a0a5;
+  --accent: #5b7dff;
+  --accent-soft: #1c2548;
+  --accent-ink: #b0c1ff;
+  --danger: #ff7b74;
+  --danger-soft: #3a1c1b;
+  --good: #5fd3a0;
+  --good-soft: #14321f;
+}
+
+@theme inline {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Sora', 'Inter', ui-sans-serif, sans-serif;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+
+  --animate-fade-in: fade-in 0.2s ease-out both;
+  --animate-pop: pop 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-sheet-up: sheet-up 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-sheet-left: sheet-left 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-bump: bump 0.5s ease-out both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      scale: 0.97;
+      translate: 0 -4px;
+    }
+  }
+  @keyframes sheet-up {
+    from {
+      translate: 0 100%;
+    }
+  }
+  @keyframes sheet-left {
+    from {
+      translate: 100% 0;
+    }
+  }
+  /* The play/pause symbol that flashes over the video. */
+  @keyframes bump {
+    from {
+      opacity: 0.9;
+      scale: 0.85;
+    }
+    to {
+      opacity: 0;
+      scale: 1.25;
+    }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  button:not(:disabled),
+  [role='button'] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: rgb(47 91 255 / 0.22);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+
+  .field {
+    @apply w-full rounded-xl bg-canvas px-3.5 py-2.5 text-sm ring-1 ring-line transition outline-none placeholder:text-muted/70 focus:bg-surface focus:ring-2 focus:ring-accent;
+  }
+
+  /* Articles and lesson descriptions. */
+  .prose-academy {
+    @apply text-[15px] leading-7 text-ink/90;
+  }
+  .prose-academy > * + * {
+    margin-top: 0.9em;
+  }
+  .prose-academy :is(h2, h3, h4) {
+    @apply font-display font-semibold tracking-tight text-ink;
+    margin-top: 1.5em;
+  }
+  .prose-academy h2 {
+    @apply text-2xl;
+  }
+  .prose-academy h3 {
+    @apply text-xl;
+  }
+  .prose-academy h4 {
+    @apply text-base;
+  }
+  .prose-academy a {
+    @apply text-accent-ink underline underline-offset-2;
+  }
+  .prose-academy ul {
+    @apply list-disc pl-5;
+  }
+  .prose-academy ol {
+    @apply list-decimal pl-5;
+  }
+  .prose-academy blockquote {
+    @apply border-l-2 border-accent pl-4 text-muted;
+  }
+  .prose-academy code {
+    @apply rounded bg-sunken px-1.5 py-0.5 text-[0.88em];
+  }
+  .prose-academy pre {
+    @apply overflow-x-auto rounded-xl bg-sunken p-4 text-[13px] leading-6;
+  }
+  .prose-academy pre code {
+    @apply bg-transparent p-0;
+  }
+  .prose-academy hr {
+    @apply border-line;
+  }
+}

@@ -96,7 +96,7 @@ describe('Muvance Browser sign-in', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(200);
     const ids = res.body.map((a: { id: string }) => a.id);
-    expect(ids).toEqual(['mail', 'chat', 'todo', 'accounts', 'website']);
+    expect(ids).toEqual(['mail', 'chat', 'todo', 'academy', 'accounts', 'website']);
     expect(res.body[0]).toMatchObject({ name: 'Mail', icon: 'mail' });
     expect(res.body[0].url).toMatch(/^https?:\/\//);
     expect((await request(app).get('/api/auth/browser/apps')).status).toBe(401);

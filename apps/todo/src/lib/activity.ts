@@ -116,8 +116,10 @@ export function useActivity(from: string, to: string, userId: string | null) {
       try {
         const res = await fetch(`/api/todo/activity?${q}`, { credentials: 'include' });
         if (!res.ok) {
-          const body = (await res.json().catch(() => null)) as { error?: string } | null;
-          throw new Error(body?.error ?? 'Could not load the activity');
+          const body = (await res.json().catch(() => null)) as {
+            error?: { message?: string };
+          } | null;
+          throw new Error(body?.error?.message ?? 'Could not load the activity');
         }
         const data = (await res.json()) as TodoActivityDto;
         remember(q, data);

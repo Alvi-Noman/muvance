@@ -8,6 +8,10 @@ import {
 import { env } from '@/config/env';
 import { logger } from '@/lib/logger';
 import type {
+  AcademyCourseDoc,
+  AcademyFileDoc,
+  AcademyNoteDoc,
+  AcademyProgressDoc,
   ActivityDoc,
   FollowUpDoc,
   ApplicationDoc,
@@ -134,6 +138,10 @@ export const collections = {
   todoBoards: () => getDb().collection<TodoBoardDoc>('todoBoards'),
   todoItems: () => getDb().collection<TodoItemDoc>('todoItems'),
   todoPushSubscriptions: () => getDb().collection<TodoPushSubscriptionDoc>('todoPushSubscriptions'),
+  academyCourses: () => getDb().collection<AcademyCourseDoc>('academyCourses'),
+  academyFiles: () => getDb().collection<AcademyFileDoc>('academyFiles'),
+  academyProgress: () => getDb().collection<AcademyProgressDoc>('academyProgress'),
+  academyNotes: () => getDb().collection<AcademyNoteDoc>('academyNotes'),
   workSegments: () => getDb().collection<WorkSegmentDoc>('workSegments'),
   workAlerts: () => getDb().collection<WorkAlertDoc>('workAlerts'),
   monitoringConfig: () => getDb().collection<MonitoringConfigDoc>('monitoringConfig'),
@@ -413,6 +421,15 @@ async function ensureIndexes(database: Db) {
     database.collection('todoItems').createIndex({ ownerId: 1, doneLog: 1 }),
     database.collection('todoPushSubscriptions').createIndex({ endpoint: 1 }, { unique: true }),
     database.collection('todoPushSubscriptions').createIndex({ userId: 1 }),
+    database.collection('academyCourses').createIndex({ status: 1, publishedAt: -1 }),
+    database.collection('academyCourses').createIndex({ fileIds: 1 }),
+    database.collection('academyFiles').createIndex({ createdAt: 1 }),
+    database
+      .collection('academyProgress')
+      .createIndex({ userId: 1, courseId: 1, lessonId: 1 }, { unique: true }),
+    database.collection('academyProgress').createIndex({ courseId: 1 }),
+    database.collection('academyNotes').createIndex({ userId: 1, courseId: 1 }),
+    database.collection('academyNotes').createIndex({ courseId: 1 }),
     database
       .collection('chatLinkPreviews')
       .createIndex({ fetchedAt: 1 }, { expireAfterSeconds: 7 * 86_400 }),

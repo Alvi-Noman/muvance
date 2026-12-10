@@ -39,6 +39,8 @@ apps/mobile/android/app/google-services.json
 /call-recordings/
 /chat-files/
 apps/api/chat-files/
+/academy-files/
+apps/api/academy-files/
 
 # Script Studio (Next.js): build output and the local dev database
 apps/scripts/.next/

@@ -11,6 +11,7 @@ const allowedOrigins = new Set([
   new URL(env.CHAT_URL).origin,
   new URL(env.ACCOUNTS_URL).origin,
   new URL(env.TODO_URL).origin,
+  new URL(env.ACADEMY_URL).origin,
 ]);
 
 const extensionOrigin = `chrome-extension://${muvanceExtensionId}`;

@@ -54,6 +54,9 @@ jobs:
           - image: todo
             file: docker/spa.Dockerfile
             app: todo
+          - image: academy
+            file: docker/spa.Dockerfile
+            app: academy
           - image: scripts
             file: apps/scripts/Dockerfile
             app: ''

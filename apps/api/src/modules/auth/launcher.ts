@@ -12,6 +12,7 @@ function toolUrls(): Record<string, string> {
     meet: env.MEET_URL,
     accounts: env.ACCOUNTS_URL,
     todo: env.TODO_URL,
+    academy: env.ACADEMY_URL,
     website: env.SITE_URL,
   };
 }

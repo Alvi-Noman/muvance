@@ -134,6 +134,21 @@
 	}
 }
 
+# Muvance Academy: the team's courses. Files arrive in 8 MB pieces, and videos play from the API in
+# parts. Fullscreen and picture-in-picture are for the player, and for YouTube and Vimeo lessons.
+{$ACADEMY_ADDRESS} {
+	import security_headers
+	header X-Robots-Tag "noindex, nofollow"
+	request_body {
+		max_size 10MB
+	}
+	import api
+	handle {
+		encode zstd gzip
+		reverse_proxy academy:80
+	}
+}
+
 # Muvance Script Studio: hook testing and video scripts (its own app and API). Generations stream
 # line by line, so responses are passed through as they arrive and only the rest is compressed.
 {$SCRIPTS_ADDRESS} {

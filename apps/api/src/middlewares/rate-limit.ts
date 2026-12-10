@@ -36,6 +36,16 @@ export const apiLimiter = rateLimit({
   skip: () => isTest,
 });
 
+/** Academy: playing a video asks for many pieces, and a whole office may share one address. */
+export const academyLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: 3000,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message,
+  skip: () => isTest,
+});
+
 /** Stops spam on the website's invest and training forms: 10 per hour per IP. */
 export const applicationLimiter = rateLimit({
   windowMs: 60 * 60_000,

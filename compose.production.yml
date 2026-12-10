@@ -24,6 +24,7 @@ services:
       ACCOUNTS_ADDRESS: accounts.${SITE_DOMAIN}
       SCRIPTS_ADDRESS: scripts.${SITE_DOMAIN}
       TODO_ADDRESS: todo.${SITE_DOMAIN}
+      ACADEMY_ADDRESS: academy.${SITE_DOMAIN}
       SITE_URL: https://${SITE_DOMAIN}
     ports:
       - '80:80'
@@ -52,6 +53,8 @@ services:
       accounts:
         condition: service_healthy
       todo:
+        condition: service_healthy
+      academy:
         condition: service_healthy
     restart: unless-stopped
     logging: *logging
@@ -83,13 +86,16 @@ services:
       MEET_URL: https://meet.${SITE_DOMAIN}
       CHAT_URL: https://chat.${SITE_DOMAIN}
       TODO_URL: https://todo.${SITE_DOMAIN}
+      ACADEMY_URL: https://academy.${SITE_DOMAIN}
+      # Course videos, audio and documents.
+      ACADEMY_FILES_DIR: /academy-files
       # Files shared in chat.
       CHAT_FILES_DIR: /chat-files
       LIVEKIT_URL: http://livekit:7880
       # Call recordings: the recorder writes to /out, the API reads the same folder here.
       CALL_RECORDINGS_DIR: /recordings
       EGRESS_OUTPUT_DIR: /out
-      CORS_ORIGIN: https://${SITE_DOMAIN},https://${ADMIN_DOMAIN},https://meet.${SITE_DOMAIN},https://chat.${SITE_DOMAIN},https://accounts.${SITE_DOMAIN},https://todo.${SITE_DOMAIN}
+      CORS_ORIGIN: https://${SITE_DOMAIN},https://${ADMIN_DOMAIN},https://meet.${SITE_DOMAIN},https://chat.${SITE_DOMAIN},https://accounts.${SITE_DOMAIN},https://todo.${SITE_DOMAIN},https://academy.${SITE_DOMAIN}
       # Team email: the API writes the mail server's accounts files here.
       MAIL_DOMAIN: ${SITE_DOMAIN}
       MAIL_HOST: mail.${SITE_DOMAIN}
@@ -98,6 +104,7 @@ services:
       - ./call-recordings:/recordings
       - ./mail/config:/mail-config
       - ./chat-files:/chat-files
+      - ./academy-files:/academy-files
     restart: unless-stopped
     logging: *logging
 
@@ -138,6 +145,12 @@ services:
   # Muvance To-do (todo.<site domain>): client to-dos and reminders, works offline. Talks only to the API.
   todo:
     image: ${IMAGE_PREFIX}/muvance-todo:${IMAGE_TAG:-prod}
+    restart: unless-stopped
+    logging: *logging
+
+  # Muvance Academy (academy.<site domain>): the team's courses. Talks only to the API.
+  academy:
+    image: ${IMAGE_PREFIX}/muvance-academy:${IMAGE_TAG:-prod}
     restart: unless-stopped
     logging: *logging
 

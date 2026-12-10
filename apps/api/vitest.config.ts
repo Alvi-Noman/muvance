@@ -14,6 +14,10 @@ export default defineConfig({
       CHAT_FILES_DIR: fileURLToPath(
         new URL('./node_modules/.cache/test-chat-files', import.meta.url),
       ),
+      ACADEMY_FILES_DIR: fileURLToPath(
+        new URL('./node_modules/.cache/test-academy-files', import.meta.url),
+      ),
+      ACADEMY_MIN_FREE_GB: '0',
       // Where the mail tests write the mail server's account files.
       MAIL_CONFIG_DIR: fileURLToPath(
         new URL('./node_modules/.cache/test-mail-config', import.meta.url),

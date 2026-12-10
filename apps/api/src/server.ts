@@ -12,6 +12,7 @@ import { callRecordingsService } from './modules/meet/call-recordings.service';
 import { monitoringService } from './modules/monitoring/monitoring.service';
 import { followUpsService } from '@/modules/followups/followups.service';
 import { todoService } from './modules/todo/todo.service';
+import { academyService } from './modules/academy/academy.service';
 import { recordingsService } from './modules/recordings/recordings.service';
 
 async function main() {
@@ -90,6 +91,14 @@ async function main() {
       void chatAlerts
         .cleanUpFiles()
         .catch((error: unknown) => logger.warn({ err: error }, 'Chat file clean-up failed')),
+    60 * 60_000,
+  ).unref();
+  // Hourly: delete Academy uploads that no course uses.
+  setInterval(
+    () =>
+      void academyService
+        .cleanUpFiles()
+        .catch((error: unknown) => logger.warn({ err: error }, 'Academy file clean-up failed')),
     60 * 60_000,
   ).unref();
 

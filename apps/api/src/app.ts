@@ -7,7 +7,7 @@ import { env, isTest } from '@/config/env';
 import { logger } from '@/lib/logger';
 import { errorHandler } from '@/middlewares/error-handler';
 import { notFound } from '@/middlewares/not-found';
-import { apiLimiter } from '@/middlewares/rate-limit';
+import { academyLimiter, apiLimiter } from '@/middlewares/rate-limit';
 import { sameOrigin } from '@/middlewares/same-origin';
 import { apiRouter } from '@/routes';
 
@@ -25,6 +25,8 @@ export function createApp() {
   const bigJson = express.json({ limit: '40mb' });
   // Profile pictures arrive as small images (resized in the browser), under 1 MB.
   const pictureJson = express.json({ limit: '1mb' });
+  // An Academy course is saved whole: its articles and descriptions add up.
+  const courseJson = express.json({ limit: '5mb' });
   app.use((req, res, next) => {
     // Chat file uploads are the raw file (read by their own route).
     if (/^\/api\/chat\/spaces\/[^/]+\/files$/.test(req.path)) return next();
@@ -37,13 +39,18 @@ export function createApp() {
     ) {
       return pictureJson(req, res, next);
     }
+    if (req.path.startsWith('/api/academy/courses')) return courseJson(req, res, next);
     return json(req, res, next);
   });
   app.use(cookieParser());
   if (!isTest) app.use(pinoHttp({ logger }));
   // Chat has its own, roomier limit (a whole office may share one address).
   const limiter: express.RequestHandler = (req, res, next) =>
-    req.path.startsWith('/chat/') ? next() : apiLimiter(req, res, next);
+    req.path.startsWith('/chat/')
+      ? next()
+      : req.path.startsWith('/academy/')
+        ? academyLimiter(req, res, next)
+        : apiLimiter(req, res, next);
   app.use('/api', limiter, sameOrigin, apiRouter);
 
   app.use(notFound);

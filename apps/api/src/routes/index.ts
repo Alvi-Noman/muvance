@@ -26,6 +26,7 @@ import { followUpsRouter } from '@/modules/followups/followups.routes';
 import { settingsRouter } from '@/modules/settings/settings.routes';
 import { teamRouter } from '@/modules/team/team.routes';
 import { todoRouter } from '@/modules/todo/todo.routes';
+import { academyRouter } from '@/modules/academy/academy.routes';
 
 export const apiRouter = Router();
 
@@ -51,6 +52,8 @@ apiRouter.use('/webmail', webmailRouter);
 apiRouter.use('/chat', chatRouter);
 // Muvance To-do (todo.muvance.com): every Muvance account.
 apiRouter.use('/todo', requireAuth, todoRouter);
+// Muvance Academy (academy.muvance.com): every Muvance account; managers make the courses.
+apiRouter.use('/academy', requireAuth, academyRouter);
 
 // Admin CRM: Muvance accounts with the Admin CRM; each route also checks role permissions.
 const admin = [requireAuth, requireApp('admin')];

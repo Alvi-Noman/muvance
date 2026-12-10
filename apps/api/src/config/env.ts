@@ -106,6 +106,12 @@ const envSchema = z.object({
   CHAT_URL: z.url().default('http://localhost:5177'),
   /** Public URL of Muvance To-do (todo.muvance.com). */
   TODO_URL: z.url().default('http://localhost:5179'),
+  /** Public URL of Muvance Academy (academy.muvance.com). */
+  ACADEMY_URL: z.url().default('http://localhost:5180'),
+  /** Where course videos, audio and documents are kept. */
+  ACADEMY_FILES_DIR: z.string().min(1).default('./academy-files'),
+  /** Uploads are refused when they'd leave the disk with less free space than this. */
+  ACADEMY_MIN_FREE_GB: z.coerce.number().min(0).default(5),
   /** Where files shared in chat are kept. */
   CHAT_FILES_DIR: z.string().min(1).default('./chat-files'),
   CHAT_SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(60),

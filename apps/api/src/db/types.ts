@@ -1,5 +1,7 @@
 import type { Binary, ObjectId } from 'mongodb';
 import type {
+  AcademyCourseInput,
+  AcademyCourseStatus,
   CallOutcome,
   FollowUpChannel,
   FollowUpStatus,
@@ -728,4 +730,53 @@ export interface TodoPushSubscriptionDoc {
   keys: { p256dh: string; auth: string };
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** A Muvance Academy course, with its sections and lessons. */
+export interface AcademyCourseDoc extends AcademyCourseInput {
+  _id: ObjectId;
+  /** Every file it uses (worked out on save): who may open a file, and what can be deleted. */
+  fileIds: ObjectId[];
+  /** Goes up with every save. */
+  rev: number;
+  status: AcademyCourseStatus;
+  publishedAt: Date | null;
+  createdBy: ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A course file, stored on disk at ACADEMY_FILES_DIR/<id>. */
+export interface AcademyFileDoc {
+  _id: ObjectId;
+  courseId: ObjectId;
+  uploaderId: ObjectId;
+  name: string;
+  size: number;
+  contentType: string;
+  durationSec: number | null;
+  peaks: number[] | null;
+  /** Bytes stored so far (files arrive in pieces). */
+  received: number;
+  createdAt: Date;
+}
+
+/** How far someone is in a lesson. */
+export interface AcademyProgressDoc {
+  userId: ObjectId;
+  courseId: ObjectId;
+  lessonId: string;
+  position: number;
+  completedAt: Date | null;
+  updatedAt: Date;
+}
+
+export interface AcademyNoteDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  courseId: ObjectId;
+  lessonId: string;
+  text: string;
+  at: number | null;
+  createdAt: Date;
 }

@@ -14,3 +14,4 @@ export * from './schemas/monitoring';
 export * from './schemas/launcher';
 export * from './schemas/guideline';
 export * from './schemas/todo';
+export * from './schemas/academy';

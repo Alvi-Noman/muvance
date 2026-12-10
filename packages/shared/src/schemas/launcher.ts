@@ -46,6 +46,13 @@ export const muvanceTools: MuvanceTool[] = [
     access: null,
   },
   {
+    id: 'academy',
+    name: 'Academy',
+    description: 'Courses and training',
+    icon: 'app',
+    access: null,
+  },
+  {
     id: 'accounts',
     name: 'Account',
     description: 'Your Muvance account',
