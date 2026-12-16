@@ -1,13 +1,24 @@
 import { useMemo, useRef } from 'react';
-import { ArrowLeft, CalendarCheck, Clock, FileText, MousePointerClick, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Ban,
+  CalendarCheck,
+  Clock,
+  FileText,
+  Keyboard,
+  MousePointerClick,
+  Trash2,
+} from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
+import type { UnfinishedField } from '@muvance/shared';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { EmptyState, PageLoader, Spinner } from '@/components/ui/misc';
 import { Can } from '@/features/auth/RequireAuth';
 import { ApiClientError, errorMessage } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
+import { FIELD_LABELS } from '@/features/unfinished/field-labels';
 import { DeviceLabel, SourceBadge } from './RecordingRow';
 import { ReplayPlayer, type PlayerControls } from './ReplayPlayer';
 import {
@@ -29,7 +40,10 @@ function momentsOf(events: RecordingEvent[]): Moment[] {
   const moments: Moment[] = [];
   for (const e of events) {
     if (e.type !== CUSTOM) continue;
-    const { tag, payload } = e.data as { tag: string; payload: { path?: string } };
+    const { tag, payload } = e.data as {
+      tag: string;
+      payload: { path?: string; field?: UnfinishedField; value?: string };
+    };
     const offset = Math.max(0, e.timestamp - start);
     if (tag === 'page' && payload.path) {
       // Each reload also repeats the current page: list it once.
@@ -38,6 +52,11 @@ function momentsOf(events: RecordingEvent[]): Moment[] {
       }
     } else if (tag === 'picked-time') {
       moments.push({ offset, label: 'Picked a time', icon: MousePointerClick });
+    } else if (tag === 'typed' && payload.field) {
+      const label = `${FIELD_LABELS[payload.field]}: ${payload.value || '(emptied)'}`;
+      moments.push({ offset, label, icon: Keyboard });
+    } else if (tag === 'not-eligible') {
+      moments.push({ offset, label: 'Turned away: changed a low sales answer', icon: Ban });
     } else if (tag === 'booked') {
       moments.push({ offset, label: 'Booked a call', icon: CalendarCheck });
     }
@@ -173,7 +192,7 @@ export function RecordingPage() {
                       {formatDuration(m.offset)}
                     </span>
                     <m.icon className="size-4 shrink-0 text-hud" aria-hidden />
-                    <span className="text-neutral-800">{m.label}</span>
+                    <span className="min-w-0 break-words text-neutral-800">{m.label}</span>
                   </button>
                 </li>
               ))}

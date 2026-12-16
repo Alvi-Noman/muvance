@@ -1,18 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { env } from '@/config/env';
-import { currentRecordingIds } from '@/lib/session-recorder';
+import { currentRecordingIds, markRecording } from '@/lib/session-recorder';
+import { clearDraft, getDraft, noteTyped } from '../lib/draft';
 
-/** Same check as the form's phone field. */
-const PHONE = /^\+?[\d\s\-().]{7,20}$/;
 const SAVE_AFTER_MS = 1200;
 
 /**
- * Saves what someone types into the booking form as they go (once the phone number looks
- * real), so the team can follow up if they never press Book. Booking takes them off the list.
+ * Saves what someone types into the booking form as they go, including answers they change, so
+ * the team can follow up if they never press Book. Booking takes them off the list.
  */
 export function useUnfinishedBooking(slot: string | undefined, timeZone: string) {
-  const id = useRef(typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : null);
-  const pending = useRef<object | null>(null);
+  /** Values typed but not saved yet. */
+  const pending = useRef<Record<string, string> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const context = useRef({ slot, timeZone });
   useEffect(() => {
@@ -21,13 +20,23 @@ export function useUnfinishedBooking(slot: string | undefined, timeZone: string)
 
   const send = (leaving = false) => {
     clearTimeout(timer.current);
-    const body = pending.current;
+    if (!pending.current) return;
+    noteTyped(pending.current);
     pending.current = null;
-    if (!body) return;
+    const { id, values, history, attempted } = getDraft();
+    if (!id || !history.length) return;
     void fetch(`${env.API_URL}/booking-drafts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        ...values,
+        id,
+        history,
+        attempted,
+        startsAt: context.current.slot,
+        timeZone: context.current.timeZone,
+        ...currentRecordingIds(),
+      }),
       keepalive: leaving,
     }).catch(() => {});
   };
@@ -49,21 +58,27 @@ export function useUnfinishedBooking(slot: string | undefined, timeZone: string)
 
   return {
     onChange(values: Record<string, string>) {
-      if (!id.current || !PHONE.test(values.phone?.trim() ?? '')) return;
-      pending.current = {
-        ...values,
-        id: id.current,
-        startsAt: context.current.slot,
-        timeZone: context.current.timeZone,
-        ...currentRecordingIds(),
-      };
+      pending.current = values;
       clearTimeout(timer.current);
       timer.current = setTimeout(() => send(), SAVE_AFTER_MS);
     },
-    /** They pressed Book: nothing left to save. */
-    cancel() {
+    /** They left a field, or pressed Book ("all"). */
+    onFieldDone(values: Record<string, string>, field: string) {
+      const finished = noteTyped(values, field);
+      for (const { field: name, value } of finished) markRecording('typed', { field: name, value });
+      if (finished.length || field === 'all') pending.current = values;
+      // Pressing Book saves only if the booking doesn't go through (see `save`).
+      if (field !== 'all') send();
+    },
+    /** Save now: they pressed Book but it didn't go through. */
+    save: () => send(),
+    /** A booking is being made: hold the timed save. */
+    hold: () => clearTimeout(timer.current),
+    /** Booked: nothing left to save. */
+    finish() {
       clearTimeout(timer.current);
       pending.current = null;
+      clearDraft();
     },
   };
 }

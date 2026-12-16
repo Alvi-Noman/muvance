@@ -1,4 +1,5 @@
 export * from './schemas/booking';
+export * from './schemas/qualify';
 export * from './schemas/crm';
 export * from './schemas/health';
 export * from './types/api';

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SALES_MINIMUM_NOTICE, salesVerdict } from './qualify';
 import { metaEventIdSchema } from './tracking';
 
 /**
@@ -18,6 +19,17 @@ export function isWebsite(value: string) {
   return v.length <= 200 && WEBSITE_PATTERN.test(v);
 }
 
+const SOCIAL_HOST =
+  /^(?:https?:\/\/)?(?:[a-z\d-]+\.)*(?:facebook\.com|fb\.(?:com|me|watch)|m\.me|instagram\.com|tiktok\.com|youtube\.com|youtu\.be|wa\.me|whatsapp\.com|linktr\.ee)(?:[/?#:]|$)/i;
+
+/** True for their own site; false for a Facebook page or other social link, "no", or anything else. */
+export const hasOwnWebsite = (value: string) => isWebsite(value) && !SOCIAL_HOST.test(value.trim());
+
+const PHONE_PATTERN = /^\+?[\d\s\-().]{7,20}$/;
+
+/** True when it looks like a number that can be called. */
+export const isPhone = (value: string) => PHONE_PATTERN.test(value.trim());
+
 /**
  * Monthly sales are always in taka (the form shows "Taka" fixed in the field), so add it
  * unless they already wrote a currency: "50 lac" -> "50 lac Taka", "50,00,000 tk" unchanged.
@@ -34,10 +46,7 @@ export const WEBSITE_ERROR =
 /** Contact details collected after a time slot is chosen. */
 export const bookingDetailsSchema = z.object({
   name: z.string().trim().min(1, 'Please enter your name').max(100),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[\d\s\-().]{7,20}$/, 'Please enter a valid phone number'),
+  phone: z.string().trim().regex(PHONE_PATTERN, 'Please enter a valid phone number'),
   businessName: z.string().trim().min(1, 'Please enter your business name').max(150),
   website: z
     .string()
@@ -51,6 +60,15 @@ export const bookingDetailsSchema = z.object({
     .trim()
     .min(1, 'Please enter your average monthly sales')
     .max(100)
+    .superRefine((value, ctx) => {
+      if (!value) return;
+      const verdict = salesVerdict(value);
+      if (verdict === 'unclear') {
+        ctx.addIssue('Please write the full amount, e.g. 50 lac or 50,00,000');
+      } else if (verdict === 'low') {
+        ctx.addIssue(SALES_MINIMUM_NOTICE);
+      }
+    })
     .transform(withTaka),
   message: z.string().trim().max(2000).optional(),
 });

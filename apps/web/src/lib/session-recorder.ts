@@ -173,7 +173,9 @@ export async function startRecording() {
     inlineStylesheet: true,
     recordCanvas: false,
     collectFonts: false,
-    sampling: { mousemove: 50, scroll: 150, media: 800, input: 'last' },
+    // Typing is recorded as it happens: input 'last' would only catch a field once they leave
+    // it, missing whatever they typed just before closing the page.
+    sampling: { mousemove: 50, scroll: 150, media: 800 },
   });
 
   // Count the visit straight away (for the dashboard's visitor chart). The recording
@@ -189,7 +191,8 @@ export async function startRecording() {
     flush();
   }, FLUSH_EVERY_MS);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flush();
+    // On phones this is often the last chance to send anything.
+    if (document.visibilityState === 'hidden') flush(true);
   });
   window.addEventListener('pagehide', () => flush(true));
 }

@@ -29,6 +29,7 @@ import type {
   TodoPriority,
   TodoRepeat,
   TodoSubtask,
+  TypedEntry,
   UserStatus,
   WorkState,
 } from '@muvance/shared';
@@ -262,9 +263,10 @@ export interface RecordingChunkDoc {
   expiresAt: Date;
 }
 
-/** A booking form someone started filling in (with a valid phone) but hadn't sent yet. */
+/** A booking form someone started filling in but hadn't sent yet. */
 export interface UnfinishedBookingDoc {
   _id: string;
+  /** Empty until they've typed a full phone number. */
   phoneKey: string;
   name: string;
   phone: string;
@@ -276,6 +278,11 @@ export interface UnfinishedBookingDoc {
   timeZone: string | null;
   visitorId: string | null;
   recordingId: string | null;
+  /** The next three are missing on entries saved before 2026-12-16. */
+  history?: TypedEntry[];
+  attempted?: boolean;
+  /** The first monthly sales answer at or under the minimum. While set, they can't book. */
+  lowSales?: string | null;
   /** open: still on the list. booked: they booked after all. added: the team made it a lead. */
   status: 'open' | 'booked' | 'added';
   leadId: ObjectId | null;

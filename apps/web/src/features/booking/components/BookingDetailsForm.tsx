@@ -1,10 +1,17 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, LoaderCircle } from 'lucide-react';
 import { motion } from 'motion/react';
-import { bookingDetailsSchema, type BookingDetails } from '@muvance/shared';
+import {
+  bookingDetailsSchema,
+  NOT_ELIGIBLE_MESSAGE,
+  SALES_MINIMUM_NOTICE,
+  type BookingDetails,
+} from '@muvance/shared';
 import { Button } from '@/components/ui/Button';
 import { ApiClientError } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { markRecording } from '@/lib/session-recorder';
+import { gaveLowSales, getDraft, markAttempted, markRejected } from '../lib/draft';
 
 type FieldErrors = Partial<Record<keyof BookingDetails, string>>;
 
@@ -58,6 +65,12 @@ const fields: FieldConfig[] = [
 const inputStyles =
   'w-full rounded-xl border border-white/10 bg-white/[0.06] px-4 py-3 text-sm text-white outline-none transition placeholder:text-neutral-500 focus:border-white/40 focus:bg-white/10 focus:ring-4 focus:ring-white/5 aria-[invalid=true]:border-red-400/70 aria-[invalid=true]:bg-red-400/5';
 
+const valuesOf = (form: HTMLFormElement): Record<string, string> =>
+  Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, String(value)]));
+
+const scrollToCenter = (el: HTMLElement | null) =>
+  el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+
 type BookingDetailsFormProps = {
   onSubmit: (details: BookingDetails) => void;
   isPending: boolean;
@@ -66,6 +79,10 @@ type BookingDetailsFormProps = {
   onSlotTaken: () => void;
   /** Called with everything typed so far, on every change. */
   onChange?: (values: Record<string, string>) => void;
+  /** Called when they leave a field, or with "all" when they press Book. */
+  onFieldDone?: (values: Record<string, string>, field: string) => void;
+  /** Called when they pressed Book but something has to be fixed first, or they can't book. */
+  onNotBooked?: () => void;
 };
 
 export function BookingDetailsForm({
@@ -74,15 +91,28 @@ export function BookingDetailsForm({
   error,
   onSlotTaken,
   onChange,
+  onFieldDone,
+  onNotBooked,
 }: BookingDetailsFormProps) {
   const [errors, setErrors] = useState<FieldErrors>({});
+  // Typed earlier in this tab, e.g. before going back to change the time.
+  const [saved] = useState(() => getDraft().values);
+  // The first low sales answer shows a notice, which stays. Raising the answer after that
+  // doesn't get them in: Book then turns them away.
+  const [lowSales, setLowSales] = useState(gaveLowSales);
+  const [turnedAway, setTurnedAway] = useState(() => getDraft().rejected);
+  const notEligible = turnedAway || (error instanceof ApiClientError && error.status === 422);
   const slotTaken = error instanceof ApiClientError && error.status === 409;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values: Record<string, FormDataEntryValue | undefined> = Object.fromEntries(
-      new FormData(event.currentTarget),
-    );
+    if (isPending) return;
+    const typed = valuesOf(event.currentTarget);
+    markAttempted();
+    onFieldDone?.(typed, 'all');
+    const values: Record<string, string | undefined> = { ...typed };
+    const hadLowSales = gaveLowSales();
+    setLowSales(hadLowSales);
     // Only the optional message treats empty as "not provided"; required fields keep ''
     // so they fail with their own friendly message rather than a generic type error.
     if (values.message === '') values.message = undefined;
@@ -95,25 +125,52 @@ export function BookingDetailsForm({
         fieldErrors[key] ??= issue.message;
       }
       setErrors(fieldErrors);
+      onNotBooked?.();
       // Bring the first problem into view (useful on small screens).
       event.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }
 
     setErrors({});
+    if (hadLowSales) {
+      markRejected();
+      markRecording('not-eligible');
+      onNotBooked?.();
+      setTurnedAway(true);
+      return;
+    }
     onSubmit(result.data);
   }
+
+  if (notEligible) {
+    return (
+      <div
+        role="alert"
+        // Much shorter than the form it replaces, so it may be off screen: bring it into view.
+        ref={scrollToCenter}
+        className="flex min-h-72 flex-col items-center justify-center text-center"
+      >
+        <h2 className="text-xl font-semibold tracking-tight">We can&apos;t book this call</h2>
+        <p className="mt-3 max-w-sm text-sm leading-relaxed text-neutral-400">
+          {NOT_ELIGIBLE_MESSAGE}
+        </p>
+      </div>
+    );
+  }
+
+  const errorOf = (name: FieldConfig['name']) =>
+    errors[name] ?? (name === 'monthlySales' && lowSales ? SALES_MINIMUM_NOTICE : undefined);
 
   return (
     <form
       onSubmit={handleSubmit}
-      onChange={(event) =>
-        onChange?.(
-          Object.fromEntries(
-            [...new FormData(event.currentTarget)].map(([key, value]) => [key, String(value)]),
-          ),
-        )
-      }
+      onChange={(event) => onChange?.(valuesOf(event.currentTarget))}
+      onBlur={(event) => {
+        const field = (event.target as HTMLElement).getAttribute('name');
+        if (!field) return;
+        onFieldDone?.(valuesOf(event.currentTarget), field);
+        if (field === 'monthlySales') setLowSales(gaveLowSales());
+      }}
       noValidate
       className="space-y-5"
     >
@@ -133,7 +190,7 @@ export function BookingDetailsForm({
             transition={{ delay: 0.05 + i * 0.04, duration: 0.3 }}
             className={field.wide ? 'sm:col-span-2' : undefined}
           >
-            <Field label={field.label} name={field.name} error={errors[field.name]}>
+            <Field label={field.label} name={field.name} error={errorOf(field.name)}>
               <div className="relative">
                 <input
                   id={field.name}
@@ -144,16 +201,22 @@ export function BookingDetailsForm({
                   spellCheck={field.inputMode === 'url' ? false : undefined}
                   autoComplete={field.autoComplete}
                   placeholder={field.placeholder}
-                  aria-invalid={!!errors[field.name]}
+                  defaultValue={saved[field.name]}
+                  aria-invalid={!!errorOf(field.name)}
                   aria-describedby={
                     [
                       field.suffix && `${field.name}-suffix`,
-                      errors[field.name] && `${field.name}-error`,
+                      errorOf(field.name) && `${field.name}-error`,
                     ]
                       .filter(Boolean)
                       .join(' ') || undefined
                   }
-                  className={cn(inputStyles, field.suffix && 'pr-16')}
+                  className={cn(
+                    inputStyles,
+                    field.suffix && 'pr-16',
+                    errorOf(field.name) === SALES_MINIMUM_NOTICE &&
+                      'aria-[invalid=true]:border-amber-300/60 aria-[invalid=true]:bg-amber-300/5',
+                  )}
                 />
                 {field.suffix && (
                   <span
@@ -179,6 +242,7 @@ export function BookingDetailsForm({
             id="message"
             name="message"
             rows={3}
+            defaultValue={saved.message}
             placeholder="Your goals, current results, what's not working…"
             className={cn(inputStyles, 'resize-none')}
           />
@@ -220,7 +284,7 @@ export function BookingDetailsForm({
         )}
       </Button>
       <p className="text-center text-xs text-neutral-500">
-        No spam, no obligation. We&apos;ll only use your details to arrange the call.
+        We work only with businesses making over 4 lac taka in monthly sales.
       </p>
     </form>
   );
@@ -246,7 +310,14 @@ function Field({ label, name, optional, error, children }: FieldProps) {
       </label>
       {children}
       {error && (
-        <p id={`${name}-error`} className="mt-1.5 text-xs text-red-300">
+        <p
+          id={`${name}-error`}
+          role="status"
+          className={cn(
+            'mt-1.5 text-xs',
+            error === SALES_MINIMUM_NOTICE ? 'text-amber-200' : 'text-red-300',
+          )}
+        >
           {error}
         </p>
       )}

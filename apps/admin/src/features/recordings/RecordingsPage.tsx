@@ -43,7 +43,7 @@ export function RecordingsPage() {
     <>
       <PageHeader
         title="Recordings"
-        description="Replays of what people do on your website. Typed text is hidden."
+        description="Replays of what people do on your website. What they type is shown; passwords are hidden."
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">

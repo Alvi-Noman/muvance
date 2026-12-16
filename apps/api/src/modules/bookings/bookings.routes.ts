@@ -16,6 +16,7 @@ availabilityRouter.get('/', async (_req, res) => {
 
 export const bookingsRouter = Router();
 bookingsRouter.post('/', bookingLimiter, validateBody(createBookingSchema), async (req, res) => {
+  await unfinishedService.assertEligible(req.body);
   const { leadId, booking } = await bookingsService.create(req.body);
   // Not awaited: the visitor shouldn't wait on Meta.
   void metaService.trackBooking(req, req.body);

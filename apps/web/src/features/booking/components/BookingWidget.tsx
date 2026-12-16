@@ -4,11 +4,13 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useNavigate } from 'react-router';
 import type { BookingDetails } from '@muvance/shared';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { ApiClientError } from '@/lib/api-client';
 import { newEventId, trackBooking, trackEvent } from '@/lib/meta-pixel';
 import { markRecording, recordingIds } from '@/lib/session-recorder';
 import { useAvailability, useCreateBooking } from '../hooks/use-booking';
 import { useElementSize } from '../hooks/use-element-size';
 import { useUnfinishedBooking } from '../hooks/use-unfinished-booking';
+import { markRejected } from '../lib/draft';
 import { THANK_YOU_PATH, type ThankYouState } from '../lib/thank-you';
 import { dayKeyOf, detectedTimeZone, groupSlotsByDay } from '../lib/time';
 import { BookingDetailsForm } from './BookingDetailsForm';
@@ -137,7 +139,7 @@ export function BookingWidget() {
 
   const submit = async (details: BookingDetails) => {
     if (!selectedSlot || preparing || createBooking.isPending) return;
-    unfinished.cancel();
+    unfinished.hold();
     // Shared by the Pixel and the API's server copy of the Lead, so Meta counts it once.
     const eventId = newEventId();
     // Links the visitor's recorded visits to the new lead in the admin.
@@ -146,7 +148,12 @@ export function BookingWidget() {
     createBooking.mutate(
       { ...details, startsAt: selectedSlot, timeZone, eventId, ...ids },
       {
+        onError: (error) => {
+          if (error instanceof ApiClientError && error.status === 422) markRejected();
+          unfinished.save();
+        },
         onSuccess: (booking) => {
+          unfinished.finish();
           trackBooking(eventId);
           markRecording('booked');
           void availability.refetch();
@@ -274,6 +281,8 @@ export function BookingWidget() {
                         error={createBooking.error}
                         onSlotTaken={handleSlotTaken}
                         onChange={unfinished.onChange}
+                        onFieldDone={unfinished.onFieldDone}
+                        onNotBooked={unfinished.save}
                       />
                     </div>
                   </StepPane>

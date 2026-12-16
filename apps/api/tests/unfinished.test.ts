@@ -31,8 +31,89 @@ describe('unfinished bookings', () => {
     });
   });
 
-  it('refuses drafts without a real phone number', async () => {
-    expect((await saveDraft({ id: randomUUID(), phone: 'abc' })).status).toBe(400);
+  it('keeps whatever was typed, even without a phone number', async () => {
+    expect((await saveDraft({ id: randomUUID(), phone: '' })).status).toBe(400);
+    const id = randomUUID();
+    expect((await saveDraft({ id, name: 'Nadia', phone: '017' })).status).toBe(204);
+    const { agent } = await signedIn('member');
+    const { body } = await agent.get('/api/unfinished-bookings');
+    expect(body.items[0]).toMatchObject({ name: 'Nadia', phone: '017', existingLead: null });
+    // Nobody to call: can't become a lead.
+    expect((await agent.post(`/api/unfinished-bookings/${id}/add-to-leads`)).status).toBe(400);
+  });
+
+  const sales = (value: string, done = true) => ({
+    field: 'monthlySales',
+    value,
+    at: new Date().toISOString(),
+    done,
+  });
+
+  it('turns away someone who raises their sales after a low answer, and shows both', async () => {
+    const visitorId = randomUUID();
+    const id = randomUUID();
+    await saveDraft({
+      id,
+      visitorId,
+      phone: '01766-000010',
+      website: 'shop.com',
+      monthlySales: '2 lac',
+      history: [sales('2 lac')],
+    });
+    const [slot] = await openSlots();
+    const book = (phone: string, extra = {}) =>
+      request(app)
+        .post('/api/bookings')
+        .send({ ...bookingDetails, phone, startsAt: slot, ...extra });
+    // The same number, or the same browser with another number.
+    expect((await book('01766-000010')).status).toBe(422);
+    expect((await book('01766-000011', { visitorId })).status).toBe(422);
+
+    const { agent } = await signedIn('member');
+    const { body } = await agent.get('/api/unfinished-bookings');
+    expect(body.items[0]).toMatchObject({ lowSales: true, noWebsite: false, attempted: true });
+    expect(body.items[0].history.map((h: { value: string }) => h.value)).toEqual([
+      '2 lac',
+      '50 lac taka',
+      '50 lac taka',
+    ]);
+    // The team can let them through by taking them off the list.
+    await agent.delete(`/api/unfinished-bookings/${id}`);
+    expect((await book('01766-000010')).status).toBe(201);
+  });
+
+  it('refuses low sales outright, but not a pause while typing a bigger number', async () => {
+    const slot = (await openSlots()).at(-1);
+    const book = (monthlySales: string) =>
+      request(app)
+        .post('/api/bookings')
+        .send({ ...bookingDetails, phone: '01766-000012', monthlySales, startsAt: slot });
+    expect((await book('4 lac')).status).toBe(400);
+    await saveDraft({
+      id: randomUUID(),
+      phone: '01766-000012',
+      monthlySales: '50,00,000',
+      history: [sales('50,000', false), sales('50,00,000')],
+    });
+    expect((await book('50,00,000')).status).toBe(201);
+  });
+
+  it('marks people without a website of their own', async () => {
+    const add = (name: string, fields: object) =>
+      saveDraft({ id: randomUUID(), name, phone: '01766-000013', ...fields });
+    await add('none', { website: 'no website' });
+    await add('facebook', { website: 'facebook.com/shop' });
+    await add('skipped', { monthlySales: '9 lac' });
+    await add('not there yet', {});
+    await add('has one', { website: 'shop.com' });
+    const { agent } = await signedIn('viewer');
+    const { body } = await agent.get('/api/unfinished-bookings');
+    const marked = body.items.filter((i: { noWebsite: boolean }) => i.noWebsite);
+    expect(marked.map((i: { name: string }) => i.name).sort()).toEqual([
+      'facebook',
+      'none',
+      'skipped',
+    ]);
   });
 
   it('drops off the list when the person books after all', async () => {
