@@ -9,15 +9,47 @@ export const NOT_ELIGIBLE_MESSAGE =
 /** unclear: no usable amount, e.g. "50" (lac? thousand?) or "depends". */
 export type SalesVerdict = 'ok' | 'low' | 'unclear';
 
+// Units as people spell them, slips included ("lackh", "core").
+const CRORE = 'crores?|corers?|cores?|cror|cr|koti';
+const MILLION = 'millions?|mil|mn|m';
+const LAC = "lac'?s?|la+kh?'?s?|lackh?s?|lax|lk|l";
+const THOUSAND = 'thousands?|thousends?|thousnds?|ha[jz]a+r|k';
 const UNITS: [RegExp, number][] = [
-  [/^(?:crores?|cr|koti|কোটি)$/, 1e7],
-  [/^(?:millions?|mil|mn|m)$/, 1e6],
-  [/^(?:lacs?|lakhs?|laks?|lacks?|lk|l|লাখ|লক্ষ)$/, 1e5],
-  [/^(?:thousands?|hajar|hazar|k|হাজার)$/, 1e3],
+  [new RegExp(`^(?:${CRORE}|কোটি)$`), 1e7],
+  [new RegExp(`^(?:${MILLION})$`), 1e6],
+  [new RegExp(`^(?:${LAC}|লাখ|লক্ষ|লাক)$`), 1e5],
+  [new RegExp(`^(?:${THOUSAND}|হাজার)$`), 1e3],
 ];
-const AMOUNT =
-  /(\d+(?:\.\d+)?)\s*(?:(crores?|cr|koti|millions?|mil|mn|m|lacs?|lakhs?|laks?|lacks?|lk|l|thousands?|hajar|hazar|k)(?![a-z])|(কোটি|লাখ|লক্ষ|হাজার))?/g;
-const RANGE = /^\s*(?:-|–|—|~|to|theke|থেকে)\s*$/;
+const LATIN_UNIT = `(?:${CRORE}|${MILLION}|${LAC}|${THOUSAND})(?![a-z])`;
+const BANGLA_UNIT = 'কোটি|লাখ|লক্ষ|লাক|হাজার';
+const AMOUNT = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:(${LATIN_UNIT})|(${BANGLA_UNIT}))?`, 'g');
+const RANGE = /^\s*(?:-|–|—|~|\/|to|or|theke|থেকে|বা)\s*$/;
+
+/** Numbers written as words, read only right before a unit: "four lac", "char lakh", "চার লাখ". */
+const NUMBER_WORDS: [string, number][] = [
+  ['one|ek|এক', 1],
+  ['two|dui|দুই', 2],
+  ['three|tin|teen|তিন', 3],
+  ['four|char|চার', 4],
+  ['five|pach|panch|পাঁচ|পাচ', 5],
+  ['six|choy|ছয়|ছয়', 6],
+  ['seven|shat|sat|সাত', 7],
+  ['eight|aat|আট', 8],
+  ['nine|noy|নয়|নয়', 9],
+  ['ten|dosh|দশ', 10],
+  ['fifteen|ponero|পনেরো', 15],
+  ['twenty|bish|বিশ', 20],
+  ['thirty|trish|ত্রিশ', 30],
+  ['forty|chollish|চল্লিশ', 40],
+  ['fifty|ponchash|পঞ্চাশ', 50],
+];
+const WORD_AMOUNTS = NUMBER_WORDS.map(
+  ([words, n]) =>
+    [
+      new RegExp(`(^|[\\s-])(?:${words})\\s+(?=${LATIN_UNIT}|${BANGLA_UNIT})`, 'g'),
+      `$1${n} `,
+    ] as const,
+);
 
 /** Reads a monthly sales answer as people write it: "50 lac", "3-5 lakh", "৫০,০০,০০০ টাকা". */
 export function salesVerdict(answer: string): SalesVerdict {
@@ -29,10 +61,13 @@ export function salesVerdict(answer: string): SalesVerdict {
     // "5,00,000" and "5 00 000" are one number.
     .replace(/(\d),\s*(?=\d)/g, '$1')
     .replace(/(\d)\s(?=\d{2,3}(?!\d))/g, '$1')
+    // So is "4.00.000", with dots for commas.
+    .replace(/\d{1,3}(?:\.\d{2,3}){2,}/g, (n) => n.replaceAll('.', ''))
     // "2 months old" isn't an amount.
     .replace(/\d+\s*(?:months?|years?|yrs?|weeks?|days?|মাস|বছর|দিন)/g, ' ');
   if (/[$€£]|usd|dollar|year|annual|week|daily|per day|a day/.test(text)) return 'unclear';
   text = text.trim();
+  for (const [word, digits] of WORD_AMOUNTS) text = text.replace(word, digits);
 
   const found = [...text.matchAll(AMOUNT)].map((m) => ({
     n: Number(m[1]),
@@ -73,10 +108,10 @@ export function salesVerdict(answer: string): SalesVerdict {
       amounts.push({ value, unit });
     }
   }
-  // A range (or two months' figures) counts as its average. Rounded: 4.1 * 1e5 isn't exact.
-  const average = Math.round(amounts.reduce((sum, a) => sum + a.value, 0) / amounts.length);
+  // A range (or two months' figures) counts as its highest. Rounded: 4.1 * 1e5 isn't exact.
+  const highest = Math.round(Math.max(...amounts.map((a) => a.value)));
   // "Less than 4 lac" names the minimum but says they're under it.
   const under = /<|less than|under|below|up ?to|kom\b|কম/.test(text);
-  if (average === MIN_MONTHLY_SALES && under) return 'low';
-  return average >= MIN_MONTHLY_SALES ? 'ok' : 'low';
+  if (highest === MIN_MONTHLY_SALES && under) return 'low';
+  return highest >= MIN_MONTHLY_SALES ? 'ok' : 'low';
 }
