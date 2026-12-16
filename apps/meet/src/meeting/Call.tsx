@@ -26,6 +26,7 @@ import { screenOwnerOf, type MeetParticipantRole, type MeetScreenTokenDto } from
 import { Button, Spinner } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { applyBlur } from '@/lib/blur';
+import { guestMicHelp, parseMicAttribute } from '@/lib/media-errors';
 import { nativeErrorCode, nativeScreen } from '@/lib/native-screen';
 import type { MeetPrefs } from '@/lib/prefs';
 import { sounds } from '@/lib/sounds';
@@ -41,6 +42,7 @@ import {
 import { ControlBar } from './ControlBar';
 import { JoinRequests } from './JoinRequests';
 import type { LeaveReason } from './LeftScreen';
+import { MicNotice } from './MicNotice';
 import { ChatPanel } from './panels/ChatPanel';
 import { InfoPanel } from './panels/InfoPanel';
 import { PeoplePanel } from './panels/PeoplePanel';
@@ -49,6 +51,7 @@ import { SettingsDialog } from './SettingsDialog';
 import { Stage } from './Stage';
 import { RecordingBadge, RecordingConfirm } from './RecordingUi';
 import { Toasts } from './Toasts';
+import { type MicState, useMic } from './use-mic';
 import { useRecording } from './use-recording';
 
 const encoder = new TextEncoder();
@@ -94,6 +97,8 @@ export function Call({
 }) {
   const [room, setRoom] = useState<Room | null>(null);
   const [failed, setFailed] = useState('');
+  const mic = useMic();
+  const { turnOn } = mic;
   // Read the latest values inside the connect effect without reconnecting when they change.
   const currentPrefs = useEffectEvent(() => prefs);
   const left = useEffectEvent((reason: LeaveReason) => onLeft(reason));
@@ -135,10 +140,7 @@ export function Call({
         sounds.join();
         const local = r.localParticipant;
         if (p.audioEnabled) {
-          await local
-            .setMicrophoneEnabled(true, { deviceId: p.audioDeviceId || undefined })
-            .catch(() => (p.audioDeviceId ? local.setMicrophoneEnabled(true) : undefined))
-            .catch((error: unknown) => console.error('Microphone failed', error));
+          await turnOn(local, p.audioDeviceId);
         }
         if (p.videoEnabled) {
           const pub = await local
@@ -164,7 +166,7 @@ export function Call({
       r.off(RoomEvent.Disconnected, onDisconnected);
       void r.disconnect();
     };
-  }, [token]);
+  }, [token, turnOn]);
 
   if (failed) {
     return (
@@ -193,7 +195,14 @@ export function Call({
 
   return (
     <RoomContext.Provider value={room}>
-      <CallScreen code={code} token={token} role={role} prefs={prefs} updatePrefs={updatePrefs} />
+      <CallScreen
+        code={code}
+        token={token}
+        role={role}
+        prefs={prefs}
+        updatePrefs={updatePrefs}
+        mic={mic}
+      />
       <RoomAudioRenderer />
     </RoomContext.Provider>
   );
@@ -207,10 +216,12 @@ function CallScreen({
   role,
   prefs,
   updatePrefs,
+  mic,
 }: {
   code: string;
   token: string;
   role: MeetParticipantRole;
+  mic: MicState;
   prefs: MeetPrefs;
   updatePrefs: (patch: Partial<MeetPrefs>) => void;
 }) {
@@ -277,6 +288,12 @@ function CallScreen({
       if (!screenOwnerOf(p.metadata)) toast(`${p.name || 'Someone'} left`);
     };
     const onAttributes = (changed: Record<string, string>, p: Participant) => {
+      const trouble = parseMicAttribute(changed.mic);
+      if (trouble && role === 'host' && p !== room.localParticipant) {
+        toast(
+          `${p.name || 'Someone'} can't turn on their microphone (${trouble.device}). ${guestMicHelp[trouble.reason]}`,
+        );
+      }
       if (!('hand' in changed)) return;
       if (changed.hand && p !== room.localParticipant) {
         sounds.hand();
@@ -288,7 +305,12 @@ function CallScreen({
     };
     const onMuted = (pub: TrackPublication, p: Participant) => {
       if (p !== room.localParticipant || pub.source !== Track.Source.Microphone) return;
-      if (Date.now() - selfMutedAt.current > 1500) toast('A host muted your microphone');
+      if (Date.now() - selfMutedAt.current <= 1500) return;
+      toast(
+        pub.track?.mediaStreamTrack.readyState === 'ended'
+          ? 'Your microphone stopped. Press the microphone button to turn it back on.'
+          : 'A host muted your microphone',
+      );
     };
     const onData = (
       payload: Uint8Array,
@@ -330,7 +352,7 @@ function CallScreen({
         .off(RoomEvent.TrackMuted, onMuted)
         .off(RoomEvent.DataReceived, onData);
     };
-  }, [room, toast, showReaction, setPanel]);
+  }, [room, role, toast, showReaction, setPanel]);
 
   // New chat messages: a sound and a preview while the chat is closed.
   const lastMessages = useRef(chatMessages.length);
@@ -420,6 +442,7 @@ function CallScreen({
     }
   }, [code, toast]);
 
+  const turnOnMic = mic.turnOn;
   const state: CallState = useMemo(
     () => ({
       code,
@@ -439,6 +462,7 @@ function CallScreen({
       settingsOpen,
       setSettingsOpen,
       markSelfMuted,
+      turnOnMic,
       leave,
       endForAll,
       recording,
@@ -463,6 +487,7 @@ function CallScreen({
       showReaction,
       settingsOpen,
       markSelfMuted,
+      turnOnMic,
       leave,
       endForAll,
       recording,
@@ -481,6 +506,7 @@ function CallScreen({
             <Spinner className="size-4" /> Your connection dropped. Reconnecting…
           </div>
         )}
+        <MicNotice mic={mic} />
         {!canPlayAudio && (
           <button
             type="button"

@@ -12,6 +12,8 @@ import { cn } from '@/lib/cn';
 import { isMissingDevice, mediaErrorMessage } from '@/lib/media-errors';
 import type { BlurLevel, MeetPrefs } from '@/lib/prefs';
 import { DeviceSelect } from './DeviceSelect';
+import { InAppWarning } from './MicNotice';
+import { useMicRecovery } from './use-mic';
 import { usePreviewTrack } from './use-preview-track';
 
 const blurLabels: Record<BlurLevel, string> = {
@@ -46,8 +48,16 @@ export function Lobby({
   const [canBlur, setCanBlur] = useState(false);
   const videoEl = useRef<HTMLVideoElement>(null);
 
-  const camera = usePreviewTrack('videoinput', prefs.videoEnabled, prefs.videoDeviceId);
   const mic = usePreviewTrack('audioinput', prefs.audioEnabled, prefs.audioDeviceId);
+  // One permission question at a time, the microphone's first: it matters most.
+  const [micAnswered, setMicAnswered] = useState(false);
+  if (!micAnswered && (!prefs.audioEnabled || mic.track || mic.error)) setMicAnswered(true);
+  const camera = usePreviewTrack(
+    'videoinput',
+    prefs.videoEnabled && micAnswered,
+    prefs.videoDeviceId,
+  );
+  useMicRecovery(!!mic.error, mic.retry);
   // Tell people before they join if the call is being recorded.
   const recording = useQuery({
     queryKey: ['recording', info?.code],
@@ -101,6 +111,7 @@ export function Lobby({
   return (
     <div className="flex min-h-full flex-col">
       <Header />
+      <InAppWarning />
       <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-4 pb-12 sm:px-6 lg:grid-cols-[1.4fr_1fr]">
         <section className="animate-fade-up">
           <div className="relative aspect-video overflow-hidden rounded-[1.75rem] bg-neutral-900 shadow-2xl shadow-black/20">
@@ -175,9 +186,18 @@ export function Lobby({
           </div>
 
           {mic.error && (
-            <p className="mt-3 text-sm text-red-600">
-              {mediaErrorMessage(mic.error, 'microphone')}
-            </p>
+            <div
+              role="alert"
+              className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-red-50 p-4 text-sm text-red-800"
+            >
+              <p className="min-w-0 flex-1 basis-56">
+                <strong className="font-semibold">People won't hear you.</strong>{' '}
+                {mediaErrorMessage(mic.error, 'microphone')}
+              </p>
+              <Button variant="secondary" onClick={mic.retry}>
+                Try again
+              </Button>
+            </div>
           )}
 
           <div className="mt-4 flex flex-wrap gap-2">

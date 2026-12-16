@@ -15,7 +15,8 @@ type TrackFor<K extends Kind> = K extends 'videoinput' ? LocalVideoTrack : Local
  * switched, or the lobby closes (on joining, the call opens its own).
  */
 export function usePreviewTrack<K extends Kind>(kind: K, enabled: boolean, deviceId: string) {
-  const key = `${kind}:${deviceId}`;
+  const [attempt, setAttempt] = useState(0);
+  const key = `${kind}:${deviceId}:${attempt}`;
   const [state, setState] = useState<{
     key: string;
     track: TrackFor<K> | null;
@@ -64,5 +65,6 @@ export function usePreviewTrack<K extends Kind>(kind: K, enabled: boolean, devic
   return {
     track: current ? state.track : null,
     error: current ? state.error : null,
+    retry: () => setAttempt((n) => n + 1),
   };
 }

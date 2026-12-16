@@ -7,6 +7,7 @@ import { MEET_MAX_PARTICIPANTS, type MeetRoomDto, type MeetRoomInfoDto } from '@
 import { Avatar } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { guestMicHelp, parseMicAttribute } from '@/lib/media-errors';
 import { meetingLink } from '@/lib/meeting-code';
 import { useCopy } from '@/lib/use-copy';
 import { roleOf, useCall } from '../call-context';
@@ -131,6 +132,7 @@ function PersonRow({ participant }: { participant: Participant }) {
   const { code, isHost, toast } = useCall();
   const muted = useIsMuted({ participant, source: Track.Source.Microphone });
   const hand = useParticipantAttribute('hand', { participant });
+  const micTrouble = parseMicAttribute(useParticipantAttribute('mic', { participant }));
   const host = roleOf(participant.metadata) === 'host';
   const name = participant.name || participant.identity;
 
@@ -158,6 +160,11 @@ function PersonRow({ participant }: { participant: Participant }) {
           {participant.isLocal && <span className="font-normal text-neutral-500"> (You)</span>}
         </p>
         <p className="text-xs text-neutral-500">{host ? 'Muvance team' : 'Guest'}</p>
+        {isHost && !participant.isLocal && muted && micTrouble && (
+          <p className="mt-0.5 text-xs text-red-600">
+            Microphone won't turn on ({micTrouble.device}). {guestMicHelp[micTrouble.reason]}
+          </p>
+        )}
       </div>
       {hand && <Hand className="size-4 text-amber-600" />}
       {isHost && !participant.isLocal && !muted ? (

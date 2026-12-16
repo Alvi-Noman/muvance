@@ -86,22 +86,18 @@ export function ControlBar() {
   const toggleMic = async () => {
     if (busy) return;
     setBusy('mic');
-    if (isMicrophoneEnabled) call.markSelfMuted();
     try {
-      try {
-        await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled, {
-          deviceId: prefs.audioDeviceId || undefined,
-        });
-      } catch (error) {
-        if (!prefs.audioDeviceId || !isMissingDevice(error)) throw error;
-        // The saved microphone is gone: use the default one and forget the old choice.
-        updatePrefs({ audioDeviceId: '' });
-        await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
+      if (isMicrophoneEnabled) {
+        call.markSelfMuted();
+        await localParticipant.setMicrophoneEnabled(false);
+        updatePrefs({ audioEnabled: false });
+      } else {
+        // If it fails, the notice at the top of the call says why.
+        updatePrefs({ audioEnabled: true });
+        await call.turnOnMic(localParticipant, prefs.audioDeviceId);
       }
-      updatePrefs({ audioEnabled: !isMicrophoneEnabled });
     } catch (error) {
       console.error('Microphone failed', error);
-      call.toast(mediaErrorMessage(error, 'microphone'));
     } finally {
       setBusy(null);
     }

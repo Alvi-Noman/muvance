@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import type { Participant } from 'livekit-client';
 import { screenOwnerOf, type MeetParticipantRole } from '@muvance/shared';
 import type { MeetPrefs } from '@/lib/prefs';
+import type { MicState } from './use-mic';
 import type { useRecording } from './use-recording';
 
 export type Panel = 'info' | 'people' | 'chat' | null;
@@ -49,6 +50,7 @@ export interface CallState {
   setSettingsOpen: (open: boolean) => void;
   /** Called when this person mutes themselves, to tell a host's mute apart from their own. */
   markSelfMuted: () => void;
+  turnOnMic: MicState['turnOn'];
   leave: () => void;
   endForAll: () => Promise<void>;
   /** Whether the row of other people under a presentation is hidden; null = automatic. */
