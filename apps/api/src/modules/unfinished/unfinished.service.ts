@@ -23,6 +23,9 @@ function lacksWebsite(d: UnfinishedBookingDoc) {
   return !!(d.attempted || d.monthlySales || d.message);
 }
 
+/** Their first low answer, judged by today's minimum in case it has changed since. */
+const isLowSales = (d: UnfinishedBookingDoc) => !!d.lowSales && salesVerdict(d.lowSales) === 'low';
+
 /** Their visits that can still be replayed: by visit id, and the latest one per visitor. */
 async function findReplays(docs: UnfinishedBookingDoc[]) {
   const ids = docs.flatMap((d) => (d.recordingId ? [d.recordingId] : []));
@@ -110,17 +113,19 @@ export const unfinishedService = {
    * adding them to the leads) lets them book again.
    */
   async assertEligible(input: CreateBookingInput) {
-    const flagged = await collections.unfinishedBookings().findOne(
-      {
+    const candidates = await collections
+      .unfinishedBookings()
+      .find({
         status: 'open',
         lowSales: { $type: 'string' },
         $or: [
           { phoneKey: phoneKey(input.phone) },
           ...(input.visitorId ? [{ visitorId: input.visitorId }] : []),
         ],
-      },
-      { sort: { updatedAt: -1 } },
-    );
+      })
+      .sort({ updatedAt: -1 })
+      .toArray();
+    const flagged = candidates.find(isLowSales);
     if (!flagged) return;
     // Keep what they ended up writing next to what they wrote first.
     const now = new Date();
@@ -179,7 +184,7 @@ export const unfinishedService = {
         message: d.message,
         history: d.history ?? [],
         attempted: d.attempted ?? false,
-        lowSales: !!d.lowSales || salesVerdict(d.monthlySales) === 'low',
+        lowSales: isLowSales(d) || salesVerdict(d.monthlySales) === 'low',
         noWebsite: lacksWebsite(d),
         startsAt: d.startsAt?.toISOString() ?? null,
         createdAt: d.createdAt.toISOString(),

@@ -15,6 +15,11 @@ describe('monthly sales answers', () => {
     '1 crore 20 lac',
     '4-5 lac',
     '3 to 6 lakh',
+    '4 lac',
+    '4,00,000',
+    '400000',
+    '৪ লাখ',
+    '3-5 lac',
     '4 lac+',
     'over 4 lac',
     '৫ লাখ',
@@ -30,9 +35,7 @@ describe('monthly sales answers', () => {
   ])('%s qualifies', (v) => expect(salesVerdict(v)).toBe('ok'));
 
   it.each([
-    '4 lac',
-    '4,00,000',
-    '400000',
+    '3,99,999',
     '3 lakh',
     '2-3 lac',
     '3 lac 50 thousand',

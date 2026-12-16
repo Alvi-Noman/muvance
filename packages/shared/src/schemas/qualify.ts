@@ -1,10 +1,10 @@
-/** We only take on businesses that sell MORE than this much (taka) a month. */
+/** We only take on businesses that sell at least this much (taka) a month. */
 export const MIN_MONTHLY_SALES = 400_000;
 
 export const SALES_MINIMUM_NOTICE =
-  'We currently work only with businesses making over 4 lac taka in monthly sales.';
+  'We currently work only with businesses making 4 lac taka or more in monthly sales.';
 export const NOT_ELIGIBLE_MESSAGE =
-  "Sorry, your business isn't eligible to book a call right now. We work only with businesses making over 4 lac taka in monthly sales.";
+  "Sorry, your business isn't eligible to book a call right now. We work only with businesses making 4 lac taka or more in monthly sales.";
 
 /** unclear: no usable amount, e.g. "50" (lac? thousand?) or "depends". */
 export type SalesVerdict = 'ok' | 'low' | 'unclear';
@@ -75,8 +75,8 @@ export function salesVerdict(answer: string): SalesVerdict {
   }
   // A range (or two months' figures) counts as its average. Rounded: 4.1 * 1e5 isn't exact.
   const average = Math.round(amounts.reduce((sum, a) => sum + a.value, 0) / amounts.length);
-  if (average > MIN_MONTHLY_SALES) return 'ok';
-  // "4 lac+" and "over 4 lac" do say more than 4 lac.
-  const orMore = /\+|>|plus|above|over|more than|beshi|বেশি/.test(text);
-  return average === MIN_MONTHLY_SALES && orMore ? 'ok' : 'low';
+  // "Less than 4 lac" names the minimum but says they're under it.
+  const under = /<|less than|under|below|up ?to|kom\b|কম/.test(text);
+  if (average === MIN_MONTHLY_SALES && under) return 'low';
+  return average >= MIN_MONTHLY_SALES ? 'ok' : 'low';
 }

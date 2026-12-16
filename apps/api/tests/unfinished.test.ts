@@ -88,7 +88,7 @@ describe('unfinished bookings', () => {
       request(app)
         .post('/api/bookings')
         .send({ ...bookingDetails, phone: '01766-000012', monthlySales, startsAt: slot });
-    expect((await book('4 lac')).status).toBe(400);
+    expect((await book('3,99,999')).status).toBe(400);
     await saveDraft({
       id: randomUUID(),
       phone: '01766-000012',
@@ -96,6 +96,30 @@ describe('unfinished bookings', () => {
       history: [sales('50,000', false), sales('50,00,000')],
     });
     expect((await book('50,00,000')).status).toBe(201);
+  });
+
+  it('lets someone with exactly 4 lac book, even if flagged under an older rule', async () => {
+    const id = randomUUID();
+    await saveDraft({
+      id,
+      phone: '01766-000014',
+      monthlySales: '4,00,000',
+      history: [sales('4,00,000')],
+    });
+    await collections.unfinishedBookings().updateOne({ _id: id }, { $set: { lowSales: '4 lac' } });
+    const { agent } = await signedIn('viewer');
+    const { body } = await agent.get('/api/unfinished-bookings');
+    expect(body.items[0].lowSales).toBe(false);
+    const slot = (await openSlots()).at(-1);
+    const res = await request(app)
+      .post('/api/bookings')
+      .send({
+        ...bookingDetails,
+        phone: '01766-000014',
+        monthlySales: '4,00,000',
+        startsAt: slot,
+      });
+    expect(res.status).toBe(201);
   });
 
   it('marks people without a website of their own', async () => {

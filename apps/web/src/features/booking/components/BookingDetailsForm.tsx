@@ -284,7 +284,7 @@ export function BookingDetailsForm({
         )}
       </Button>
       <p className="text-center text-xs text-neutral-500">
-        We work only with businesses making over 4 lac taka in monthly sales.
+        We work only with businesses making 4 lac taka or more in monthly sales.
       </p>
     </form>
   );
