@@ -24,6 +24,8 @@ const typedEntrySchema = z.object({
   at: z.iso.datetime(),
   /** They left the field (or pressed Book) with this in it, rather than just pausing. */
   done: z.boolean(),
+  /** They pressed Book with this in it. */
+  pressed: z.boolean().optional(),
 });
 
 /** What the booking form sends while someone fills it in, before (or without) booking. */

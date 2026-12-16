@@ -63,9 +63,10 @@ export const unfinishedService = {
     const booked =
       key && (await collections.leads().findOne({ phoneKey: key, nextMeetingAt: { $gt: now } }));
     if (booked) return;
-    // Only answers they finished typing count: "50,000" may be on its way to "50,00,000".
+    // Only answers they pressed Book with count: that's when the form tells them about the
+    // minimum. Before that they may still be typing or fixing a mistake.
     const lowSales = input.history.find(
-      (h) => h.field === 'monthlySales' && h.done && salesVerdict(h.value) === 'low',
+      (h) => h.field === 'monthlySales' && h.pressed && salesVerdict(h.value) === 'low',
     )?.value;
     const fields = {
       phoneKey: key,

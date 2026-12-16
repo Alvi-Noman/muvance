@@ -1,12 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, LoaderCircle } from 'lucide-react';
 import { motion } from 'motion/react';
-import {
-  bookingDetailsSchema,
-  NOT_ELIGIBLE_MESSAGE,
-  SALES_MINIMUM_NOTICE,
-  type BookingDetails,
-} from '@muvance/shared';
+import { bookingDetailsSchema, NOT_ELIGIBLE_MESSAGE, type BookingDetails } from '@muvance/shared';
 import { Button } from '@/components/ui/Button';
 import { ApiClientError } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
@@ -97,9 +92,8 @@ export function BookingDetailsForm({
   const [errors, setErrors] = useState<FieldErrors>({});
   // Typed earlier in this tab, e.g. before going back to change the time.
   const [saved] = useState(() => getDraft().values);
-  // The first low sales answer shows a notice, which stays. Raising the answer after that
-  // doesn't get them in: Book then turns them away.
-  const [lowSales, setLowSales] = useState(gaveLowSales);
+  // Pressing Book with low sales shows an error. Raising the answer after that doesn't get
+  // them in: the next Book turns them away.
   const [turnedAway, setTurnedAway] = useState(() => getDraft().rejected);
   const notEligible = turnedAway || (error instanceof ApiClientError && error.status === 422);
   const slotTaken = error instanceof ApiClientError && error.status === 409;
@@ -111,8 +105,6 @@ export function BookingDetailsForm({
     markAttempted();
     onFieldDone?.(typed, 'all');
     const values: Record<string, string | undefined> = { ...typed };
-    const hadLowSales = gaveLowSales();
-    setLowSales(hadLowSales);
     // Only the optional message treats empty as "not provided"; required fields keep ''
     // so they fail with their own friendly message rather than a generic type error.
     if (values.message === '') values.message = undefined;
@@ -132,7 +124,7 @@ export function BookingDetailsForm({
     }
 
     setErrors({});
-    if (hadLowSales) {
+    if (gaveLowSales()) {
       markRejected();
       markRecording('not-eligible');
       onNotBooked?.();
@@ -158,18 +150,13 @@ export function BookingDetailsForm({
     );
   }
 
-  const errorOf = (name: FieldConfig['name']) =>
-    errors[name] ?? (name === 'monthlySales' && lowSales ? SALES_MINIMUM_NOTICE : undefined);
-
   return (
     <form
       onSubmit={handleSubmit}
       onChange={(event) => onChange?.(valuesOf(event.currentTarget))}
       onBlur={(event) => {
         const field = (event.target as HTMLElement).getAttribute('name');
-        if (!field) return;
-        onFieldDone?.(valuesOf(event.currentTarget), field);
-        if (field === 'monthlySales') setLowSales(gaveLowSales());
+        if (field) onFieldDone?.(valuesOf(event.currentTarget), field);
       }}
       noValidate
       className="space-y-5"
@@ -190,7 +177,7 @@ export function BookingDetailsForm({
             transition={{ delay: 0.05 + i * 0.04, duration: 0.3 }}
             className={field.wide ? 'sm:col-span-2' : undefined}
           >
-            <Field label={field.label} name={field.name} error={errorOf(field.name)}>
+            <Field label={field.label} name={field.name} error={errors[field.name]}>
               <div className="relative">
                 <input
                   id={field.name}
@@ -202,21 +189,16 @@ export function BookingDetailsForm({
                   autoComplete={field.autoComplete}
                   placeholder={field.placeholder}
                   defaultValue={saved[field.name]}
-                  aria-invalid={!!errorOf(field.name)}
+                  aria-invalid={!!errors[field.name]}
                   aria-describedby={
                     [
                       field.suffix && `${field.name}-suffix`,
-                      errorOf(field.name) && `${field.name}-error`,
+                      errors[field.name] && `${field.name}-error`,
                     ]
                       .filter(Boolean)
                       .join(' ') || undefined
                   }
-                  className={cn(
-                    inputStyles,
-                    field.suffix && 'pr-16',
-                    errorOf(field.name) === SALES_MINIMUM_NOTICE &&
-                      'aria-[invalid=true]:border-amber-300/60 aria-[invalid=true]:bg-amber-300/5',
-                  )}
+                  className={cn(inputStyles, field.suffix && 'pr-16')}
                 />
                 {field.suffix && (
                   <span
@@ -310,14 +292,7 @@ function Field({ label, name, optional, error, children }: FieldProps) {
       </label>
       {children}
       {error && (
-        <p
-          id={`${name}-error`}
-          role="status"
-          className={cn(
-            'mt-1.5 text-xs',
-            error === SALES_MINIMUM_NOTICE ? 'text-amber-200' : 'text-red-300',
-          )}
-        >
+        <p id={`${name}-error`} role="status" className="mt-1.5 text-xs text-red-300">
           {error}
         </p>
       )}

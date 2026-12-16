@@ -281,7 +281,7 @@ export interface UnfinishedBookingDoc {
   /** The next three are missing on entries saved before 2026-12-16. */
   history?: TypedEntry[];
   attempted?: boolean;
-  /** The first monthly sales answer at or under the minimum. While set, they can't book. */
+  /** The first monthly sales answer under the minimum they pressed Book with. While set, they can't book. */
   lowSales?: string | null;
   /** open: still on the list. booked: they booked after all. added: the team made it a lead. */
   status: 'open' | 'booked' | 'added';

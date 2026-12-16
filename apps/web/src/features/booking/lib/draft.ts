@@ -70,6 +70,7 @@ export function noteTyped(values: Record<string, string>, done?: string): TypedE
       last.done = true;
       finished.push(last);
     }
+    if (done === 'all') last.pressed = true;
   }
   while (current.history.length > MAX_ENTRIES) {
     // Sales answers matter most: drop the oldest of anything else first.
@@ -80,10 +81,10 @@ export function noteTyped(values: Record<string, string>, done?: string): TypedE
   return finished;
 }
 
-/** They've given a monthly sales answer at or under the minimum at some point. */
+/** They've pressed Book with monthly sales under the minimum, so they've seen the error for it. */
 export const gaveLowSales = () =>
   getDraft().history.some(
-    (h) => h.field === 'monthlySales' && h.done && salesVerdict(h.value) === 'low',
+    (h) => h.field === 'monthlySales' && h.pressed && salesVerdict(h.value) === 'low',
   );
 
 export function markAttempted() {

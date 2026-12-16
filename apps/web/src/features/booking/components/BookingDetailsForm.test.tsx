@@ -45,12 +45,13 @@ describe('booking form sales minimum', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ monthlySales: '50 lac Taka' }));
   });
 
-  it('shows a notice for low sales, then turns away a raised answer', () => {
+  it('shows an error for low sales once Book is pressed, then turns away a raised answer', () => {
     const { unmount } = open();
     fillRest();
     type('Average monthly sales', '2 lac');
-    expect(screen.getByText(notice)).toBeTruthy();
+    expect(screen.queryByText(notice)).toBeNull();
     book();
+    expect(screen.getByText(notice)).toBeTruthy();
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Name')).toBeTruthy();
 
@@ -65,6 +66,15 @@ describe('booking form sales minimum', () => {
     unmount();
     open();
     expect(screen.getByRole('alert').textContent).toMatch(/isn't eligible/);
+  });
+
+  it('lets someone fix their answer before pressing Book', () => {
+    open();
+    fillRest();
+    type('Average monthly sales', '2 lac');
+    type('Average monthly sales', '20 lac');
+    book();
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 
   it('asks for the full amount when the number is unclear, without holding it against them', () => {

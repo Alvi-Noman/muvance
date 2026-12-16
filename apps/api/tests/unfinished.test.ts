@@ -42,11 +42,12 @@ describe('unfinished bookings', () => {
     expect((await agent.post(`/api/unfinished-bookings/${id}/add-to-leads`)).status).toBe(400);
   });
 
-  const sales = (value: string, done = true) => ({
+  const sales = (value: string, pressed = true) => ({
     field: 'monthlySales',
     value,
     at: new Date().toISOString(),
-    done,
+    done: true,
+    pressed,
   });
 
   it('turns away someone who raises their sales after a low answer, and shows both', async () => {
@@ -82,7 +83,7 @@ describe('unfinished bookings', () => {
     expect((await book('01766-000010')).status).toBe(201);
   });
 
-  it('refuses low sales outright, but not a pause while typing a bigger number', async () => {
+  it('refuses low sales outright, but not an answer fixed before pressing Book', async () => {
     const slot = (await openSlots()).at(-1);
     const book = (monthlySales: string) =>
       request(app)
