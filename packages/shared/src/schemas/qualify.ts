@@ -78,10 +78,12 @@ export function salesVerdict(answer: string): SalesVerdict {
 
   if (!found.length) {
     if (
-      /sure|idea|know|share|tell|say|privat|confiden|discuss|fixed|var(?:y|ies)|depend/.test(text)
+      /sure|idea|know|share|tell|say|privat|confiden|discuss|fixed|exact|var(?:y|ies)|depend/.test(
+        text,
+      )
     )
       return 'unclear';
-    return /\b(?:new|notun|start\w*|launch\w*|pre-?launch|no|not|none|nil|zero|nothing|yet|n\/a|na|nai|nei|shuru|haven'?t|don'?t)\b|নতুন|শুরু|নেই|নাই|শূন্য|হয়নি/.test(
+    return /\b(?:new|low|small|notun|start\w*|launch\w*|pre-?launch|no|not|none|nil|zero|nothing|yet|n\/a|na|nai|nei|shuru|haven'?t|don'?t)\b|নতুন|শুরু|নেই|নাই|শূন্য|হয়নি/.test(
       text,
     )
       ? 'low'
@@ -92,9 +94,12 @@ export function salesVerdict(answer: string): SalesVerdict {
   for (const [i, part] of found.entries()) {
     const next = found[i + 1];
     let unit = part.unit;
-    // "3-5 lac": the first number shares the second's unit.
-    if (!unit && part.n < 1000 && next?.unit && RANGE.test(text.slice(part.end, next.start))) {
-      unit = next.unit;
+    if (!unit && part.n < 1000 && next && RANGE.test(text.slice(part.end, next.start))) {
+      // "3/4000000": only the full number after it says how much.
+      if (!next.unit && next.n >= 1000) continue;
+      // "3-5 lac": the first number shares the second's unit. But "50-1 lakh" starts lower:
+      // they mean 50 thousand.
+      unit = next.unit > 1e3 && part.n > next.n ? 1e3 : next.unit;
     }
     if (!unit && part.n > 0 && part.n < 1000) return 'unclear';
     const value = part.n * (unit || 1);
