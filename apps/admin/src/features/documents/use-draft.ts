@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 
+/** The appointment letter can copy its details from the offer letter's draft. */
+export const OFFER_DRAFT_KEY = 'muvance.documents.offer';
+
 export function readStored<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);

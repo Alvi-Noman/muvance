@@ -120,6 +120,17 @@ export const router = createBrowserRouter([
           })),
       },
       {
+        path: 'appointment-letter',
+        lazy: () =>
+          import('@/features/documents/AppointmentLetterPage').then((m) => ({
+            Component: () => (
+              <RequirePermission permission="settings:manage">
+                <m.AppointmentLetterPage />
+              </RequirePermission>
+            ),
+          })),
+      },
+      {
         path: 'email',
         lazy: () =>
           import('@/features/email/EmailAccountsPage').then((m) => ({

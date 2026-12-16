@@ -16,9 +16,7 @@ import {
   toIsoDate,
   type OfferData,
 } from './templates';
-import { useDraft } from './use-draft';
-
-const DRAFT_KEY = 'muvance.documents.offer';
+import { OFFER_DRAFT_KEY, useDraft } from './use-draft';
 
 const referenceFor = (iso: string) => {
   const d = parseDate(iso) ?? new Date();
@@ -47,7 +45,7 @@ function newOffer(): OfferData {
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? '';
 
 export function OfferLetterPage() {
-  const [offer, setOffer, update] = useDraft(DRAFT_KEY, newOffer);
+  const [offer, setOffer, update] = useDraft(OFFER_DRAFT_KEY, newOffer);
   const [printing, setPrinting] = useState(false);
 
   // The signature has to be an absolute URL inside the print frame.

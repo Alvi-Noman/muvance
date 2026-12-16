@@ -33,6 +33,25 @@ export type OfferData = {
   acceptByDate: string; // yyyy-mm-dd
 };
 
+export type AppointmentData = {
+  employeeName: string;
+  employeeFirstName: string;
+  designation: string;
+  department: string;
+  reportsTo: string;
+  issueDate: string; // yyyy-mm-dd
+  referenceNo: string;
+  joiningDate: string; // yyyy-mm-dd
+  employmentType: string;
+  placeOfWork: string;
+  workingDays: string;
+  officeHours: string;
+  probation: string;
+  leave: string;
+  monthlySalary: string;
+  conditions: string; // one per line
+};
+
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
@@ -287,24 +306,10 @@ export function renderInvoice(d: InvoiceData) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Offer letter                                                        */
+/* Shared by the offer and appointment letters                         */
 /* ------------------------------------------------------------------ */
 
-export function renderOffer(d: OfferData, signatureUrl: string) {
-  const name = esc(d.candidateName);
-  const designation = esc(d.designation);
-  const salary = toNumber(d.monthlySalary);
-  const year = (parseDate(d.issueDate) ?? new Date()).getFullYear();
-  const responsibilities = lines(d.responsibilities)
-    .map((r) => `<li>${esc(r)}</li>`)
-    .join('\n    ');
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>${esc(offerFileName(d))}</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+const LETTER_STYLE = `<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{ --ink:#171721; --ink-2:#4A4A5A; --muted:#80808F; --line:#E7E7EE; --soft:#F6F6F9; --accent:#5266EB; }
   @page{ size:A4; margin:0; }
@@ -356,12 +361,9 @@ export function renderOffer(d: OfferData, signatureUrl: string) {
   .sigimg{ position:absolute; bottom:-4mm; height:34mm; z-index:2; left:-2mm; width:auto; }
   .signame{ color:var(--ink); font-weight:500; }
   .sigmeta{ font-size:9pt; color:var(--muted); }
-</style>
-</head>
-<body>
-<div class="page">
+</style>`;
 
-  <header>
+const LETTER_HEADER = `  <header>
     <div class="brand">
       <div class="mark"><svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 46" fill="#111111">${LOGO_POLYGONS}</svg></div>
       <div class="wordmark">Muvance Digital</div>
@@ -373,7 +375,46 @@ export function renderOffer(d: OfferData, signatureUrl: string) {
       muvance.com<br>
       <span style="color:var(--accent)">Private &amp; Confidential</span>
     </div>
-  </header>
+  </header>`;
+
+/** The CEO's signature and a blank one for `name` (already escaped). */
+const letterSignatures = (name: string, year: number, signatureUrl: string) => `  <div class="sign">
+    <div>
+      <div class="sigbox"><img class="sigimg" alt="Signature of Alvi Noman" src="${esc(signatureUrl)}"></div>
+      <div class="signame">Alvi Noman</div>
+      <div class="sigmeta">Chief Executive Officer, Muvance Digital</div>
+    </div>
+    <div>
+      <div class="sigbox"></div>
+      <div class="signame">${name}</div>
+      <div class="sigmeta">Accepted on: ____ / ____ / ${year}</div>
+    </div>
+  </div>`;
+
+/* ------------------------------------------------------------------ */
+/* Offer letter                                                        */
+/* ------------------------------------------------------------------ */
+
+export function renderOffer(d: OfferData, signatureUrl: string) {
+  const name = esc(d.candidateName);
+  const designation = esc(d.designation);
+  const salary = toNumber(d.monthlySalary);
+  const year = (parseDate(d.issueDate) ?? new Date()).getFullYear();
+  const responsibilities = lines(d.responsibilities)
+    .map((r) => `<li>${esc(r)}</li>`)
+    .join('\n    ');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${esc(offerFileName(d))}</title>
+${LETTER_STYLE}
+</head>
+<body>
+<div class="page">
+
+${LETTER_HEADER}
 
   <div class="title">Offer of Employment</div>
   <p class="sub">${designation}</p>
@@ -413,18 +454,97 @@ export function renderOffer(d: OfferData, signatureUrl: string) {
 
   <p>Please confirm your acceptance by signing below and returning a copy by <strong style="color:var(--ink);font-weight:500">${longDate(d.acceptByDate)}</strong>. We look forward to welcoming you to the team.</p>
 
-  <div class="sign">
-    <div>
-      <div class="sigbox"><img class="sigimg" alt="Signature of Alvi Noman" src="${esc(signatureUrl)}"></div>
-      <div class="signame">Alvi Noman</div>
-      <div class="sigmeta">Chief Executive Officer, Muvance Digital</div>
-    </div>
-    <div>
-      <div class="sigbox"></div>
-      <div class="signame">${name}</div>
-      <div class="sigmeta">Accepted on: ____ / ____ / ${year}</div>
-    </div>
+${letterSignatures(name, year, signatureUrl)}
+
+</div>
+</body>
+</html>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Appointment letter                                                  */
+/* ------------------------------------------------------------------ */
+
+export function renderAppointment(d: AppointmentData, signatureUrl: string) {
+  const name = esc(d.employeeName);
+  const designation = esc(d.designation);
+  const year = (parseDate(d.issueDate) ?? new Date()).getFullYear();
+  const strong = (s: string) => `<strong style="color:var(--ink);font-weight:500">${s}</strong>`;
+  // Rows left empty in the form are left out of the letter.
+  const rows = [
+    ['Position', d.designation],
+    ['Department', d.department],
+    ['Employment type', d.employmentType],
+    ['Reports to', d.reportsTo],
+    ['Date of joining', longDate(d.joiningDate)],
+    ['Place of work', d.placeOfWork],
+    ['Working days', d.workingDays],
+    ['Office hours', d.officeHours],
+    ['Probation', d.probation],
+    ['Leave', d.leave],
+  ]
+    .filter(([, value]) => value?.trim())
+    .map(([label, value]) => `<tr><td>${label}</td><td>${esc(value ?? '')}</td></tr>`)
+    .join('\n      ');
+  const conditions = lines(d.conditions)
+    .map((c) => `<li>${esc(c)}</li>`)
+    .join('\n    ');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${esc(appointmentFileName(d))}</title>
+${LETTER_STYLE}
+<style>
+  /* More rows than the offer letter, so tighter spacing keeps it on one page. */
+  body{ font-size:10pt; line-height:1.42; }
+  .title{ margin-top:4mm; }
+  .meta{ margin:4mm 0; }
+  .meta div{ padding:7px 0; }
+  .terms td{ padding:3.5px 0; }
+  .terms tr.total td{ padding-top:8px; }
+  .terms{ margin:2mm 0 3mm; }
+  ul{ margin-bottom:3mm; }
+  .sign{ padding-top:14mm; }
+</style>
+</head>
+<body>
+<div class="page">
+
+${LETTER_HEADER}
+
+  <div class="title">Letter of Appointment</div>
+  <p class="sub">${designation}</p>
+
+  <div class="meta">
+    <div><span class="label">Issued to</span><span class="val">${name}</span></div>
+    <div><span class="label">Date of issue</span><span class="val">${longDate(d.issueDate)}</span></div>
+    <div><span class="label">Reference</span><span class="val">${esc(d.referenceNo)}</span></div>
   </div>
+
+  <p class="greet">Dear ${esc(d.employeeFirstName)},</p>
+  <p>We are pleased to appoint you as ${strong(designation)} at Muvance Digital, with effect from ${strong(longDate(d.joiningDate))}. The terms of your employment are set out below.</p>
+
+  <table class="terms">
+    <tbody>
+      ${rows}
+      <tr class="total"><td>Monthly salary (gross)</td><td>BDT ${money0.format(toNumber(d.monthlySalary))}</td></tr>
+    </tbody>
+  </table>
+
+  ${
+    conditions
+      ? `<h2>Conditions of employment</h2>
+  <ul>
+    ${conditions}
+  </ul>`
+      : ''
+  }
+
+  <p>Please sign below to accept this appointment and return a copy for our records. We wish you every success.</p>
+
+${letterSignatures(name, year, signatureUrl)}
 
 </div>
 </body>
@@ -435,3 +555,6 @@ export const invoiceFileName = (d: InvoiceData) => `Invoice-${d.invoiceNo.trim()
 
 export const offerFileName = (d: OfferData) =>
   `Offer_Letter_${d.candidateName.trim().replace(/\s+/g, '_') || 'draft'}`;
+
+export const appointmentFileName = (d: AppointmentData) =>
+  `Appointment_Letter_${d.employeeName.trim().replace(/\s+/g, '_') || 'draft'}`;
