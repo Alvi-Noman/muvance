@@ -24,10 +24,6 @@ export type AppointmentData = {
   referenceNo: string;
   returnByDate: string; // yyyy-mm-dd
   monthlySalary: string;
-  basicPercent: string;
-  houseRentPercent: string;
-  medicalPercent: string;
-  conveyancePercent: string;
   festivalBonus: string;
   providentFund: string;
   otherBenefits: string; // one per line
@@ -45,39 +41,6 @@ export type AppointmentData = {
   joiningDocuments: string; // one per line
   additionalTerms: string; // one per line
 };
-
-/* ------------------------------------------------------------------ */
-/* Salary breakdown                                                    */
-/* ------------------------------------------------------------------ */
-
-export type SalaryPart = { label: string; percent: number; amount: number };
-
-const SALARY_PARTS = [
-  ['Basic salary', 'basicPercent'],
-  ['House rent allowance', 'houseRentPercent'],
-  ['Medical allowance', 'medicalPercent'],
-  ['Conveyance allowance', 'conveyancePercent'],
-] as const;
-
-export const percentTotal = (d: AppointmentData) =>
-  SALARY_PARTS.reduce((sum, [, key]) => sum + toNumber(d[key]), 0);
-
-/** The gross salary split by the percentages, in whole taka that add up to the gross. */
-export function salaryParts(d: AppointmentData): SalaryPart[] {
-  const gross = Math.round(toNumber(d.monthlySalary));
-  const parts = SALARY_PARTS.map(([label, key]) => ({ label, percent: toNumber(d[key]) })).filter(
-    (p) => p.percent > 0,
-  );
-  const exact = Math.abs(percentTotal(d) - 100) < 0.001;
-  let used = 0;
-  return parts.map((p, i) => {
-    // The last part takes the rounding, so the parts always add up to the gross.
-    const amount =
-      exact && i === parts.length - 1 ? gross - used : Math.round((gross * p.percent) / 100);
-    used += amount;
-    return { ...p, amount };
-  });
-}
 
 /* ------------------------------------------------------------------ */
 /* Blocks                                                              */
@@ -171,17 +134,10 @@ export function renderAppointment(d: AppointmentData, signatureUrl: string) {
     .join('');
 
   /* 2. Remuneration */
-  const parts = salaryParts(d);
   const gross = Math.round(toNumber(d.monthlySalary));
-  const payRows = parts
-    .map(
-      (p) =>
-        `<tr><td>${p.label}<small>${money0.format(p.percent)}% of gross</small></td><td class="r">${money0.format(p.amount)}</td><td class="r">${money0.format(p.amount * 12)}</td></tr>`,
-    )
-    .join('');
   const payTable = `<table class="pay">
-      <thead><tr><th>Component</th><th class="r">Monthly (BDT)</th><th class="r">Yearly (BDT)</th></tr></thead>
-      <tbody>${payRows}
+      <thead><tr><th></th><th class="r">Monthly (BDT)</th><th class="r">Yearly (BDT)</th></tr></thead>
+      <tbody>
         <tr class="total"><td>Gross salary</td><td class="r">${money0.format(gross)}</td><td class="r">${money0.format(gross * 12)}</td></tr>
       </tbody>
     </table>`;

@@ -7,15 +7,13 @@ import { Field, Input, Textarea } from '@/components/ui/Field';
 import { PageHeader } from '@/components/ui/misc';
 import {
   appointmentFileName,
-  percentTotal,
   renderAppointment,
-  salaryParts,
   type AppointmentData,
 } from './appointment-template';
 import { DocumentPreview } from './DocumentPreview';
 import { printHtml } from './print';
 import signatureUrl from './signature.png';
-import { addDays, money0, parseDate, toIsoDate, toNumber, type OfferData } from './templates';
+import { addDays, parseDate, toIsoDate, toNumber, type OfferData } from './templates';
 import { OFFER_DRAFT_KEY, readStored, useDraft } from './use-draft';
 
 const DRAFT_KEY = 'muvance.documents.appointment';
@@ -42,12 +40,8 @@ function newAppointment(): AppointmentData {
     referenceNo: referenceFor(today),
     returnByDate: addDays(today, 7),
     monthlySalary: '',
-    basicPercent: '60',
-    houseRentPercent: '30',
-    medicalPercent: '5',
-    conveyancePercent: '5',
     festivalBonus:
-      "Two festival bonuses a year, each equal to one month's basic salary, once you have completed one year of continuous service.",
+      'Two festival bonuses a year, once you have completed one year of continuous service. The amount of each bonus is set by the company.',
     providentFund: '',
     otherBenefits: '',
     workingDays: 'Saturday to Thursday (6 days a week), Friday off',
@@ -84,10 +78,6 @@ export function AppointmentLetterPage() {
     () => renderAppointment(letter, new URL(signatureUrl, window.location.href).href),
     [letter],
   );
-  const parts = salaryParts(letter);
-  const percents = percentTotal(letter);
-  const percentsOk = Math.abs(percents - 100) < 0.001;
-
   const changeName = (name: string) =>
     setLetter((current) => ({
       ...current,
@@ -162,10 +152,6 @@ export function AppointmentLetterPage() {
       toast.error(`Add ${problems.join(', ')} first.`);
       return;
     }
-    if (!percentsOk) {
-      toast.error(`The salary breakdown adds up to ${money0.format(percents)}%, not 100%.`);
-      return;
-    }
     setPrinting(true);
     try {
       await printHtml(html, appointmentFileName(letter));
@@ -236,22 +222,6 @@ export function AppointmentLetterPage() {
       )}
     </Field>
   );
-
-  const percent = (field: keyof AppointmentData, label: string) => {
-    const part = parts.find((p) => p.label.startsWith(label));
-    return (
-      <Field label={`${label} %`} hint={part ? `BDT ${money0.format(part.amount)}` : '—'}>
-        {(p) => (
-          <Input
-            {...p}
-            inputMode="decimal"
-            value={letter[field]}
-            onChange={(e) => update(field, e.target.value)}
-          />
-        )}
-      </Field>
-    );
-  };
 
   return (
     <>
@@ -331,10 +301,7 @@ export function AppointmentLetterPage() {
           </Card>
 
           <Card>
-            <CardHeader
-              title="Salary and benefits"
-              description="The gross salary is split into the parts below. They must add up to 100%."
-            />
+            <CardHeader title="Salary and benefits" />
             <div className="grid gap-4 p-5 sm:grid-cols-2">
               {text(
                 'monthlySalary',
@@ -342,17 +309,6 @@ export function AppointmentLetterPage() {
                 '25,000',
                 undefined,
                 'sm:col-span-2',
-              )}
-              <div className="grid gap-4 sm:col-span-2 sm:grid-cols-4">
-                {percent('basicPercent', 'Basic')}
-                {percent('houseRentPercent', 'House rent')}
-                {percent('medicalPercent', 'Medical')}
-                {percent('conveyancePercent', 'Conveyance')}
-              </div>
-              {!percentsOk && (
-                <p className="text-sm text-red-600 sm:col-span-2">
-                  These add up to {money0.format(percents)}%. Make them add up to 100%.
-                </p>
               )}
               {list(
                 'festivalBonus',
@@ -365,7 +321,7 @@ export function AppointmentLetterPage() {
                 'providentFund',
                 'Provident fund (optional)',
                 'Leave empty if there is no provident fund.',
-                "After confirmation, you and the company each contribute 10% of your basic salary to the company's provident fund.",
+                "After confirmation, you and the company each contribute 10% of your salary to the company's provident fund.",
                 2,
               )}
               {list(
