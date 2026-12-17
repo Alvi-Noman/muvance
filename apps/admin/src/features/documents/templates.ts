@@ -33,30 +33,11 @@ export type OfferData = {
   acceptByDate: string; // yyyy-mm-dd
 };
 
-export type AppointmentData = {
-  employeeName: string;
-  employeeFirstName: string;
-  designation: string;
-  department: string;
-  reportsTo: string;
-  issueDate: string; // yyyy-mm-dd
-  referenceNo: string;
-  joiningDate: string; // yyyy-mm-dd
-  employmentType: string;
-  placeOfWork: string;
-  workingDays: string;
-  officeHours: string;
-  probation: string;
-  leave: string;
-  monthlySalary: string;
-  conditions: string; // one per line
-};
-
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
 
-const esc = (s: string) =>
+export const esc = (s: string) =>
   s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -64,7 +45,7 @@ const esc = (s: string) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-const lines = (s: string) =>
+export const lines = (s: string) =>
   s
     .split('\n')
     .map((l) => l.trim())
@@ -137,7 +118,7 @@ const money2 = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const money0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+export const money0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
 /** "10,000.00" */
 export const formatAmount = (n: number) => money2.format(n);
@@ -146,7 +127,7 @@ export const lineTotal = (item: InvoiceItem) => toNumber(item.qty) * toNumber(it
 export const invoiceTotal = (items: InvoiceItem[]) =>
   items.reduce((sum, item) => sum + lineTotal(item), 0);
 
-const LOGO_POLYGONS =
+export const LOGO_POLYGONS =
   '<polygon points="11.3,17.0 30.9,17.0 19.6,45.9 0.0,45.9"/><polygon points="39.5,17.0 59.1,17.0 47.8,45.9 28.2,45.9"/><polygon points="74.8,0.0 94.4,0.0 76.2,45.9 56.6,45.9"/>';
 
 /* ------------------------------------------------------------------ */
@@ -461,100 +442,7 @@ ${letterSignatures(name, year, signatureUrl)}
 </html>`;
 }
 
-/* ------------------------------------------------------------------ */
-/* Appointment letter                                                  */
-/* ------------------------------------------------------------------ */
-
-export function renderAppointment(d: AppointmentData, signatureUrl: string) {
-  const name = esc(d.employeeName);
-  const designation = esc(d.designation);
-  const year = (parseDate(d.issueDate) ?? new Date()).getFullYear();
-  const strong = (s: string) => `<strong style="color:var(--ink);font-weight:500">${s}</strong>`;
-  // Rows left empty in the form are left out of the letter.
-  const rows = [
-    ['Position', d.designation],
-    ['Department', d.department],
-    ['Employment type', d.employmentType],
-    ['Reports to', d.reportsTo],
-    ['Date of joining', longDate(d.joiningDate)],
-    ['Place of work', d.placeOfWork],
-    ['Working days', d.workingDays],
-    ['Office hours', d.officeHours],
-    ['Probation', d.probation],
-    ['Leave', d.leave],
-  ]
-    .filter(([, value]) => value?.trim())
-    .map(([label, value]) => `<tr><td>${label}</td><td>${esc(value ?? '')}</td></tr>`)
-    .join('\n      ');
-  const conditions = lines(d.conditions)
-    .map((c) => `<li>${esc(c)}</li>`)
-    .join('\n    ');
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>${esc(appointmentFileName(d))}</title>
-${LETTER_STYLE}
-<style>
-  /* More rows than the offer letter, so tighter spacing keeps it on one page. */
-  body{ font-size:10pt; line-height:1.42; }
-  .title{ margin-top:4mm; }
-  .meta{ margin:4mm 0; }
-  .meta div{ padding:7px 0; }
-  .terms td{ padding:3.5px 0; }
-  .terms tr.total td{ padding-top:8px; }
-  .terms{ margin:2mm 0 3mm; }
-  ul{ margin-bottom:3mm; }
-  .sign{ padding-top:14mm; }
-</style>
-</head>
-<body>
-<div class="page">
-
-${LETTER_HEADER}
-
-  <div class="title">Letter of Appointment</div>
-  <p class="sub">${designation}</p>
-
-  <div class="meta">
-    <div><span class="label">Issued to</span><span class="val">${name}</span></div>
-    <div><span class="label">Date of issue</span><span class="val">${longDate(d.issueDate)}</span></div>
-    <div><span class="label">Reference</span><span class="val">${esc(d.referenceNo)}</span></div>
-  </div>
-
-  <p class="greet">Dear ${esc(d.employeeFirstName)},</p>
-  <p>We are pleased to appoint you as ${strong(designation)} at Muvance Digital, with effect from ${strong(longDate(d.joiningDate))}. The terms of your employment are set out below.</p>
-
-  <table class="terms">
-    <tbody>
-      ${rows}
-      <tr class="total"><td>Monthly salary (gross)</td><td>BDT ${money0.format(toNumber(d.monthlySalary))}</td></tr>
-    </tbody>
-  </table>
-
-  ${
-    conditions
-      ? `<h2>Conditions of employment</h2>
-  <ul>
-    ${conditions}
-  </ul>`
-      : ''
-  }
-
-  <p>Please sign below to accept this appointment and return a copy for our records. We wish you every success.</p>
-
-${letterSignatures(name, year, signatureUrl)}
-
-</div>
-</body>
-</html>`;
-}
-
 export const invoiceFileName = (d: InvoiceData) => `Invoice-${d.invoiceNo.trim() || 'draft'}`;
 
 export const offerFileName = (d: OfferData) =>
   `Offer_Letter_${d.candidateName.trim().replace(/\s+/g, '_') || 'draft'}`;
-
-export const appointmentFileName = (d: AppointmentData) =>
-  `Appointment_Letter_${d.employeeName.trim().replace(/\s+/g, '_') || 'draft'}`;

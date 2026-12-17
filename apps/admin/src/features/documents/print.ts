@@ -1,5 +1,9 @@
 /** Waits until the document's fonts and images are ready, so nothing prints half-loaded. */
 export async function whenReady(doc: Document) {
+  // Multi-page documents (the appointment letter) lay out their pages once their fonts load.
+  const paged = (doc.defaultView as (Window & { documentReady?: Promise<void> }) | null)
+    ?.documentReady;
+  if (paged) await paged;
   const images = Array.from(doc.images).map((img) =>
     img.complete ? Promise.resolve() : img.decode().catch(() => undefined),
   );
