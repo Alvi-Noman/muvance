@@ -37,6 +37,7 @@ export default tseslint.config(
       'apps/browser/src/renderer/**/*.{ts,tsx}',
       'apps/extension/src/**/*.{ts,tsx}',
       'apps/academy/**/*.{ts,tsx}',
+      'apps/pay/**/*.{ts,tsx}',
     ],
     languageOptions: { globals: globals.browser },
     plugins: { 'react-hooks': reactHooks, 'react-refresh': reactRefresh },

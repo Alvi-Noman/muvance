@@ -237,7 +237,7 @@ function Picker({
     if (choice === 'custom' && days) {
       onApply({ range: null, from: dayKey(days.start), to: dayKey(days.end) });
     } else {
-      onApply({ range: choice === 'all' ? null : choice, from: null, to: null });
+      onApply({ range: choice, from: null, to: null });
     }
   };
 

@@ -9,6 +9,9 @@ import { env } from '@/config/env';
 import { logger } from '@/lib/logger';
 import type {
   AcademyCourseDoc,
+  CounterDoc,
+  PaymentDoc,
+  PaymentSettingsDoc,
   AcademyFileDoc,
   AcademyNoteDoc,
   AcademyProgressDoc,
@@ -145,6 +148,9 @@ export const collections = {
   workSegments: () => getDb().collection<WorkSegmentDoc>('workSegments'),
   workAlerts: () => getDb().collection<WorkAlertDoc>('workAlerts'),
   monitoringConfig: () => getDb().collection<MonitoringConfigDoc>('monitoringConfig'),
+  payments: () => getDb().collection<PaymentDoc>('payments'),
+  paymentSettings: () => getDb().collection<PaymentSettingsDoc>('paymentSettings'),
+  counters: () => getDb().collection<CounterDoc>('counters'),
 };
 
 /** Brings data from earlier versions up to date. Safe to run on every start. */
@@ -362,6 +368,11 @@ async function ensureIndexes(database: Db) {
     database.collection('unfinishedBookings').createIndex({ status: 1, updatedAt: -1 }),
     database.collection('unfinishedBookings').createIndex({ phoneKey: 1 }),
     database.collection('applications').createIndex({ createdAt: -1 }),
+    database.collection('payments').createIndex({ token: 1 }, { unique: true }),
+    database.collection('payments').createIndex({ number: 1 }, { unique: true }),
+    database.collection('payments').createIndex({ date: -1 }),
+    database.collection('payments').createIndex({ leadId: 1 }),
+    database.collection('payments').createIndex({ phoneKey: 1 }),
     database.collection('meetRooms').createIndex({ code: 1 }, { unique: true }),
     database.collection('meetRooms').createIndex({ createdBy: 1, createdAt: -1 }),
     database.collection('meetJoinRequests').createIndex({ code: 1, status: 1 }),

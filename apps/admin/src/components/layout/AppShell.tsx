@@ -19,6 +19,7 @@ import {
   UserCog,
   Users,
   Video,
+  Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -52,6 +53,7 @@ const nav: NavItem[] = [
   { to: '/meetings', label: 'Meetings', icon: CalendarDays },
   { to: '/recordings', label: 'Recordings', icon: Video },
   { to: '/call-recordings', label: 'Call recordings', icon: Clapperboard },
+  { to: '/accounts', label: 'Accounts', icon: Wallet, permission: 'accounts:read' },
   { to: '/invoice', label: 'Invoice', icon: ReceiptText, permission: 'settings:manage' },
   { to: '/offer-letter', label: 'Offer letter', icon: FilePen, permission: 'settings:manage' },
   {

@@ -89,6 +89,7 @@ import { useBackTo } from './back-link';
 import { DueLabel, FollowUpModal, LogCallModal } from './FollowUpTools';
 import { BriefButton } from './BriefButton';
 import { HandoffCard } from './HandoffCard';
+import { LeadPaymentsCard } from '@/features/accounts/LeadPaymentsCard';
 import { LostReasonModal } from './LostReasonModal';
 import {
   CopyGuidelineLinkButton,
@@ -215,6 +216,7 @@ export function LeadDetailPage() {
             onMissed={(meeting) => setLoggingCall({ meeting })}
           />
           <ContactCard lead={lead} />
+          <LeadPaymentsCard lead={lead} />
           <WebsiteVisitsCard leadId={lead.id} />
         </div>
       </div>

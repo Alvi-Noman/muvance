@@ -57,6 +57,9 @@ jobs:
           - image: academy
             file: docker/spa.Dockerfile
             app: academy
+          - image: pay
+            file: docker/spa.Dockerfile
+            app: pay
           - image: scripts
             file: apps/scripts/Dockerfile
             app: ''
@@ -144,7 +147,7 @@ jobs:
           SITE: ${{ vars.SITE_DOMAIN }}
           ADMIN: ${{ vars.ADMIN_DOMAIN }}
         run: |
-          for url in "https://$SITE/" "https://$SITE/api/health" "https://$ADMIN/" "https://$ADMIN/api/health" "https://meet.$SITE/" "https://meet.$SITE/api/health" "https://mail.$SITE/" "https://chat.$SITE/" "https://chat.$SITE/api/health" "https://scripts.$SITE/api/health"; do
+          for url in "https://$SITE/" "https://$SITE/api/health" "https://$ADMIN/" "https://$ADMIN/api/health" "https://meet.$SITE/" "https://meet.$SITE/api/health" "https://mail.$SITE/" "https://chat.$SITE/" "https://chat.$SITE/api/health" "https://scripts.$SITE/api/health" "https://pay.$SITE/" "https://pay.$SITE/api/pay/config"; do
             curl --fail --silent --show-error --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null "$url"
             echo "OK $url"
           done

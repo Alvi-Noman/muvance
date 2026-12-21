@@ -107,6 +107,14 @@ services:
         APP: academy
     restart: unless-stopped
 
+  pay:
+    build:
+      context: .
+      dockerfile: docker/spa.Dockerfile
+      args:
+        APP: pay
+    restart: unless-stopped
+
   # Media server for meetings. Also used by `npm run dev` (the API's defaults match these keys).
   livekit:
     image: livekit/livekit-server:v1.13.11
@@ -144,6 +152,7 @@ services:
       ACCOUNTS_ADDRESS: http://localhost:8186
       TODO_ADDRESS: http://localhost:8187
       ACADEMY_ADDRESS: http://localhost:8188
+      PAY_ADDRESS: http://localhost:8189
       SITE_URL: http://localhost:8180
     ports:
       - '8180:8180'

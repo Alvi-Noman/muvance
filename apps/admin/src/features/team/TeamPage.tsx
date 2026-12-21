@@ -43,9 +43,9 @@ import { formatDate, formatRelative } from '@/lib/format';
 const teamKey = ['team'] as const;
 const DOMAIN = 'muvance.com';
 
-/** Owners manage everyone; admins manage members and viewers (mirrors the API rule). */
+/** Owners manage everyone; admins manage everyone but owners and admins (mirrors the API rule). */
 const canManageRole = (actor: Role, role: Role) =>
-  actor === 'owner' || (actor === 'admin' && (role === 'member' || role === 'viewer'));
+  actor === 'owner' || (actor === 'admin' && role !== 'owner' && role !== 'admin');
 
 function useTeam() {
   return useQuery({ queryKey: teamKey, queryFn: () => api.get<TeamDto>('/team') });

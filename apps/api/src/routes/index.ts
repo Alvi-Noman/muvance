@@ -27,6 +27,7 @@ import { settingsRouter } from '@/modules/settings/settings.routes';
 import { teamRouter } from '@/modules/team/team.routes';
 import { todoRouter } from '@/modules/todo/todo.routes';
 import { academyRouter } from '@/modules/academy/academy.routes';
+import { accountsRouter, payRouter } from '@/modules/payments/payments.routes';
 
 export const apiRouter = Router();
 
@@ -44,6 +45,8 @@ apiRouter.use('/meta', metaRouter);
 apiRouter.use('/visits', recordingUploadRouter);
 apiRouter.use('/booking-drafts', unfinishedUploadRouter);
 apiRouter.use('/applications', applicationUploadRouter);
+// Muvance Pay (pay.muvance.com): clients pay with a link, or on the page.
+apiRouter.use('/pay', payRouter);
 // Video meetings: public for guests with the link; each route checks sign-in where needed.
 apiRouter.use('/meet', meetRouter);
 // Muvance Mail (mail.muvance.com): Muvance accounts with Mail.
@@ -70,3 +73,4 @@ apiRouter.use('/unfinished-bookings', admin, unfinishedRouter);
 apiRouter.use('/admin/applications', admin, applicationsRouter);
 apiRouter.use('/team', admin, teamRouter);
 apiRouter.use('/settings', admin, settingsRouter);
+apiRouter.use('/accounts', admin, accountsRouter);

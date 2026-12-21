@@ -5,7 +5,7 @@ import { isWebsite, WEBSITE_ERROR, withTaka } from './booking';
 /* Roles & permissions                                                 */
 /* ------------------------------------------------------------------ */
 
-export const roles = ['owner', 'admin', 'member', 'viewer'] as const;
+export const roles = ['owner', 'admin', 'member', 'accountant', 'viewer'] as const;
 export type Role = (typeof roles)[number];
 
 export const permissions = [
@@ -17,6 +17,10 @@ export const permissions = [
   'settings:manage',
   /** See the team's work activity in Muvance Browser, and get its alerts. */
   'activity:view',
+  /** See Accounts: payments, payment links and transactions. */
+  'accounts:read',
+  /** Make payment links, confirm payments, add transactions. */
+  'accounts:write',
 ] as const;
 export type Permission = (typeof permissions)[number];
 
@@ -25,6 +29,7 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
   owner: permissions,
   admin: permissions,
   member: ['leads:read', 'leads:write'],
+  accountant: ['leads:read', 'accounts:read', 'accounts:write'],
   viewer: ['leads:read'],
 };
 
@@ -32,13 +37,16 @@ export const roleLabels: Record<Role, string> = {
   owner: 'Owner',
   admin: 'Admin',
   member: 'Member',
+  accountant: 'Accountant',
   viewer: 'Viewer',
 };
 
 export const roleDescriptions: Record<Role, string> = {
   owner: 'Full access, including managing admins.',
-  admin: 'Full access. Can manage members and viewers.',
+  admin: 'Full access. Can manage members, accountants and viewers.',
   member: 'Can view and work leads. No deleting, exports or settings.',
+  accountant:
+    'Accounts: payment links, confirming payments and transactions. Can view leads but not change them.',
   viewer: 'Read-only access to leads.',
 };
 

@@ -98,6 +98,17 @@ export const router = createBrowserRouter([
           })),
       },
       {
+        path: 'accounts',
+        lazy: () =>
+          import('@/features/accounts/AccountsPage').then((m) => ({
+            Component: () => (
+              <RequirePermission permission="accounts:read">
+                <m.AccountsPage />
+              </RequirePermission>
+            ),
+          })),
+      },
+      {
         path: 'invoice',
         lazy: () =>
           import('@/features/documents/InvoicePage').then((m) => ({

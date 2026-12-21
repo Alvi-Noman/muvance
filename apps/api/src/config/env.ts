@@ -108,6 +108,8 @@ const envSchema = z.object({
   TODO_URL: z.url().default('http://localhost:5179'),
   /** Public URL of Muvance Academy (academy.muvance.com). */
   ACADEMY_URL: z.url().default('http://localhost:5180'),
+  /** Public URL of Muvance Pay (pay.muvance.com), where clients pay. */
+  PAY_URL: z.url().default('http://localhost:5181'),
   /** Where course videos, audio and documents are kept. */
   ACADEMY_FILES_DIR: z.string().min(1).default('./academy-files'),
   /** Uploads are refused when they'd leave the disk with less free space than this. */

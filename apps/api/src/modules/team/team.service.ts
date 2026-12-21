@@ -29,10 +29,10 @@ const RESET_TTL = DAY;
 /** A new person's "choose your password" link lasts a week, like an invite. */
 const SETUP_TTL = 7 * DAY;
 
-/** Owners manage everyone; admins manage members and viewers only. */
+/** Owners manage everyone; admins manage everyone but owners and admins. */
 function canManageRole(actor: UserDoc, role: Role) {
   if (actor.role === 'owner') return true;
-  return actor.role === 'admin' && (role === 'member' || role === 'viewer');
+  return actor.role === 'admin' && role !== 'owner' && role !== 'admin';
 }
 
 /** The username becomes an address, so it must also be a valid (and not reserved) mailbox name. */
@@ -332,7 +332,7 @@ export const teamService = {
   async assignable() {
     const users = await collections
       .users()
-      .find({ status: 'active', role: { $ne: 'viewer' } })
+      .find({ status: 'active', role: { $nin: ['viewer', 'accountant'] } })
       .sort({ name: 1 })
       .toArray();
     return users

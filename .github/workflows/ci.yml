@@ -82,6 +82,9 @@ jobs:
           - image: academy
             file: docker/spa.Dockerfile
             app: academy
+          - image: pay
+            file: docker/spa.Dockerfile
+            app: pay
           - image: scripts
             file: apps/scripts/Dockerfile
             app: ''

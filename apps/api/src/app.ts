@@ -35,6 +35,8 @@ export function createApp() {
     }
     if (
       req.path === '/api/webmail/avatar' ||
+      // The Bangla QR picture.
+      req.path === '/api/accounts/settings' ||
       /^\/api\/mail-accounts\/[^/]+\/avatar$/.test(req.path)
     ) {
       return pictureJson(req, res, next);

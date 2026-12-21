@@ -13,6 +13,7 @@ gets HTTPS certificates for every domain automatically, and passes each one to i
 | `accounts` | Muvance Account: sign-in, password and apps (`accounts.muvance.com`)          |
 | `todo`     | Muvance To-do: client tasks and reminders, works offline (`todo.muvance.com`) |
 | `academy`  | Muvance Academy: the team’s courses (`academy.muvance.com`)                   |
+| `pay`      | Muvance Pay: clients pay and download receipts (`pay.muvance.com`)            |
 | `livekit`  | The media server behind meetings (audio, video, screens)                      |
 | `api`      | Node.js API (bookings, auth, CRM, meetings), talks to MongoDB                 |
 
@@ -40,7 +41,7 @@ test then checks all three sites.
 Ubuntu 24.04 with 2 vCPU and 4 GB RAM is plenty (video calls of 5 people are light for LiveKit).
 
 1. Point DNS **A records** for `muvance.com`, `www.muvance.com`, `admin.muvance.com`,
-   `meet.muvance.com`, `mail.muvance.com`, `chat.muvance.com`, `accounts.muvance.com`, `todo.muvance.com` and `academy.muvance.com` to the VPS
+   `meet.muvance.com`, `mail.muvance.com`, `chat.muvance.com`, `accounts.muvance.com`, `todo.muvance.com`, `academy.muvance.com` and `pay.muvance.com` to the VPS
    IP.
 2. Install Docker and allow SSH through the firewall:
 

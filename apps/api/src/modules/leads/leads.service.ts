@@ -113,7 +113,7 @@ async function resolveAssignee(id: string | null | undefined) {
   if (id === undefined) return undefined;
   if (id === null) return null;
   const user = await collections.users().findOne({ _id: toObjectId(id, 'Teammate') });
-  if (!user || user.status !== 'active' || user.role === 'viewer') {
+  if (!user || user.status !== 'active' || user.role === 'viewer' || user.role === 'accountant') {
     throw HttpError.badRequest('Leads can only be assigned to active teammates.');
   }
   return user;

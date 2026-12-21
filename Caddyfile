@@ -149,6 +149,18 @@
 	}
 }
 
+# Muvance Pay: clients pay Muvance (Bangla QR or bank transfer) and download their receipts.
+# Payment links are private to each client, so search engines are kept out.
+{$PAY_ADDRESS} {
+	import security_headers
+	header X-Robots-Tag "noindex, nofollow"
+	import api
+	handle {
+		encode zstd gzip
+		reverse_proxy pay:80
+	}
+}
+
 # Muvance Script Studio: hook testing and video scripts (its own app and API). Generations stream
 # line by line, so responses are passed through as they arrive and only the rest is compressed.
 {$SCRIPTS_ADDRESS} {

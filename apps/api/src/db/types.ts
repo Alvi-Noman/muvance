@@ -1,6 +1,11 @@
 import type { Binary, ObjectId } from 'mongodb';
 import type {
   AcademyCourseInput,
+  PaymentDirection,
+  TxnMethod,
+  PaymentPurpose,
+  PaymentSource,
+  PaymentStatus,
   AcademyCourseStatus,
   CallOutcome,
   FollowUpChannel,
@@ -788,4 +793,63 @@ export interface AcademyNoteDoc {
   text: string;
   at: number | null;
   createdAt: Date;
+}
+
+/** A payment: a link sent to a client, a payment made on pay.muvance.com, or one added by hand. */
+export interface PaymentDoc {
+  _id: ObjectId;
+  /** Shown as MVP-<number> on the invoice and the receipt. */
+  number: number;
+  /** The client's link: pay.muvance.com/p/<token>. Hard to guess. */
+  token: string;
+  direction: PaymentDirection;
+  source: PaymentSource;
+  status: PaymentStatus;
+  purpose: PaymentPurpose;
+  detail: string;
+  /** Null on a link that lets the client type the amount, until they pay. */
+  amount: number | null;
+  leadId: ObjectId | null;
+  clientName: string;
+  phone: string;
+  phoneKey: string;
+  businessName: string;
+  method: TxnMethod | null;
+  trxId: string;
+  /** The transaction id without case or spaces, to spot one used twice. */
+  trxKey: string;
+  clientNote: string;
+  /** The team's own note. Never shown to the client. */
+  note: string;
+  rejectReason: string;
+  /** When the money came in (or went out); until then, when it was made. Filters use this. */
+  date: Date;
+  createdAt: Date;
+  updatedAt: Date;
+  submittedAt: Date | null;
+  paidAt: Date | null;
+  createdBy: ObjectId | null;
+  confirmedBy: ObjectId | null;
+}
+
+/** Where clients pay (one document). */
+export interface PaymentSettingsDoc {
+  _id: 'pay';
+  qr: { enabled: boolean; image: string; accountName: string; bankName: string };
+  bank: {
+    enabled: boolean;
+    bankName: string;
+    accountName: string;
+    accountNo: string;
+    branch: string;
+    routingNo: string;
+  };
+  updatedAt: Date;
+  updatedBy: ObjectId | null;
+}
+
+/** Running numbers, e.g. the next payment number. */
+export interface CounterDoc {
+  _id: string;
+  seq: number;
 }
