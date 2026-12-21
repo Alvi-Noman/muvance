@@ -215,6 +215,49 @@ describe('payments', () => {
     expect((await owner.delete(`/api/accounts/payments/${paid.body.id}`)).status).toBe(204);
   });
 
+  it('bKash and Nagad: shown when switched on, and only methods that are on can be used', async () => {
+    const { agent: owner } = await signedIn('owner');
+    const base = {
+      qr: { enabled: true, accountName: 'Md. Israfil Alam', bankName: 'NRB Bank' },
+      bank: { enabled: false },
+      nagad: { enabled: false },
+    };
+    // A number that isn't 11 digits is refused.
+    const bad = await owner
+      .put('/api/accounts/settings')
+      .send({ ...base, bkash: { enabled: true, number: '0171234', type: 'merchant' } });
+    expect(bad.status).toBe(400);
+    const ok = await owner.put('/api/accounts/settings').send({
+      ...base,
+      bkash: { enabled: true, number: '01712-345678', type: 'merchant', accountName: 'Muvance' },
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body.bkash).toMatchObject({ enabled: true, number: '01712345678' });
+
+    const { body: config } = await request(app).get('/api/pay/config');
+    expect(config.methods.bkash).toEqual({
+      number: '01712345678',
+      type: 'merchant',
+      accountName: 'Muvance',
+    });
+    expect(config.methods.nagad).toBeNull();
+
+    const pay = (method: string) =>
+      request(app).post('/api/pay').send({
+        phone: '01811-222333',
+        name: 'Nadia',
+        purpose: 'trial_fee',
+        amount: 2500,
+        method,
+        trxId: 'BKX12345',
+      });
+    expect((await pay('nagad')).status).toBe(400);
+    expect((await pay('bank')).status).toBe(400);
+    expect((await pay('bkash')).status).toBe(201);
+    const { body } = await owner.get('/api/accounts/payments');
+    expect(body.items[0]).toMatchObject({ method: 'bkash', status: 'submitted' });
+  });
+
   it('a bad link is a 404', async () => {
     expect((await request(app).get('/api/pay/nope')).status).toBe(404);
     expect((await request(app).get('/api/pay/abcdefghijklmn')).status).toBe(404);

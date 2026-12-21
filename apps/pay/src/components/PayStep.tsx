@@ -1,20 +1,47 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Check, Copy, Download } from 'lucide-react';
-import type { PublicPaymentMethods } from '@muvance/shared';
+import {
+  mfsActionLabels,
+  type MfsAccount,
+  type OnlinePaymentMethod,
+  type PublicPaymentMethods,
+} from '@muvance/shared';
 import { cn } from '@/lib/cn';
 import { Alert, Button, Label, TextArea, TextInput, formatTaka } from '@/ui';
 
-type Method = 'bangla_qr' | 'bank';
+type Method = OnlinePaymentMethod;
 
 export type PayStepValues = { method: Method; trxId: string; note: string };
 
+const methodLabels: Record<Method, string> = {
+  bangla_qr: 'Bangla QR',
+  bank: 'Bank transfer',
+  bkash: 'bKash',
+  nagad: 'Nagad',
+};
+
 /**
- * How to pay (Bangla QR or bank transfer), then the transaction id from their app. The team
- * checks the bank and confirms; the receipt is ready after that.
+ * On a phone a QR on the same screen can't be scanned, so ways that only need a number to copy
+ * come first there. On a computer the QR is quickest: scan it with the phone.
+ */
+const PHONE_ORDER: Method[] = ['bank', 'bkash', 'nagad', 'bangla_qr'];
+const COMPUTER_ORDER: Method[] = ['bangla_qr', 'bank', 'bkash', 'nagad'];
+
+function isPhone() {
+  return (
+    window.matchMedia('(pointer: coarse)').matches ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+  );
+}
+
+/**
+ * How to pay (bank transfer, bKash, Nagad or Bangla QR), then the transaction id from their app.
+ * The team checks and confirms; the receipt is ready after that.
  */
 export function PayStep({
   methods,
   amount,
+  reference,
   amountField,
   showNote = true,
   submitting,
@@ -24,6 +51,8 @@ export function PayStep({
   methods: PublicPaymentMethods;
   /** What to pay, when known. */
   amount: number | null;
+  /** The payment's number (MVP-1001), for the reference box in their app. */
+  reference?: string;
   /** Shown above the transaction id when the client types the amount. */
   amountField?: ReactNode;
   showNote?: boolean;
@@ -31,10 +60,14 @@ export function PayStep({
   error: string | null;
   onSubmit: (values: PayStepValues) => void;
 }) {
-  const available: Method[] = [
-    ...(methods.qr ? (['bangla_qr'] as const) : []),
-    ...(methods.bank ? (['bank'] as const) : []),
-  ];
+  const [phone] = useState(isPhone);
+  const on: Record<Method, boolean> = {
+    bangla_qr: !!methods.qr,
+    bank: !!methods.bank,
+    bkash: !!methods.bkash,
+    nagad: !!methods.nagad,
+  };
+  const available = (phone ? PHONE_ORDER : COMPUTER_ORDER).filter((m) => on[m]);
   const [method, setMethod] = useState<Method>(available[0] ?? 'bangla_qr');
   const [trxId, setTrxId] = useState('');
   const [note, setNote] = useState('');
@@ -56,23 +89,31 @@ export function PayStep({
   return (
     <form onSubmit={submit} className="space-y-6">
       {available.length > 1 && (
-        <div role="group" aria-label="How to pay" className="grid grid-cols-2 gap-2">
-          {available.map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={method === m}
-              onClick={() => setMethod(m)}
-              className={cn(
-                'h-11 rounded-xl text-sm font-medium ring-1 transition',
-                method === m
-                  ? 'bg-ink text-white ring-ink'
-                  : 'bg-white ring-line hover:bg-neutral-50',
-              )}
-            >
-              {m === 'bangla_qr' ? 'Bangla QR' : 'Bank transfer'}
-            </button>
-          ))}
+        <div>
+          <p className="mb-2 text-sm font-medium">How do you want to pay?</p>
+          <div role="group" aria-label="How to pay" className="grid grid-cols-2 gap-2">
+            {available.map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={method === m}
+                onClick={() => setMethod(m)}
+                className={cn(
+                  'h-11 rounded-xl text-sm font-medium ring-1 transition',
+                  method === m
+                    ? 'bg-ink text-white ring-ink'
+                    : 'bg-white ring-line hover:bg-neutral-50',
+                )}
+              >
+                {methodLabels[m]}
+              </button>
+            ))}
+          </div>
+          {phone && on.bangla_qr && available[0] !== 'bangla_qr' && (
+            <p className="mt-2 text-xs text-muted">
+              Paying on this phone? Copy the number and pay in your app. No scanning needed.
+            </p>
+          )}
         </div>
       )}
 
@@ -125,10 +166,22 @@ export function PayStep({
           <ol className="space-y-2 text-sm text-ink/80">
             <Step n={1}>
               In your bank app, send <b>{howMuch}</b> to this account (NPSB / fund transfer).
+              {reference && (
+                <span className="block text-xs text-muted">
+                  In the reference or remarks box, write <b>{reference}</b>.
+                </span>
+              )}
             </Step>
             <Step n={2}>Copy the transaction ID or reference and enter it below.</Step>
           </ol>
         </div>
+      )}
+
+      {method === 'bkash' && methods.bkash && (
+        <MfsPanel name="bKash" account={methods.bkash} howMuch={howMuch} reference={reference} />
+      )}
+      {method === 'nagad' && methods.nagad && (
+        <MfsPanel name="Nagad" account={methods.nagad} howMuch={howMuch} reference={reference} />
       )}
 
       {amountField}
@@ -160,9 +213,56 @@ export function PayStep({
         I&apos;ve paid{amount ? ` ${formatTaka(amount)}` : ''}
       </Button>
       <p className="text-center text-xs text-muted">
-        We check every payment with the bank. Your money receipt is ready as soon as we confirm it.
+        We check every payment. Your money receipt is ready as soon as we confirm it.
       </p>
     </form>
+  );
+}
+
+/** A bKash or Nagad number to copy, and what to press in the app. */
+function MfsPanel({
+  name,
+  account,
+  howMuch,
+  reference,
+}: {
+  name: string;
+  account: MfsAccount;
+  howMuch: string;
+  reference?: string;
+}) {
+  const action = mfsActionLabels[account.type];
+  return (
+    <div className="space-y-4">
+      <dl className="divide-y divide-line rounded-2xl bg-canvas px-4 text-sm">
+        <Detail label={`${name} number`} value={account.number} copy />
+        {account.accountName && <Detail label="Name" value={account.accountName} />}
+        <Detail
+          label="Account type"
+          value={account.type === 'merchant' ? 'Merchant' : 'Personal'}
+        />
+      </dl>
+      <ol className="space-y-2 text-sm text-ink/80">
+        <Step n={1}>
+          Copy the number above, open the {name} app and choose <b>{action}</b>.
+        </Step>
+        <Step n={2}>
+          Paste the number and pay <b>{howMuch}</b>
+          {account.accountName && (
+            <>
+              . The app shows the name <b>{account.accountName}</b>
+            </>
+          )}
+          .
+          {reference && (
+            <span className="block text-xs text-muted">
+              If the app asks for a reference, write <b>{reference}</b>.
+            </span>
+          )}
+        </Step>
+        <Step n={3}>Copy the transaction ID (TrxID) from the app and enter it below.</Step>
+      </ol>
+    </div>
   );
 }
 

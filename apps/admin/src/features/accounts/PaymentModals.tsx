@@ -15,6 +15,7 @@ import {
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import {
+  mfsAccountTypes,
   paymentPurposeLabels,
   paymentPurposes,
   paymentSourceLabels,
@@ -976,6 +977,8 @@ function PaymentMethodsForm({
   const canEdit = useCan('settings:manage');
   const [qr, setQr] = useState({ ...initial.qr, image: '' });
   const [bank, setBank] = useState(initial.bank);
+  const [bkash, setBkash] = useState(initial.bkash);
+  const [nagad, setNagad] = useState(initial.nagad);
   const preview = qr.image || initial.qr.imageUrl;
 
   const submit = (e: FormEvent) => {
@@ -989,6 +992,8 @@ function PaymentMethodsForm({
           bankName: qr.bankName,
         },
         bank,
+        bkash,
+        nagad,
       },
       {
         onSuccess: () => {
@@ -1091,6 +1096,8 @@ function PaymentMethodsForm({
             ))}
           </div>
         </section>
+        <MfsSection label="bKash" value={bkash} onChange={setBkash} />
+        <MfsSection label="Nagad" value={nagad} onChange={setNagad} />
       </fieldset>
       {!canEdit && (
         <p className="text-sm text-neutral-500">Only an owner or admin can change these.</p>
@@ -1107,5 +1114,58 @@ function PaymentMethodsForm({
         )}
       </div>
     </form>
+  );
+}
+
+type MfsValue = PaymentSettingsDto['bkash'];
+
+/** A bKash or Nagad number. Merchant: clients press "Payment"; personal: "Send Money". */
+function MfsSection({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: MfsValue;
+  onChange: (value: MfsValue) => void;
+}) {
+  return (
+    <section className="space-y-3 rounded-xl border border-black/10 p-4">
+      <label className="flex items-center justify-between gap-3">
+        <span className="text-sm font-medium text-neutral-900">{label}</span>
+        <input
+          type="checkbox"
+          className="size-4 accent-neutral-950"
+          checked={value.enabled}
+          onChange={(e) => onChange({ ...value, enabled: e.target.checked })}
+        />
+      </label>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Input
+          aria-label={`${label} number`}
+          placeholder="01XXXXXXXXX"
+          inputMode="tel"
+          value={value.number}
+          onChange={(e) => onChange({ ...value, number: e.target.value })}
+        />
+        <Select
+          aria-label={`${label} account type`}
+          value={value.type}
+          onChange={(e) => onChange({ ...value, type: e.target.value as MfsValue['type'] })}
+        >
+          {mfsAccountTypes.map((t) => (
+            <option key={t} value={t}>
+              {t === 'merchant' ? 'Merchant (Payment)' : 'Personal (Send Money)'}
+            </option>
+          ))}
+        </Select>
+        <Input
+          aria-label={`${label} account name`}
+          placeholder="Name on the account"
+          value={value.accountName}
+          onChange={(e) => onChange({ ...value, accountName: e.target.value })}
+        />
+      </div>
+    </section>
   );
 }

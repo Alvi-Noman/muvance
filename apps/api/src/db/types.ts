@@ -1,6 +1,7 @@
 import type { Binary, ObjectId } from 'mongodb';
 import type {
   AcademyCourseInput,
+  MfsAccountType,
   PaymentDirection,
   TxnMethod,
   PaymentPurpose,
@@ -844,8 +845,19 @@ export interface PaymentSettingsDoc {
     branch: string;
     routingNo: string;
   };
+  /** Missing on settings saved before bKash and Nagad were added. */
+  bkash?: PaymentMfsSettings;
+  nagad?: PaymentMfsSettings;
   updatedAt: Date;
   updatedBy: ObjectId | null;
+}
+
+/** A bKash or Nagad number clients can pay to. */
+export interface PaymentMfsSettings {
+  enabled: boolean;
+  number: string;
+  type: MfsAccountType;
+  accountName: string;
 }
 
 /** Running numbers, e.g. the next payment number. */

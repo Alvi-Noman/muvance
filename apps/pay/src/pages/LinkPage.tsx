@@ -113,6 +113,7 @@ export function LinkPage() {
           <PayStep
             methods={p.methods}
             amount={shownAmount}
+            reference={p.ref}
             amountField={
               openAmount && (
                 <Label label="Amount you paid (৳)">

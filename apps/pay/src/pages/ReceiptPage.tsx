@@ -283,7 +283,7 @@ export function ReceiptPage() {
                     ? `Thank you. Muvance Digital has received BDT ${amount.format(total)} for ${paymentPurposeLabels[p.purpose]}${p.detail ? ` (${p.detail})` : ''}.`
                     : p.status === 'submitted'
                       ? 'Thank you. We are confirming your payment with the bank. Once confirmed, this page becomes your money receipt.'
-                      : `Please pay with Bangla QR or bank transfer on your payment page, and use ${p.ref} as the reference.`}
+                      : `Please pay on your payment page (bank transfer, bKash, Nagad or Bangla QR) and use ${p.ref} as the reference.`}
                 </p>
                 {p.clientNote && <p>Your note: {p.clientNote}</p>}
               </div>

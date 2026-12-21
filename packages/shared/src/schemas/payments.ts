@@ -72,7 +72,30 @@ export const txnMethodLabels: Record<TxnMethod, string> = {
 };
 
 /** What clients can pay with on pay.muvance.com. */
-export const onlinePaymentMethods = ['bangla_qr', 'bank'] as const satisfies readonly TxnMethod[];
+export const onlinePaymentMethods = [
+  'bangla_qr',
+  'bank',
+  'bkash',
+  'nagad',
+] as const satisfies readonly TxnMethod[];
+export type OnlinePaymentMethod = (typeof onlinePaymentMethods)[number];
+
+/** The kind of bKash or Nagad account: decides which button they press in the app. */
+export const mfsAccountTypes = ['merchant', 'personal'] as const;
+export type MfsAccountType = (typeof mfsAccountTypes)[number];
+
+/** What they press in the bKash or Nagad app for each kind of account. */
+export const mfsActionLabels: Record<MfsAccountType, string> = {
+  merchant: 'Payment',
+  personal: 'Send Money',
+};
+
+/** A bKash or Nagad number on the pay page. */
+export interface MfsAccount {
+  number: string;
+  type: MfsAccountType;
+  accountName: string;
+}
 
 /** Money in (from clients) or money out (spending). */
 export const paymentDirections = ['in', 'out'] as const;
@@ -135,6 +158,8 @@ export interface PublicPaymentMethods {
     branch: string;
     routingNo: string;
   } | null;
+  bkash: MfsAccount | null;
+  nagad: MfsAccount | null;
 }
 
 export interface PayConfigDto {
@@ -286,6 +311,24 @@ export interface PaymentListDto {
   summary: PaymentSummary;
 }
 
+/** A bKash or Nagad number: off, or a valid 11-digit number (01XXXXXXXXX). */
+const mfsSettingsSchema = z
+  .object({
+    enabled: z.boolean(),
+    number: z
+      .string()
+      .trim()
+      .transform((v) => v.replace(/[\s-]/g, ''))
+      .default(''),
+    type: z.enum(mfsAccountTypes).default('merchant'),
+    accountName: z.string().trim().max(100).default(''),
+  })
+  .default({ enabled: false, number: '', type: 'merchant', accountName: '' })
+  .refine((v) => !v.enabled || /^01\d{9}$/.test(v.number), {
+    message: 'Enter the 11-digit number, e.g. 01712345678',
+    path: ['number'],
+  });
+
 /** Where clients pay: shown on pay.muvance.com and on invoices. */
 export const paymentSettingsSchema = z.object({
   qr: z.object({
@@ -307,6 +350,8 @@ export const paymentSettingsSchema = z.object({
     branch: z.string().trim().max(100).default(''),
     routingNo: z.string().trim().max(20).default(''),
   }),
+  bkash: mfsSettingsSchema,
+  nagad: mfsSettingsSchema,
 });
 export type PaymentSettingsInput = z.input<typeof paymentSettingsSchema>;
 
@@ -320,6 +365,8 @@ export interface PaymentSettingsDto {
     branch: string;
     routingNo: string;
   };
+  bkash: { enabled: boolean } & MfsAccount;
+  nagad: { enabled: boolean } & MfsAccount;
 }
 
 /* What the API works with once a request is checked. */

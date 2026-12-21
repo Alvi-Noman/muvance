@@ -9,6 +9,7 @@ import {
   paymentStatusLabels,
   type CreatePaymentLinkData,
   type CreateTransactionData,
+  type OnlinePaymentMethod,
   type OpenPaymentData,
   type PayLinkData,
   type PaymentDto,
@@ -23,7 +24,13 @@ import {
 } from '@muvance/shared';
 import { env } from '@/config/env';
 import { collections } from '@/db/client';
-import type { LeadDoc, PaymentDoc, PaymentSettingsDoc, UserDoc } from '@/db/types';
+import type {
+  LeadDoc,
+  PaymentDoc,
+  PaymentMfsSettings,
+  PaymentSettingsDoc,
+  UserDoc,
+} from '@/db/types';
 import { iso, toObjectId } from '@/lib/object-id';
 import { logActivity, phoneKey } from '@/modules/leads/leads.helpers';
 import { HttpError } from '@/utils/http-error';
@@ -73,8 +80,34 @@ const DEFAULT_SETTINGS: Omit<PaymentSettingsDoc, 'updatedAt' | 'updatedBy'> = {
   },
 };
 
+const NO_MFS: PaymentMfsSettings = {
+  enabled: false,
+  number: '',
+  type: 'merchant',
+  accountName: '',
+};
+
+/** Settings with every method present (bKash and Nagad came later). */
 async function loadSettings() {
-  return (await collections.paymentSettings().findOne({ _id: 'pay' })) ?? DEFAULT_SETTINGS;
+  const doc = (await collections.paymentSettings().findOne({ _id: 'pay' })) ?? DEFAULT_SETTINGS;
+  return { ...doc, bkash: doc.bkash ?? NO_MFS, nagad: doc.nagad ?? NO_MFS };
+}
+
+const mfsAccount = (m: PaymentMfsSettings) =>
+  m.enabled && m.number ? { number: m.number, type: m.type, accountName: m.accountName } : null;
+
+/** Refuses a method that isn't switched on (an old page, or someone poking at the API). */
+async function assertMethodOn(method: OnlinePaymentMethod) {
+  const methods = publicMethods(await loadSettings());
+  const on = {
+    bangla_qr: methods.qr,
+    bank: methods.bank,
+    bkash: methods.bkash,
+    nagad: methods.nagad,
+  };
+  if (!on[method]) {
+    throw HttpError.badRequest('That way of paying isn’t available. Please choose another.');
+  }
 }
 
 /** The uploaded QR comes from the API; the first one ships with pay.muvance.com. */
@@ -100,6 +133,8 @@ function publicMethods(settings: Awaited<ReturnType<typeof loadSettings>>): Publ
             routingNo: bank.routingNo,
           }
         : null,
+    bkash: mfsAccount(settings.bkash),
+    nagad: mfsAccount(settings.nagad),
   };
 }
 
@@ -384,6 +419,7 @@ export const paymentsService = {
 
   /** Paid on pay.muvance.com without a link. Matched to a client by phone number. */
   async payOpen(input: OpenPaymentData) {
+    await assertMethodOn(input.method);
     const now = new Date();
     const client = await resolveClient({
       client: { name: input.name, phone: input.phone, businessName: input.businessName },
@@ -417,6 +453,7 @@ export const paymentsService = {
     if (doc.status === 'submitted') {
       throw HttpError.conflict('We already have your payment and are checking it.');
     }
+    await assertMethodOn(input.method);
     const amount = doc.amount ?? input.amount;
     if (!amount) throw HttpError.badRequest('Enter the amount you paid');
     const now = new Date();
@@ -674,6 +711,8 @@ export const paymentsService = {
         bankName: s.qr.bankName,
       },
       bank: { ...s.bank },
+      bkash: { ...s.bkash },
+      nagad: { ...s.nagad },
     };
   },
 
@@ -703,6 +742,8 @@ export const paymentsService = {
             branch: input.bank.branch ?? '',
             routingNo: input.bank.routingNo ?? '',
           },
+          bkash: input.bkash,
+          nagad: input.nagad,
           updatedAt: new Date(),
           updatedBy: actor._id,
         },
