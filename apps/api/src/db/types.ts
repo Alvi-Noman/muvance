@@ -283,6 +283,8 @@ export interface UnfinishedBookingDoc {
   attempted?: boolean;
   /** The first monthly sales answer under the minimum they pressed Book with. While set, they can't book. */
   lowSales?: string | null;
+  /** Calls the team made to them. Missing on entries from before 2026-12-22. */
+  calls?: { outcome: CallOutcome; note: string; byId: ObjectId; by: string; at: Date }[];
   /** open: still on the list. booked: they booked after all. added: the team made it a lead. */
   status: 'open' | 'booked' | 'added';
   leadId: ObjectId | null;

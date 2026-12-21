@@ -74,6 +74,7 @@ const STANDARD_EVENTS = new Set([
   'Lead',
   'Schedule',
   'SubmitApplication',
+  'InitiateCheckout',
 ]);
 const BOOKING_DATA = { content_name: 'Discovery call', content_category: 'Booking' };
 

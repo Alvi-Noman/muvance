@@ -1,9 +1,14 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { clientIdSchema, unfinishedBookingInputSchema } from '@muvance/shared';
+import {
+  clientIdSchema,
+  logUnfinishedCallSchema,
+  unfinishedBookingInputSchema,
+  unfinishedListQuerySchema,
+} from '@muvance/shared';
 import { isTest } from '@/config/env';
 import { currentUser, requirePermission } from '@/middlewares/auth';
-import { validateBody } from '@/middlewares/validate';
+import { validateBody, validateQuery } from '@/middlewares/validate';
 import { isBot } from '@/modules/recordings/recordings.service';
 import { HttpError } from '@/utils/http-error';
 import { unfinishedService } from './unfinished.service';
@@ -35,9 +40,24 @@ unfinishedUploadRouter.post(
 /** Admin. Mounted behind `requireAuth`. */
 export const unfinishedRouter = Router();
 
-unfinishedRouter.get('/', requirePermission('leads:read'), async (_req, res) => {
-  res.json(await unfinishedService.list());
-});
+unfinishedRouter.get(
+  '/',
+  requirePermission('leads:read'),
+  validateQuery(unfinishedListQuerySchema),
+  async (_req, res) => {
+    res.json(await unfinishedService.list(res.locals.query));
+  },
+);
+
+unfinishedRouter.post(
+  '/:id/calls',
+  requirePermission('leads:write'),
+  validateBody(logUnfinishedCallSchema),
+  async (req, res) => {
+    await unfinishedService.logCall(draftId(req.params.id), req.body, currentUser(req));
+    res.status(204).end();
+  },
+);
 
 unfinishedRouter.post('/:id/add-to-leads', requirePermission('leads:write'), async (req, res) => {
   res.json(await unfinishedService.addToLeads(draftId(req.params.id), currentUser(req)));

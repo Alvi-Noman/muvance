@@ -642,6 +642,10 @@ export const leadListQuerySchema = z.object({
   /** A user id, "me" or "unassigned". */
   assignee: z.string().max(50).optional(),
   tag: z.string().trim().max(30).optional(),
+  /** Booked (added) at or after this time. */
+  from: z.iso.datetime().optional(),
+  /** Booked (added) before this time. */
+  to: z.iso.datetime().optional(),
   sort: z.enum(leadSorts).default('-createdAt'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(25),

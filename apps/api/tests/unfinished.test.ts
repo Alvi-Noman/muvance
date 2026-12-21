@@ -190,4 +190,35 @@ describe('unfinished bookings', () => {
     expect((await member.delete(`/api/unfinished-bookings/${id}`)).status).toBe(204);
     expect((await member.get('/api/unfinished-bookings')).body.total).toBe(0);
   });
+
+  it('searches, filters by date and by calls, and carries calls over to the lead', async () => {
+    const id = randomUUID();
+    await saveDraft({ id, phone: '01766-000020', name: 'Shuvo', businessName: 'Shuvo Fashion' });
+    await saveDraft({ id: randomUUID(), phone: '01766-000021', name: 'Mitu' });
+    const { agent } = await signedIn('member');
+
+    expect((await agent.get('/api/unfinished-bookings?q=fashion')).body.total).toBe(1);
+    expect((await agent.get('/api/unfinished-bookings?q=000021')).body.items[0].name).toBe('Mitu');
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+    expect((await agent.get(`/api/unfinished-bookings?from=${tomorrow}`)).body.total).toBe(0);
+
+    const call = await agent
+      .post(`/api/unfinished-bookings/${id}/calls`)
+      .send({ outcome: 'no_answer', note: 'Try evening' });
+    expect(call.status).toBe(204);
+    expect(
+      (await agent.post(`/api/unfinished-bookings/${id}/calls`).send({ outcome: 'other' })).status,
+    ).toBe(400);
+    const called = await agent.get('/api/unfinished-bookings?called=yes');
+    expect(called.body.items).toHaveLength(1);
+    expect(called.body.items[0].calls[0]).toMatchObject({
+      outcome: 'no_answer',
+      note: 'Try evening',
+    });
+    expect((await agent.get('/api/unfinished-bookings?called=no')).body.items[0].name).toBe('Mitu');
+
+    const { body } = await agent.post(`/api/unfinished-bookings/${id}/add-to-leads`);
+    const activity = await collections.activities().findOne({ type: 'call', body: /Try evening/ });
+    expect(activity?.leadId.toHexString()).toBe(body.leadId);
+  });
 });

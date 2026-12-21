@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { callOutcomes, type CallOutcome } from './crm';
 
 export const UNFINISHED_FIELDS = [
   'name',
@@ -75,7 +76,39 @@ export interface UnfinishedBookingDto {
   recordingId: string | null;
   /** Someone already in the CRM with this phone number. */
   existingLead: { id: string; name: string } | null;
+  /** Calls the team made to them, oldest first. */
+  calls: UnfinishedCallDto[];
 }
+
+export interface UnfinishedCallDto {
+  outcome: CallOutcome;
+  note: string;
+  by: string;
+  at: string;
+}
+
+/** The admin list: a search, and when they started the form (ISO times, both optional). */
+export const unfinishedListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
+  /** yes: the team has called them. no: nobody has yet. */
+  called: z.enum(['yes', 'no']).optional(),
+});
+export type UnfinishedListQuery = Partial<z.output<typeof unfinishedListQuerySchema>>;
+
+/** A call to someone who didn't finish booking. */
+export const logUnfinishedCallSchema = z
+  .object({
+    outcome: z.enum(callOutcomes),
+    note: z.string().trim().max(1000).default(''),
+  })
+  .refine((v) => v.outcome !== 'other' || v.note.length > 0, {
+    message: 'Write what happened',
+    path: ['note'],
+  });
+export type LogUnfinishedCallInput = z.input<typeof logUnfinishedCallSchema>;
+export type LogUnfinishedCallData = z.output<typeof logUnfinishedCallSchema>;
 
 export type UnfinishedBookingInput = z.input<typeof unfinishedBookingInputSchema>;
 export type UnfinishedBookingData = z.output<typeof unfinishedBookingInputSchema>;

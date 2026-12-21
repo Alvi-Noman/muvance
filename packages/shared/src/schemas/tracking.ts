@@ -5,7 +5,13 @@ import { z } from 'zod';
  * Lead and Schedule are not here: the API sends those itself when a booking is really made,
  * so nobody can fake a lead by calling this endpoint.
  */
-export const BROWSER_META_EVENTS = ['PageView', 'ViewContent', 'StartBooking'] as const;
+export const BROWSER_META_EVENTS = [
+  'PageView',
+  'ViewContent',
+  'StartBooking',
+  /** Meta's standard event for starting a form: they began typing into the booking form. */
+  'InitiateCheckout',
+] as const;
 export type BrowserMetaEvent = (typeof BROWSER_META_EVENTS)[number];
 
 /** A unique id shared by the Pixel and server copies of one event, so Meta counts it once. */

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { env } from '@/config/env';
+import { trackEvent } from '@/lib/meta-pixel';
 import { currentRecordingIds, markRecording } from '@/lib/session-recorder';
 import { clearDraft, getDraft, noteTyped } from '../lib/draft';
 
@@ -13,6 +14,8 @@ export function useUnfinishedBooking(slot: string | undefined, timeZone: string)
   /** Values typed but not saved yet. */
   const pending = useRef<Record<string, string> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Meta's InitiateCheckout goes once, when they first type into the form. */
+  const started = useRef(false);
   const context = useRef({ slot, timeZone });
   useEffect(() => {
     context.current = { slot, timeZone };
@@ -58,6 +61,10 @@ export function useUnfinishedBooking(slot: string | undefined, timeZone: string)
 
   return {
     onChange(values: Record<string, string>) {
+      if (!started.current) {
+        started.current = true;
+        trackEvent('InitiateCheckout');
+      }
       pending.current = values;
       clearTimeout(timer.current);
       timer.current = setTimeout(() => send(), SAVE_AFTER_MS);

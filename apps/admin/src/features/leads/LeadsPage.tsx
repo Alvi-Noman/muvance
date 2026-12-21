@@ -14,6 +14,7 @@ import {
 } from '@muvance/shared';
 import { Button, buttonStyles } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { DateRangeFilter, readDateRange } from '@/components/ui/DateRangeFilter';
 import { Input, Select } from '@/components/ui/Field';
 import { EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
 import { Can } from '@/features/auth/RequireAuth';
@@ -58,6 +59,7 @@ export function LeadsPage() {
   const [disqualifying, setDisqualifying] = useState<LeadDto | null>(null);
 
   // Filters live in the URL, so views are shareable and survive refreshes.
+  const dates = readDateRange(params);
   const query: LeadListQuery = {
     q: params.get('q') ?? undefined,
     stage: (params.get('stage') as LeadStage) || undefined,
@@ -65,6 +67,8 @@ export function LeadsPage() {
     // The main list is your working list. Lost leads are under the Lost stage, and in search.
     excludeLost: params.get('stage') || params.get('q') ? undefined : 'true',
     tag: params.get('tag') ?? undefined,
+    from: dates.from,
+    to: dates.to,
     sort:
       (params.get('sort') as LeadListQuery['sort']) ||
       (params.get('stage') === 'lost' ? '-decidedAt' : '-createdAt'),
@@ -99,7 +103,7 @@ export function LeadsPage() {
   const items = leads.data?.items ?? [];
   const total = leads.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const filtered = !!(query.q || query.stage || query.tag || query.nextStep);
+  const filtered = !!(query.q || query.stage || query.tag || query.nextStep || query.from);
   const lostView = query.stage === 'lost';
   const callBackView = query.stage === 'disqualified';
   const dueView = query.nextStep === 'due';
@@ -202,7 +206,7 @@ export function LeadsPage() {
         ))}
       </div>
 
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_repeat(3,minmax(0,11rem))]">
+      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_minmax(0,16rem)_repeat(3,minmax(0,11rem))]">
         <div className="relative sm:col-span-2 lg:col-span-1">
           <Search
             className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400"
@@ -216,6 +220,7 @@ export function LeadsPage() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
+        <DateRangeFilter value={dates} onChange={update} />
         <Select
           aria-label="Stage"
           value={query.stage ?? ''}

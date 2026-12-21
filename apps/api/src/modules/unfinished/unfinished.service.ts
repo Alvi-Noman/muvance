@@ -1,5 +1,6 @@
-import { ObjectId } from 'mongodb';
+import { ObjectId, type Filter } from 'mongodb';
 import {
+  callOutcomeLabels,
   hasOwnWebsite,
   isPhone,
   NOT_ELIGIBLE_MESSAGE,
@@ -7,12 +8,16 @@ import {
   type CreateBookingInput,
   type UnfinishedBookingData,
   type UnfinishedBookingDto,
+  type UnfinishedListQuery,
+  type LogUnfinishedCallData,
 } from '@muvance/shared';
 import { collections } from '@/db/client';
 import type { UnfinishedBookingDoc, UserDoc } from '@/db/types';
 import { logActivity, newLead, phoneKey } from '@/modules/leads/leads.helpers';
 import { recordingsService } from '@/modules/recordings/recordings.service';
 import { HttpError } from '@/utils/http-error';
+
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * Whether they have no site of their own. An empty website only counts once they've gone past
@@ -157,10 +162,36 @@ export const unfinishedService = {
     );
   },
 
-  async list(): Promise<{ items: UnfinishedBookingDto[]; total: number }> {
+  async list(query: UnfinishedListQuery = {}): Promise<{
+    items: UnfinishedBookingDto[];
+    total: number;
+  }> {
+    const filter: Filter<UnfinishedBookingDoc> = { status: 'open' };
+    // When they started filling in the form.
+    if (query.from || query.to) {
+      filter.createdAt = {
+        ...(query.from && { $gte: new Date(query.from) }),
+        ...(query.to && { $lt: new Date(query.to) }),
+      };
+    }
+    if (query.called === 'yes') filter['calls.0'] = { $exists: true };
+    else if (query.called === 'no') filter['calls.0'] = { $exists: false };
+    if (query.q) {
+      const rx = new RegExp(escapeRegex(query.q), 'i');
+      const digits = query.q.replace(/\D/g, '');
+      filter.$or = [
+        { name: rx },
+        { phone: rx },
+        { businessName: rx },
+        { website: rx },
+        { monthlySales: rx },
+        { message: rx },
+        ...(digits.length >= 4 ? [{ phoneKey: new RegExp(escapeRegex(digits)) }] : []),
+      ];
+    }
     const docs = await collections
       .unfinishedBookings()
-      .find({ status: 'open' })
+      .find(filter)
       .sort({ updatedAt: -1 })
       .limit(500)
       .toArray();
@@ -195,6 +226,12 @@ export const unfinishedService = {
             ? d.recordingId
             : (replays.byVisitor.get(d.visitorId ?? '') ?? null),
         existingLead: lead ? { id: lead._id.toHexString(), name: lead.name } : null,
+        calls: (d.calls ?? []).map((c) => ({
+          outcome: c.outcome,
+          note: c.note,
+          by: c.by,
+          at: c.at.toISOString(),
+        })),
       };
     });
     return { items, total: items.length };
@@ -224,6 +261,21 @@ export const unfinishedService = {
         actor._id,
       );
     }
+    // Calls made before they were a lead go on the lead's timeline, at the time they happened.
+    const calls = doc.calls ?? [];
+    if (calls.length) {
+      await collections.activities().insertMany(
+        calls.map((c) => ({
+          _id: new ObjectId(),
+          leadId: lead._id,
+          type: 'call' as const,
+          body: `${callOutcomeLabels[c.outcome]} (before they were a lead)${c.note ? `: ${c.note}` : ''}`,
+          meta: { outcome: c.outcome },
+          actorId: c.byId,
+          createdAt: c.at,
+        })),
+      );
+    }
     await collections
       .unfinishedBookings()
       .updateOne(
@@ -232,6 +284,25 @@ export const unfinishedService = {
       );
     await recordingsService.linkToLead(lead._id, doc.visitorId ?? undefined);
     return { leadId: lead._id.toHexString() };
+  },
+
+  /** Notes a call to them: what happened, who called, when. */
+  async logCall(id: string, input: LogUnfinishedCallData, actor: UserDoc) {
+    await findOpen(id);
+    await collections.unfinishedBookings().updateOne(
+      { _id: id, status: 'open' },
+      {
+        $push: {
+          calls: {
+            outcome: input.outcome,
+            note: input.note,
+            byId: actor._id,
+            by: actor.name,
+            at: new Date(),
+          },
+        },
+      },
+    );
   },
 
   async remove(id: string) {

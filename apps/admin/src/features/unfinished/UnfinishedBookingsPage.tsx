@@ -1,15 +1,37 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Hourglass, MessageCircle, Phone, PlayCircle, Trash2, UserPlus } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Hourglass,
+  MessageCircle,
+  Phone,
+  PhoneCall,
+  PlayCircle,
+  Search,
+  Trash2,
+  UserPlus,
+} from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { isPhone, isWebsite, UNFINISHED_FIELDS, type UnfinishedBookingDto } from '@muvance/shared';
+import {
+  callOutcomeLabels,
+  callOutcomes,
+  isPhone,
+  isWebsite,
+  UNFINISHED_FIELDS,
+  type CallOutcome,
+  type UnfinishedBookingDto,
+  type UnfinishedListQuery,
+} from '@muvance/shared';
 import { Button, buttonStyles } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { DateRangeFilter, readDateRange } from '@/components/ui/DateRangeFilter';
+import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { Badge, EmptyState, PageHeader, PageLoader } from '@/components/ui/misc';
+import { Modal } from '@/components/ui/Modal';
 import { Can } from '@/features/auth/RequireAuth';
-import { api, errorMessage } from '@/lib/api-client';
+import { api, errorMessage, toQuery } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
-import { formatDateTime, formatRelative, formatTime, websiteUrl } from '@/lib/format';
+import { formatDateTime, formatRelative, websiteUrl } from '@/lib/format';
 import { FIELD_LABELS } from './field-labels';
 
 const queryKey = ['unfinished-bookings'] as const;
@@ -36,22 +58,76 @@ function whatsappLink(phone: string) {
 export function UnfinishedBookingsPage() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t.id === params.get('list')) ?? TABS[0];
-  const { data, isPending } = useQuery({
-    queryKey,
+  const dates = readDateRange(params);
+  const query: UnfinishedListQuery = {
+    q: params.get('q') ?? undefined,
+    from: dates.from,
+    to: dates.to,
+    called: (params.get('called') as UnfinishedListQuery['called']) || undefined,
+  };
+  const { data, isPending, isPlaceholderData } = useQuery({
+    queryKey: [...queryKey, query],
     queryFn: () =>
-      api.get<{ items: UnfinishedBookingDto[]; total: number }>('/unfinished-bookings'),
+      api.get<{ items: UnfinishedBookingDto[]; total: number }>(
+        `/unfinished-bookings${toQuery(query)}`,
+      ),
+    placeholderData: keepPreviousData,
     // New ones arrive while people browse, so keep the list fresh.
     refetchInterval: 60_000,
   });
 
+  function update(changes: Record<string, string | null>) {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    setParams(next, { replace: true });
+  }
+
+  const [search, setSearch] = useState(query.q ?? '');
+  useEffect(() => {
+    const id = setTimeout(() => {
+      if ((query.q ?? '') !== search) update({ q: search || null });
+    }, 300);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
   const items = data?.items.filter(tab.test) ?? [];
+  const filtered = !!(query.q || query.from || query.called);
 
   return (
     <>
       <PageHeader
         title="Unfinished bookings"
-        description="People who typed something into the booking form but didn't book, with everything they typed. Anyone who books later drops off this list."
+        description="People who typed something into the booking form but didn't book. Anyone who books later drops off this list."
       />
+      <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_minmax(0,16rem)_minmax(0,11rem)]">
+        <div className="relative sm:col-span-2 lg:col-span-1">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-neutral-400"
+            aria-hidden
+          />
+          <Input
+            aria-label="Search unfinished bookings"
+            placeholder="Search name, phone, business, website…"
+            className="pl-10"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <DateRangeFilter value={dates} onChange={update} />
+        <Select
+          aria-label="Called or not"
+          value={query.called ?? ''}
+          onChange={(e) => update({ called: e.target.value || null })}
+        >
+          <option value="">Called or not</option>
+          <option value="no">Not called yet</option>
+          <option value="yes">Called</option>
+        </Select>
+      </div>
       <div
         role="group"
         aria-label="Which unfinished bookings"
@@ -64,7 +140,7 @@ export function UnfinishedBookingsPage() {
               key={t.id}
               type="button"
               aria-pressed={tab.id === t.id}
-              onClick={() => setParams(t.id === 'all' ? {} : { list: t.id }, { replace: true })}
+              onClick={() => update({ list: t.id === 'all' ? null : t.id })}
               className={cn(
                 'rounded-lg px-4 py-1.5 text-sm font-medium transition-colors',
                 tab.id === t.id ? 'bg-hud/15 text-hud' : 'text-neutral-500 hover:text-neutral-950',
@@ -86,11 +162,34 @@ export function UnfinishedBookingsPage() {
         ) : !items.length ? (
           <EmptyState
             icon={<Hourglass className="size-5" />}
-            title={tab.id === 'all' ? 'No unfinished bookings' : 'Nobody in this list'}
-            description="When someone fills in the booking form but leaves before booking, they appear here."
+            title={
+              filtered
+                ? 'Nobody matches these filters'
+                : tab.id === 'all'
+                  ? 'No unfinished bookings'
+                  : 'Nobody in this list'
+            }
+            description={
+              filtered
+                ? 'Try a different search or dates.'
+                : 'When someone fills in the booking form but leaves before booking, they appear here.'
+            }
+            action={
+              filtered && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearch('');
+                    setParams(tab.id === 'all' ? {} : { list: tab.id }, { replace: true });
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )
+            }
           />
         ) : (
-          <ul className="divide-y divide-black/[0.05]">
+          <ul className={cn('divide-y divide-black/[0.05]', isPlaceholderData && 'opacity-60')}>
             {items.map((item) => (
               <UnfinishedRow key={item.id} item={item} />
             ))}
@@ -104,6 +203,7 @@ export function UnfinishedBookingsPage() {
 function UnfinishedRow({ item }: { item: UnfinishedBookingDto }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [logging, setLogging] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey });
 
   const add = useMutation({
@@ -187,6 +287,10 @@ function UnfinishedRow({ item }: { item: UnfinishedBookingDto }) {
             </Link>
           )}
           <Can permission="leads:write">
+            <Button size="sm" variant="secondary" onClick={() => setLogging(true)}>
+              <PhoneCall className="size-3.5" aria-hidden />
+              Log call
+            </Button>
             {callable && (
               <Button size="sm" loading={add.isPending} onClick={() => add.mutate()}>
                 <UserPlus className="size-3.5" aria-hidden />
@@ -241,30 +345,125 @@ function UnfinishedRow({ item }: { item: UnfinishedBookingDto }) {
           </div>
         ))}
       </dl>
-      {item.history.length > 0 && (
-        <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-neutral-600 hover:text-neutral-900">
-            Everything they typed, in order ({item.history.length})
-          </summary>
-          <ol className="mt-2 space-y-1 border-l border-black/10 pl-4">
-            {item.history.map((h, i) => (
-              <li key={i} className="break-words text-neutral-700">
-                <span className="text-xs text-neutral-500 tabular-nums">{formatTime(h.at)}</span>{' '}
-                {FIELD_LABELS[h.field]}:{' '}
-                {h.value ? (
-                  <span className="font-medium">“{h.value}”</span>
-                ) : (
-                  <span className="text-neutral-500">emptied it</span>
-                )}
+      {item.calls.length > 0 && (
+        <div className="mt-3 rounded-xl bg-neutral-50 px-3.5 py-2.5">
+          <p className="mb-1 text-xs font-medium text-neutral-500">Calls ({item.calls.length})</p>
+          <ol className="space-y-1 text-sm">
+            {[...item.calls].reverse().map((c, i) => (
+              <li key={i} className="break-words text-neutral-800">
+                <span className="font-medium">{callOutcomeLabels[c.outcome]}</span>
+                {c.note && <>: {c.note}</>}
+                <span className="ml-1.5 text-xs text-neutral-500">
+                  {c.by} · {formatDateTime(c.at)}
+                </span>
               </li>
             ))}
           </ol>
-        </details>
+        </div>
       )}
       <p className="mt-3 text-xs text-neutral-500">
-        {item.startsAt && <>Picked {formatDateTime(item.startsAt)} · </>}
-        Left {formatRelative(item.updatedAt)}
+        Started {formatDateTime(item.createdAt)}
+        {item.startsAt && <> · Picked {formatDateTime(item.startsAt)}</>} · Left{' '}
+        {formatRelative(item.updatedAt)}
       </p>
+      <LogCallModal item={logging ? item : null} onClose={() => setLogging(false)} />
     </li>
+  );
+}
+
+/** What happened on a call to someone who didn't finish booking. */
+function LogCallModal({
+  item,
+  onClose,
+}: {
+  item: UnfinishedBookingDto | null;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      open={!!item}
+      onClose={onClose}
+      title={`Log a call with ${item?.name || item?.phone || 'them'}`}
+      description="What happened. It moves to their lead if you add them to leads."
+      className="sm:max-w-xl"
+    >
+      {item && <LogCallForm key={item.id} item={item} onClose={onClose} />}
+    </Modal>
+  );
+}
+
+function LogCallForm({ item, onClose }: { item: UnfinishedBookingDto; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [outcome, setOutcome] = useState<CallOutcome | null>(null);
+  const [note, setNote] = useState('');
+  const save = useMutation({
+    mutationFn: () => api.post(`/unfinished-bookings/${item.id}/calls`, { outcome, note }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey });
+      toast.success('Call logged');
+      onClose();
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (outcome) save.mutate();
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-5">
+      <fieldset>
+        <legend className="mb-2 text-sm font-medium text-neutral-800">What happened?</legend>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {callOutcomes.map((o) => (
+            <button
+              key={o}
+              type="button"
+              aria-pressed={outcome === o}
+              onClick={() => setOutcome(o)}
+              className={cn(
+                'rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-colors',
+                outcome === o
+                  ? 'border-neutral-950 bg-neutral-950 text-white'
+                  : 'border-black/10 hover:border-black/25',
+              )}
+            >
+              {callOutcomeLabels[o]}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <Field
+        label="Notes"
+        hint={
+          outcome === 'other'
+            ? 'Required: what happened.'
+            : 'Optional: what they said, what to remember.'
+        }
+      >
+        {(p) => (
+          <Textarea
+            {...p}
+            rows={2}
+            required={outcome === 'other'}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        )}
+      </Field>
+      {save.isError && (
+        <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+          {errorMessage(save.error)}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={!outcome} loading={save.isPending}>
+          Log call
+        </Button>
+      </div>
+    </form>
   );
 }

@@ -81,6 +81,12 @@ function buildFilter(query: Omit<ListQuery, 'page' | 'pageSize' | 'sort'>, actor
   }
   if (query.track) filter.track = query.track;
   if (query.tag) filter.tags = query.tag;
+  if (query.from || query.to) {
+    filter.createdAt = {
+      ...(query.from && { $gte: new Date(query.from) }),
+      ...(query.to && { $lt: new Date(query.to) }),
+    };
+  }
   if (query.assignee === 'me') filter.assigneeId = actor._id;
   else if (query.assignee === 'unassigned') filter.assigneeId = null;
   else if (query.assignee && ObjectId.isValid(query.assignee)) {
