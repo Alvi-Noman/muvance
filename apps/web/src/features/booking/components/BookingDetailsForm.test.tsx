@@ -58,14 +58,14 @@ describe('booking form sales minimum', () => {
     type('Average monthly sales', '5 lac');
     book();
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toMatch(/isn't eligible/);
+    expect(screen.getByRole('alert').textContent).toMatch(/take your first answer/);
     const sales = getDraft().history.filter((h) => h.field === 'monthlySales');
     expect(sales.map((h) => h.value)).toEqual(['2 lac', '5 lac']);
 
     // Opening the form again doesn't reset it.
     unmount();
     open();
-    expect(screen.getByRole('alert').textContent).toMatch(/isn't eligible/);
+    expect(screen.getByRole('alert').textContent).toMatch(/take your first answer/);
   });
 
   it('lets someone fix their answer before pressing Book', () => {

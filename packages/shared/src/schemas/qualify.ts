@@ -3,8 +3,9 @@ export const MIN_MONTHLY_SALES = 400_000;
 
 export const SALES_MINIMUM_NOTICE =
   'We currently work only with businesses making 4 lac taka or more in monthly sales.';
+/** Shown only to someone who raised a low sales answer after Book told them the minimum. */
 export const NOT_ELIGIBLE_MESSAGE =
-  "Sorry, your business isn't eligible to book a call right now. We work only with businesses making 4 lac taka or more in monthly sales.";
+  "You increased your monthly sales after seeing our minimum, so we take your first answer as the real one. Based on that answer, we can't accept this booking. We work only with businesses making 4 lac taka or more in monthly sales.";
 
 /** unclear: no usable amount, e.g. "50" (lac? thousand?) or "depends". */
 export type SalesVerdict = 'ok' | 'low' | 'unclear';
