@@ -63,6 +63,13 @@ export const router = createBrowserRouter([
           import('@/features/meetings/MeetingsPage').then((m) => ({ Component: m.MeetingsPage })),
       },
       {
+        path: 'under-4-lac',
+        lazy: () =>
+          import('@/features/unfinished/UnfinishedBookingsPage').then((m) => ({
+            Component: m.GrowthLeadsPage,
+          })),
+      },
+      {
         path: 'unfinished',
         lazy: () =>
           import('@/features/unfinished/UnfinishedBookingsPage').then((m) => ({

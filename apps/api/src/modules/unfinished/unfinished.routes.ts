@@ -3,12 +3,16 @@ import { rateLimit } from 'express-rate-limit';
 import {
   clientIdSchema,
   logUnfinishedCallSchema,
+  offerChoiceInputSchema,
   unfinishedBookingInputSchema,
   unfinishedListQuerySchema,
+  type OfferChoiceData,
 } from '@muvance/shared';
 import { isTest } from '@/config/env';
 import { currentUser, requirePermission } from '@/middlewares/auth';
 import { validateBody, validateQuery } from '@/middlewares/validate';
+import { devicesService } from '@/modules/devices/devices.service';
+import { metaService } from '@/modules/meta/meta.service';
 import { isBot } from '@/modules/recordings/recordings.service';
 import { HttpError } from '@/utils/http-error';
 import { unfinishedService } from './unfinished.service';
@@ -33,6 +37,33 @@ unfinishedUploadRouter.post(
   validateBody(unfinishedBookingInputSchema),
   async (req, res) => {
     if (!isBot(req.get('user-agent'))) await unfinishedService.save(req.body);
+    res.status(204).end();
+  },
+);
+
+/** Public: they pressed a button on the Growth Starter offer the form shows under 4 lac. */
+unfinishedUploadRouter.post(
+  '/offer',
+  rateLimit({
+    windowMs: 10 * 60_000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skip: () => isTest,
+  }),
+  validateBody(offerChoiceInputSchema),
+  async (req, res) => {
+    const input = req.body as OfferChoiceData;
+    if (!isBot(req.get('user-agent')) && (await unfinishedService.chooseOffer(input))) {
+      // Not awaited: the visitor shouldn't wait on Meta or the phones.
+      void metaService.trackGrowthLead(req, input);
+      void devicesService.notifyGrowthLead({
+        id: input.draft.id,
+        name: input.draft.name,
+        businessName: input.draft.businessName,
+        monthlySales: input.draft.monthlySales,
+      });
+    }
     res.status(204).end();
   },
 );

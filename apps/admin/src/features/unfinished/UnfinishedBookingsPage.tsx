@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import {
   callOutcomeLabels,
   callOutcomes,
+  GROWTH_STARTER_PRICE,
   isPhone,
   isWebsite,
   UNFINISHED_FIELDS,
@@ -36,17 +37,28 @@ import { FIELD_LABELS } from './field-labels';
 
 const queryKey = ['unfinished-bookings'] as const;
 
-/** Someone with no website and low sales is in both of those lists. Others are in neither. */
-const TABS = [
-  { id: 'all', label: 'All', test: () => true },
-  { id: 'no-website', label: 'No website', test: (i) => i.noWebsite },
-  { id: 'low-revenue', label: 'Disqualified for revenue', test: (i) => i.lowSales },
-  { id: 'others', label: 'Others', test: (i) => !i.noWebsite && !i.lowSales },
-] as const satisfies {
-  id: string;
-  label: string;
-  test: (item: UnfinishedBookingDto) => boolean;
-}[];
+type Tab = { id: string; label: string; test: (item: UnfinishedBookingDto) => boolean };
+
+/**
+ * Someone with no website and low sales is in both of those lists. Others are in neither.
+ * People who saw the Growth Starter offer are on the Under 4 lac page instead.
+ */
+const UNFINISHED_TABS: Tab[] = (
+  [
+    { id: 'all', label: 'All', test: () => true },
+    { id: 'no-website', label: 'No website', test: (i) => i.noWebsite },
+    { id: 'low-revenue', label: 'Disqualified for revenue', test: (i) => i.lowSales },
+    { id: 'others', label: 'Others', test: (i) => !i.noWebsite && !i.lowSales },
+  ] satisfies Tab[]
+).map((t) => ({ ...t, test: (i: UnfinishedBookingDto) => !i.offer && t.test(i) }));
+
+/** Under 4 lac: what they pressed on the Growth Starter offer. Interested first. */
+const OFFER_TABS: Tab[] = [
+  { id: 'interested', label: 'Interested', test: (i) => i.offer?.choice === 'interested' },
+  { id: 'budget-low', label: 'Budget low', test: (i) => i.offer?.choice === 'budget_low' },
+  { id: 'no-click', label: 'Saw offer, no click', test: (i) => !!i.offer && !i.offer.choice },
+  { id: 'all', label: 'All', test: (i) => !!i.offer },
+];
 
 /** WhatsApp wants the number with country code; Bangladeshi numbers often come without it. */
 function whatsappLink(phone: string) {
@@ -56,8 +68,46 @@ function whatsappLink(phone: string) {
 }
 
 export function UnfinishedBookingsPage() {
+  return (
+    <UnfinishedList
+      title="Unfinished bookings"
+      description="People who typed something into the booking form but didn't book. Anyone who books later drops off this list. Those who saw the Growth Starter offer are under Under 4 lac."
+      tabs={UNFINISHED_TABS}
+      emptyTitle="No unfinished bookings"
+      emptyDescription="When someone fills in the booking form but leaves before booking, they appear here."
+    />
+  );
+}
+
+/** People under 4 lac a month who saw the ৳8,000 Growth Starter offer instead of booking. */
+export function GrowthLeadsPage() {
+  return (
+    <UnfinishedList
+      title="Under 4 lac"
+      description={`Their monthly sales were under 4 lac, so the booking form offered them Growth Starter (৳${GROWTH_STARTER_PRICE.toLocaleString('en-IN')}/month) instead. Call them about it.`}
+      tabs={OFFER_TABS}
+      emptyTitle="Nobody here yet"
+      emptyDescription="When someone under 4 lac sees the Growth Starter offer, they appear here."
+    />
+  );
+}
+
+function UnfinishedList({
+  title,
+  description,
+  tabs,
+  emptyTitle,
+  emptyDescription,
+}: {
+  title: string;
+  description: string;
+  tabs: Tab[];
+  emptyTitle: string;
+  emptyDescription: string;
+}) {
   const [params, setParams] = useSearchParams();
-  const tab = TABS.find((t) => t.id === params.get('list')) ?? TABS[0];
+  const first = tabs[0]!;
+  const tab = tabs.find((t) => t.id === params.get('list')) ?? first;
   const dates = readDateRange(params);
   const query: UnfinishedListQuery = {
     q: params.get('q') ?? undefined,
@@ -99,10 +149,7 @@ export function UnfinishedBookingsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Unfinished bookings"
-        description="People who typed something into the booking form but didn't book. Anyone who books later drops off this list."
-      />
+      <PageHeader title={title} description={description} />
       <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_minmax(0,16rem)_minmax(0,11rem)]">
         <div className="relative sm:col-span-2 lg:col-span-1">
           <Search
@@ -133,14 +180,14 @@ export function UnfinishedBookingsPage() {
         aria-label="Which unfinished bookings"
         className="mb-4 inline-flex flex-wrap gap-1 rounded-xl border border-hud/20 bg-void/60 p-1"
       >
-        {TABS.map((t) => {
+        {tabs.map((t) => {
           const count = data?.items.filter(t.test).length ?? 0;
           return (
             <button
               key={t.id}
               type="button"
               aria-pressed={tab.id === t.id}
-              onClick={() => update({ list: t.id === 'all' ? null : t.id })}
+              onClick={() => update({ list: t.id === first.id ? null : t.id })}
               className={cn(
                 'rounded-lg px-4 py-1.5 text-sm font-medium transition-colors',
                 tab.id === t.id ? 'bg-hud/15 text-hud' : 'text-neutral-500 hover:text-neutral-950',
@@ -165,22 +212,18 @@ export function UnfinishedBookingsPage() {
             title={
               filtered
                 ? 'Nobody matches these filters'
-                : tab.id === 'all'
-                  ? 'No unfinished bookings'
+                : tab.id === first.id
+                  ? emptyTitle
                   : 'Nobody in this list'
             }
-            description={
-              filtered
-                ? 'Try a different search or dates.'
-                : 'When someone fills in the booking form but leaves before booking, they appear here.'
-            }
+            description={filtered ? 'Try a different search or dates.' : emptyDescription}
             action={
               filtered && (
                 <Button
                   variant="secondary"
                   onClick={() => {
                     setSearch('');
-                    setParams(tab.id === 'all' ? {} : { list: tab.id }, { replace: true });
+                    setParams(tab.id === first.id ? {} : { list: tab.id }, { replace: true });
                   }}
                 >
                   Clear filters
@@ -246,6 +289,15 @@ function UnfinishedRow({ item }: { item: UnfinishedBookingDto }) {
               <Badge className="bg-amber-50 text-amber-700">Disqualified for revenue</Badge>
             )}
             {item.noWebsite && <Badge className="bg-sky-50 text-sky-700">No website</Badge>}
+            {item.offer?.choice === 'interested' && (
+              <Badge className="bg-emerald-50 text-emerald-700">Wants Growth Starter</Badge>
+            )}
+            {item.offer?.choice === 'budget_low' && (
+              <Badge className="bg-orange-50 text-orange-700">Budget low</Badge>
+            )}
+            {item.offer && !item.offer.choice && (
+              <Badge className="bg-neutral-100 text-neutral-700">Saw offer, no click</Badge>
+            )}
             {item.attempted && (
               <Badge className="bg-neutral-100 text-neutral-700">Pressed Book</Badge>
             )}
@@ -363,7 +415,9 @@ function UnfinishedRow({ item }: { item: UnfinishedBookingDto }) {
       )}
       <p className="mt-3 text-xs text-neutral-500">
         Started {formatDateTime(item.createdAt)}
-        {item.startsAt && <> · Picked {formatDateTime(item.startsAt)}</>} · Left{' '}
+        {item.startsAt && <> · Picked {formatDateTime(item.startsAt)}</>}
+        {item.offer && <> · Saw the offer {formatDateTime(item.offer.shownAt)}</>}
+        {item.offer?.choiceAt && <> · Pressed {formatDateTime(item.offer.choiceAt)}</>} · Left{' '}
         {formatRelative(item.updatedAt)}
       </p>
       <LogCallModal item={logging ? item : null} onClose={() => setLogging(false)} />

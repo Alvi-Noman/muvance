@@ -13,14 +13,15 @@ const DEAD_TOKEN_ERRORS = new Set([
 ]);
 
 /**
- * kind: 'follow_up' for reminders, 'assignment' when a teammate hands you a task (its own sound);
- * missing for new leads (which get a Requalify button).
+ * kind: 'follow_up' for reminders, 'assignment' when a teammate hands you a task (its own sound),
+ * 'growth' for someone under 4 lac who wants the Growth Starter plan (its own sound; leadId is
+ * then their unfinished booking's id); missing for new leads (which get a Requalify button).
  */
 type PushMessage = {
   leadId: string;
   title: string;
   body: string;
-  kind?: 'follow_up' | 'assignment';
+  kind?: 'follow_up' | 'assignment' | 'growth';
 };
 
 let messaging: Promise<import('firebase-admin/messaging').Messaging | null> | undefined;
@@ -67,6 +68,29 @@ const callTime = new Intl.DateTimeFormat('en-US', {
   minute: '2-digit',
 });
 
+/** Sends to the phones of every active teammate who can see leads. Never throws. */
+async function notifyLeadTeam(message: PushMessage) {
+  try {
+    const users = await collections
+      .users()
+      .find({ status: 'active' }, { projection: { role: 1 } })
+      .toArray();
+    const userIds = users.filter((u) => can(u.role, 'leads:read')).map((u) => u._id);
+    const devices = await collections
+      .devices()
+      .find({ userId: { $in: userIds } }, { projection: { token: 1 } })
+      .toArray();
+    if (!devices.length) return;
+    const dead = await pushSender.send(
+      devices.map((d) => d.token),
+      message,
+    );
+    if (dead.length) await collections.devices().deleteMany({ token: { $in: dead } });
+  } catch (error) {
+    logger.error({ err: error, leadId: message.leadId }, 'Could not send the lead notification');
+  }
+}
+
 export const devicesService = {
   /** One phone belongs to whoever signed in on it last. */
   async register(user: UserDoc, token: string) {
@@ -92,29 +116,25 @@ export const devicesService = {
     monthlySales: string;
     startsAt: Date;
   }): Promise<void> {
-    try {
-      const users = await collections
-        .users()
-        .find({ status: 'active' }, { projection: { role: 1 } })
-        .toArray();
-      const userIds = users.filter((u) => can(u.role, 'leads:read')).map((u) => u._id);
-      const devices = await collections
-        .devices()
-        .find({ userId: { $in: userIds } }, { projection: { token: 1 } })
-        .toArray();
-      if (!devices.length) return;
+    await notifyLeadTeam({
+      leadId: lead.id,
+      title: 'New lead',
+      body: `${lead.website} · ${lead.monthlySales} · ${callTime.format(lead.startsAt)}`,
+    });
+  },
 
-      const dead = await pushSender.send(
-        devices.map((d) => d.token),
-        {
-          leadId: lead.id,
-          title: 'New lead',
-          body: `${lead.website} · ${lead.monthlySales} · ${callTime.format(lead.startsAt)}`,
-        },
-      );
-      if (dead.length) await collections.devices().deleteMany({ token: { $in: dead } });
-    } catch (error) {
-      logger.error({ err: error, leadId: lead.id }, 'Could not send the new lead notification');
-    }
+  /** Someone under 4 lac pressed "I want the service" on the Growth Starter offer. Never throws. */
+  async notifyGrowthLead(entry: {
+    id: string;
+    name: string;
+    businessName: string;
+    monthlySales: string;
+  }): Promise<void> {
+    await notifyLeadTeam({
+      leadId: entry.id,
+      kind: 'growth',
+      title: 'Wants Growth Starter',
+      body: [entry.name, entry.businessName, entry.monthlySales].filter(Boolean).join(' · '),
+    });
   },
 };

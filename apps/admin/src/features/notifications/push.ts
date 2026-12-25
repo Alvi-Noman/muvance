@@ -10,7 +10,11 @@ type WindowWithCapacitor = Window & { Capacitor?: { isNativePlatform?: () => boo
 const isNativeApp = () => (window as WindowWithCapacitor).Capacitor?.isNativePlatform?.() === true;
 
 /** What a new lead push carries. `action` says which part of the notification was tapped. */
-/** kind is 'follow_up' for reminders, 'assignment' for a task a teammate gave you; missing for new leads. */
+/**
+ * kind is 'follow_up' for reminders, 'assignment' for a task a teammate gave you, 'growth' for
+ * someone under 4 lac who wants Growth Starter (leadId is then their Under 4 lac entry); missing
+ * for new leads.
+ */
 type LeadPush = { leadId?: string; title?: string; body?: string; action?: string; kind?: string };
 
 // This phone's push token, so signing out can stop alerts for this account.
@@ -24,9 +28,16 @@ export async function stopPush() {
   await api.post('/devices/unregister', { token }).catch(() => {});
 }
 
+/** The page a push opens. */
+const pageFor = (leadId: string, kind?: string, action?: string) =>
+  kind === 'growth'
+    ? '/under-4-lac'
+    : `/leads/${leadId}${action === 'disqualify' ? '?disqualify=1' : ''}`;
+
 function playAlert(kind?: string) {
   // The system only plays the channel's sound when the app is in the background.
-  const sound = kind === 'assignment' ? 'assignment' : 'new-lead';
+  const sound =
+    kind === 'assignment' ? 'assignment' : kind === 'growth' ? 'growth-lead' : 'new-lead';
   void new Audio(`/sounds/${sound}.wav`).play().catch(() => {});
 }
 
@@ -66,6 +77,17 @@ export function usePushNotifications() {
         lights: true,
         lightColor: '#A78BFA',
       });
+      await PushNotifications.createChannel({
+        id: 'growth-leads',
+        name: 'Under 4 lac',
+        description: 'Plays when someone under 4 lac wants the Growth Starter plan.',
+        importance: 5,
+        visibility: 1,
+        sound: 'growth_lead',
+        vibration: true,
+        lights: true,
+        lightColor: '#FACC15',
+      });
 
       const handles = await Promise.all([
         PushNotifications.addListener('registration', ({ value }) => {
@@ -82,7 +104,7 @@ export function usePushNotifications() {
             description: body,
             duration: 10_000,
             action: leadId
-              ? { label: 'Open', onClick: () => void navigate(`/leads/${leadId}`) }
+              ? { label: 'Open', onClick: () => void navigate(pageFor(leadId, kind)) }
               : undefined,
             cancel:
               leadId && isNewLead
@@ -94,10 +116,10 @@ export function usePushNotifications() {
           });
         }),
         PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
-          const { leadId, action } = notification.data as LeadPush;
+          const { leadId, action, kind } = notification.data as LeadPush;
           if (!leadId) return;
           // Disqualifying needs a reason, so the button opens the dialog rather than doing it.
-          void navigate(`/leads/${leadId}${action === 'disqualify' ? '?disqualify=1' : ''}`);
+          void navigate(pageFor(leadId, kind, action));
         }),
       ]);
       cleanup = () => handles.forEach((handle) => void handle.remove());

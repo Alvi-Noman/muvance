@@ -110,6 +110,18 @@ export function trackBooking(eventId: string) {
 }
 
 /**
+ * Someone under 4 lac who wants the Growth Starter plan: a Lead, like a booked call. The API
+ * sends the server copy (same id) when it saves their choice, so only the Pixel copy goes here.
+ */
+export function trackGrowthLead(eventId: string) {
+  if (!start()) return;
+  fire('Lead', `lead-${eventId}`, {
+    content_name: 'Growth Starter',
+    content_category: 'Under 4 lac offer',
+  });
+}
+
+/**
  * An investment or training application. The API sends the server copy (same id) when it
  * saves the form, so only the Pixel copy is sent here. Not a Lead, so it never mixes with the
  * booked calls the lead campaigns optimise for.

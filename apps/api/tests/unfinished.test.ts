@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { collections } from '@/db/client';
+import { devicesService } from '@/modules/devices/devices.service';
 import { app, bookingDetails, openSlots, signedIn } from './helpers';
 
 const BROWSER = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15';
@@ -220,5 +221,65 @@ describe('unfinished bookings', () => {
     const { body } = await agent.post(`/api/unfinished-bookings/${id}/add-to-leads`);
     const activity = await collections.activities().findOne({ type: 'call', body: /Try evening/ });
     expect(activity?.leadId.toHexString()).toBe(body.leadId);
+  });
+});
+
+describe('Growth Starter offer', () => {
+  const draft = (id: string, extra = {}) => ({
+    id,
+    name: 'Rahim',
+    phone: '01766-000050',
+    businessName: 'Rahim Fashion',
+    website: 'facebook.com/rahim',
+    monthlySales: '2 lac',
+    attempted: true,
+    history: [
+      {
+        field: 'monthlySales',
+        value: '2 lac',
+        at: new Date().toISOString(),
+        done: true,
+        pressed: true,
+      },
+    ],
+    ...extra,
+  });
+  const choose = (body: object) =>
+    request(app).post('/api/booking-drafts/offer').set('User-Agent', BROWSER).send(body);
+
+  it('lists who saw the offer and what they pressed, and alerts the team once', async () => {
+    const notify = vi.spyOn(devicesService, 'notifyGrowthLead').mockResolvedValue();
+    const seen = randomUUID();
+    await saveDraft(draft(seen, { offerShown: true }));
+    const keen = randomUUID();
+    await saveDraft(draft(keen, { offerShown: true, phone: '01766-000051' }));
+    expect((await choose({ draft: draft(keen), choice: 'interested' })).status).toBe(204);
+    await choose({ draft: draft(keen), choice: 'interested' });
+    // Pressed without an earlier save: still saved.
+    const broke = randomUUID();
+    await choose({ draft: draft(broke, { phone: '01766-000052' }), choice: 'budget_low' });
+    expect((await choose({ draft: draft(randomUUID()), choice: 'maybe' })).status).toBe(400);
+
+    expect(notify).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ id: keen, name: 'Rahim' }));
+    notify.mockRestore();
+
+    const { agent } = await signedIn('viewer');
+    const { body } = await agent.get('/api/unfinished-bookings');
+    const byId = new Map(body.items.map((i: { id: string }) => [i.id, i]));
+    expect(byId.get(seen)).toMatchObject({
+      lowSales: true,
+      offer: { choice: null, choiceAt: null },
+    });
+    expect(byId.get(keen)).toMatchObject({ offer: { choice: 'interested' } });
+    expect(byId.get(broke)).toMatchObject({ offer: { choice: 'budget_low' } });
+  });
+
+  it('leaves people who never saw it without an offer', async () => {
+    const id = randomUUID();
+    await saveDraft(draft(id));
+    const { agent } = await signedIn('viewer');
+    const { body } = await agent.get('/api/unfinished-bookings');
+    expect(body.items[0]).toMatchObject({ id, offer: null });
   });
 });

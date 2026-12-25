@@ -1,12 +1,19 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, LoaderCircle } from 'lucide-react';
 import { motion } from 'motion/react';
-import { bookingDetailsSchema, NOT_ELIGIBLE_MESSAGE, type BookingDetails } from '@muvance/shared';
+import {
+  bookingDetailsSchema,
+  NOT_ELIGIBLE_MESSAGE,
+  SALES_MINIMUM_NOTICE,
+  type BookingDetails,
+  type OfferChoice,
+} from '@muvance/shared';
 import { Button } from '@/components/ui/Button';
 import { ApiClientError } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { markRecording } from '@/lib/session-recorder';
-import { gaveLowSales, getDraft, markAttempted, markRejected } from '../lib/draft';
+import { gaveLowSales, getDraft, markAttempted, markOffer, markRejected } from '../lib/draft';
+import { GrowthOffer } from './GrowthOffer';
 
 type FieldErrors = Partial<Record<keyof BookingDetails, string>>;
 
@@ -78,6 +85,8 @@ type BookingDetailsFormProps = {
   onFieldDone?: (values: Record<string, string>, field: string) => void;
   /** Called when they pressed Book but something has to be fixed first, or they can't book. */
   onNotBooked?: () => void;
+  /** Called when they press a button on the Growth Starter offer (sales under the minimum). */
+  onOfferChoice?: (choice: OfferChoice) => void;
 };
 
 export function BookingDetailsForm({
@@ -88,6 +97,7 @@ export function BookingDetailsForm({
   onChange,
   onFieldDone,
   onNotBooked,
+  onOfferChoice,
 }: BookingDetailsFormProps) {
   const [errors, setErrors] = useState<FieldErrors>({});
   // Typed earlier in this tab, e.g. before going back to change the time.
@@ -95,6 +105,9 @@ export function BookingDetailsForm({
   // Pressing Book with low sales shows an error. Raising the answer after that doesn't get
   // them in: the next Book turns them away.
   const [turnedAway, setTurnedAway] = useState(() => getDraft().rejected);
+  // Sales under the minimum, everything else fine: the Growth Starter offer instead of booking.
+  // Kept for the tab, so reloading shows it again.
+  const [offer, setOffer] = useState(() => getDraft().offer ?? null);
   const notEligible = turnedAway || (error instanceof ApiClientError && error.status === 422);
   const slotTaken = error instanceof ApiClientError && error.status === 409;
 
@@ -110,6 +123,20 @@ export function BookingDetailsForm({
     if (values.message === '') values.message = undefined;
 
     const result = bookingDetailsSchema.safeParse(values);
+    if (
+      !result.success &&
+      result.error.issues.every(
+        (issue) => issue.path[0] === 'monthlySales' && issue.message === SALES_MINIMUM_NOTICE,
+      )
+    ) {
+      setErrors({});
+      markOffer('shown');
+      markRecording('offer-shown');
+      // Saves them, offer and all, for the team to call.
+      onNotBooked?.();
+      setOffer('shown');
+      return;
+    }
     if (!result.success) {
       const fieldErrors: FieldErrors = {};
       for (const issue of result.error.issues) {
@@ -132,6 +159,20 @@ export function BookingDetailsForm({
       return;
     }
     onSubmit(result.data);
+  }
+
+  if (offer && !notEligible) {
+    return (
+      <GrowthOffer
+        state={offer}
+        phone={getDraft().values.phone ?? ''}
+        onChoose={(choice) => {
+          markOffer(choice);
+          setOffer(choice);
+          onOfferChoice?.(choice);
+        }}
+      />
+    );
   }
 
   if (notEligible) {

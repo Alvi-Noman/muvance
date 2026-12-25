@@ -36,6 +36,7 @@ import type {
   TodoRepeat,
   TodoSubtask,
   TypedEntry,
+  OfferChoice,
   UserStatus,
   WorkState,
 } from '@muvance/shared';
@@ -291,6 +292,8 @@ export interface UnfinishedBookingDoc {
   lowSales?: string | null;
   /** Calls the team made to them. Missing on entries from before 2026-12-22. */
   calls?: { outcome: CallOutcome; note: string; byId: ObjectId; by: string; at: Date }[];
+  /** Set once the form showed them the Growth Starter offer (sales under the minimum). */
+  offer?: { shownAt: Date; choice: OfferChoice | null; choiceAt: Date | null };
   /** open: still on the list. booked: they booked after all. added: the team made it a lead. */
   status: 'open' | 'booked' | 'added';
   leadId: ObjectId | null;

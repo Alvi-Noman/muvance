@@ -4,6 +4,7 @@ import { clearDraft, getDraft, noteTyped } from '../lib/draft';
 import { BookingDetailsForm } from './BookingDetailsForm';
 
 const onSubmit = vi.fn();
+const onOfferChoice = vi.fn();
 
 function open() {
   return render(
@@ -13,6 +14,7 @@ function open() {
       error={null}
       onSlotTaken={() => {}}
       onFieldDone={noteTyped}
+      onOfferChoice={onOfferChoice}
     />,
   );
 }
@@ -33,6 +35,7 @@ const notice = /^We currently work only with/;
 beforeEach(() => {
   clearDraft();
   onSubmit.mockClear();
+  onOfferChoice.mockClear();
 });
 
 describe('booking form sales minimum', () => {
@@ -45,9 +48,37 @@ describe('booking form sales minimum', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ monthlySales: '50 lac Taka' }));
   });
 
-  it('shows an error for low sales once Book is pressed, then turns away a raised answer', () => {
+  it('offers Growth Starter instead of booking when sales are under 4 lac', () => {
     const { unmount } = open();
     fillRest();
+    type('Average monthly sales', '2 lac');
+    book();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('আপনার ফর্মটি সাবমিট হয়নি')).toBeTruthy();
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    expect(getDraft().offer).toBe('shown');
+
+    // Reloading keeps the offer on screen.
+    unmount();
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'সার্ভিসটি নিতে চাই' }));
+    expect(onOfferChoice).toHaveBeenCalledWith('interested');
+    expect(screen.getByText('ধন্যবাদ!')).toBeTruthy();
+    expect(screen.getByText(/01712345678/)).toBeTruthy();
+  });
+
+  it('thanks someone whose budget is low, too', () => {
+    open();
+    fillRest();
+    type('Average monthly sales', 'new business');
+    book();
+    fireEvent.click(screen.getByRole('button', { name: 'আমার বাজেট এই মুহূর্তে কম' }));
+    expect(onOfferChoice).toHaveBeenCalledWith('budget_low');
+    expect(getDraft().offer).toBe('budget_low');
+  });
+
+  it('shows the minimum with other mistakes, then turns away a raised answer', () => {
+    const { unmount } = open();
     type('Average monthly sales', '2 lac');
     expect(screen.queryByText(notice)).toBeNull();
     book();
@@ -55,6 +86,7 @@ describe('booking form sales minimum', () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Name')).toBeTruthy();
 
+    fillRest();
     type('Average monthly sales', '5 lac');
     book();
     expect(onSubmit).not.toHaveBeenCalled();

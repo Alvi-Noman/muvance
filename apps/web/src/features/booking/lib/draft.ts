@@ -1,4 +1,12 @@
-import { salesVerdict, UNFINISHED_FIELDS, type TypedEntry } from '@muvance/shared';
+import {
+  salesVerdict,
+  UNFINISHED_FIELDS,
+  type OfferChoice,
+  type TypedEntry,
+} from '@muvance/shared';
+
+/** Where they are with the Growth Starter offer, shown instead of booking when sales are low. */
+export type OfferState = 'shown' | OfferChoice;
 
 /**
  * What this visitor has typed into the booking form, including answers they later changed.
@@ -11,6 +19,8 @@ type Draft = {
   attempted: boolean;
   /** They raised a low sales answer and were turned away. */
   rejected: boolean;
+  /** Missing on drafts saved before the offer existed. */
+  offer?: OfferState | null;
 };
 
 const KEY = 'mv-booking-draft';
@@ -30,6 +40,7 @@ export function getDraft(): Draft {
     history: [],
     attempted: false,
     rejected: false,
+    offer: null,
   };
   return draft;
 }
@@ -89,6 +100,12 @@ export const gaveLowSales = () =>
 
 export function markAttempted() {
   getDraft().attempted = true;
+  store();
+}
+
+/** The form showed them the Growth Starter offer, or they pressed one of its buttons. */
+export function markOffer(state: OfferState) {
+  getDraft().offer = state;
   store();
 }
 

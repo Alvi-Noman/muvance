@@ -283,6 +283,7 @@ export function BookingWidget() {
                         onChange={unfinished.onChange}
                         onFieldDone={unfinished.onFieldDone}
                         onNotBooked={unfinished.save}
+                        onOfferChoice={unfinished.chooseOffer}
                       />
                     </div>
                   </StepPane>

@@ -39,7 +39,9 @@ Firebase service account JSON in base64. Without it, bookings work as normal and
 ## The notification sound
 
 `android/app/src/main/res/raw/new_lead.wav` plays when the app is in the background, and
-`apps/admin/public/sounds/new-lead.wav` plays when it's open. Android locks a channel's sound the
+`apps/admin/public/sounds/new-lead.wav` plays when it's open. Assignments (`assignment.wav`) and people under 4 lac
+who want Growth Starter (`growth_lead.wav`, `growth-lead.wav` in the admin) have their own sounds and
+channels. Android locks a channel's sound the
 first time it's created, so to change it, also rename the file and the channel in
 `apps/admin/src/features/notifications/push.ts` and
 `apps/api/src/modules/devices/devices.service.ts`.

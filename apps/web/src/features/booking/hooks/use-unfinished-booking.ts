@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
+import type { OfferChoice } from '@muvance/shared';
 import { env } from '@/config/env';
-import { trackEvent } from '@/lib/meta-pixel';
+import { newEventId, trackEvent, trackGrowthLead } from '@/lib/meta-pixel';
 import { currentRecordingIds, markRecording } from '@/lib/session-recorder';
 import { clearDraft, getDraft, noteTyped } from '../lib/draft';
 
@@ -21,25 +22,33 @@ export function useUnfinishedBooking(slot: string | undefined, timeZone: string)
     context.current = { slot, timeZone };
   });
 
+  /** Everything typed so far, as the API takes it. */
+  const payload = () => {
+    const { id, values, history, attempted, offer } = getDraft();
+    if (!id || !history.length) return null;
+    return {
+      ...values,
+      id,
+      history,
+      attempted,
+      offerShown: !!offer,
+      startsAt: context.current.slot,
+      timeZone: context.current.timeZone,
+      ...currentRecordingIds(),
+    };
+  };
+
   const send = (leaving = false) => {
     clearTimeout(timer.current);
     if (!pending.current) return;
     noteTyped(pending.current);
     pending.current = null;
-    const { id, values, history, attempted } = getDraft();
-    if (!id || !history.length) return;
+    const draft = payload();
+    if (!draft) return;
     void fetch(`${env.API_URL}/booking-drafts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...values,
-        id,
-        history,
-        attempted,
-        startsAt: context.current.slot,
-        timeZone: context.current.timeZone,
-        ...currentRecordingIds(),
-      }),
+      body: JSON.stringify(draft),
       keepalive: leaving,
     }).catch(() => {});
   };
@@ -76,6 +85,24 @@ export function useUnfinishedBooking(slot: string | undefined, timeZone: string)
       if (finished.length || field === 'all') pending.current = values;
       // Pressing Book saves only if the booking doesn't go through (see `save`).
       if (field !== 'all') send();
+    },
+    /**
+     * They pressed a button on the Growth Starter offer. "Interested" is a Lead for Meta, sent
+     * by the Pixel here and by the API with the same id.
+     */
+    chooseOffer(choice: OfferChoice) {
+      markRecording('offer', { choice });
+      const draft = payload();
+      if (!draft) return;
+      const eventId = newEventId();
+      if (choice === 'interested') trackGrowthLead(eventId);
+      void fetch(`${env.API_URL}/booking-drafts/offer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ draft, choice, eventId }),
+        // They may close the page straight after pressing.
+        keepalive: true,
+      }).catch(() => {});
     },
     /** Save now: they pressed Book but it didn't go through. */
     save: () => send(),

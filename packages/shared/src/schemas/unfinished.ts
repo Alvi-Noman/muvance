@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { callOutcomes, type CallOutcome } from './crm';
+import { metaEventIdSchema } from './tracking';
 
 export const UNFINISHED_FIELDS = [
   'name',
@@ -49,10 +50,37 @@ export const unfinishedBookingInputSchema = z
     /** The call time they had picked. */
     startsAt: z.iso.datetime().optional(),
     timeZone: z.string().trim().max(64).optional(),
+    /** Their sales were under the minimum, so the form showed them the Growth Starter offer. */
+    offerShown: z.boolean().default(false),
   })
   .refine((v) => v.history.length > 0 || UNFINISHED_FIELDS.some((f) => v[f]), 'Nothing typed yet');
 
 export type TypedEntry = z.output<typeof typedEntrySchema>;
+
+/** The Growth Starter plan, offered to businesses under the sales minimum. Taka a month. */
+export const GROWTH_STARTER_PRICE = 8000;
+
+/** What they pressed on the offer: "সার্ভিসটি নিতে চাই" or "আমার বাজেট এই মুহূর্তে কম". */
+export const offerChoices = ['interested', 'budget_low'] as const;
+export type OfferChoice = (typeof offerChoices)[number];
+
+/** Sent when they press one of the offer's buttons, with the form as it stands. */
+export const offerChoiceInputSchema = z.object({
+  draft: unfinishedBookingInputSchema,
+  choice: z.enum(offerChoices),
+  /** Shared with the website's Pixel "Lead" event, so Meta counts an interested person once. */
+  eventId: metaEventIdSchema.optional(),
+});
+export type OfferChoiceInput = z.input<typeof offerChoiceInputSchema>;
+export type OfferChoiceData = z.output<typeof offerChoiceInputSchema>;
+
+/** The offer, as the team sees it. */
+export interface UnfinishedOfferDto {
+  shownAt: string;
+  /** null: they saw it and pressed neither button. */
+  choice: OfferChoice | null;
+  choiceAt: string | null;
+}
 
 export interface UnfinishedBookingDto {
   id: string;
@@ -78,6 +106,8 @@ export interface UnfinishedBookingDto {
   existingLead: { id: string; name: string } | null;
   /** Calls the team made to them, oldest first. */
   calls: UnfinishedCallDto[];
+  /** Set once the form showed them the Growth Starter offer. */
+  offer: UnfinishedOfferDto | null;
 }
 
 export interface UnfinishedCallDto {

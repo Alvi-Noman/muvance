@@ -10,6 +10,7 @@ import {
   type UnfinishedBookingDto,
   type UnfinishedListQuery,
   type LogUnfinishedCallData,
+  type OfferChoiceData,
 } from '@muvance/shared';
 import { collections } from '@/db/client';
 import type { UnfinishedBookingDoc, UserDoc } from '@/db/types';
@@ -111,6 +112,31 @@ export const unfinishedService = {
         // Already booked or added (status changed): nothing more to save.
         if ((error as { code?: number }).code !== 11000) throw error;
       });
+    // The first time the form showed them the Growth Starter offer.
+    if (input.offerShown) {
+      await collections
+        .unfinishedBookings()
+        .updateOne(
+          { _id: input.id, status: 'open', offer: { $exists: false } },
+          { $set: { offer: { shownAt: now, choice: null, choiceAt: null } } },
+        );
+    }
+  },
+
+  /**
+   * They pressed a button on the Growth Starter offer. Returns true the first time they say
+   * they're interested, which is when the team is alerted and Meta gets a Lead.
+   */
+  async chooseOffer({ draft, choice }: OfferChoiceData): Promise<boolean> {
+    await this.save({ ...draft, offerShown: true });
+    const now = new Date();
+    const before = await collections
+      .unfinishedBookings()
+      .findOneAndUpdate(
+        { _id: draft.id, status: 'open' },
+        { $set: { 'offer.choice': choice, 'offer.choiceAt': now, updatedAt: now } },
+      );
+    return choice === 'interested' && !!before && before.offer?.choice !== 'interested';
   },
 
   /**
@@ -232,6 +258,13 @@ export const unfinishedService = {
           by: c.by,
           at: c.at.toISOString(),
         })),
+        offer: d.offer
+          ? {
+              shownAt: d.offer.shownAt.toISOString(),
+              choice: d.offer.choice,
+              choiceAt: d.offer.choiceAt?.toISOString() ?? null,
+            }
+          : null,
       };
     });
     return { items, total: items.length };
