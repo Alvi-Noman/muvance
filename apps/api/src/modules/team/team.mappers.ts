@@ -1,4 +1,4 @@
-import { rolePermissions, type InviteDto, type MeDto, type UserDto } from '@muvance/shared';
+import { permissionsOf, type InviteDto, type MeDto, type UserDto } from '@muvance/shared';
 import type { InviteDoc, MailAccountDoc, UserDoc } from '@/db/types';
 import { iso } from '@/lib/object-id';
 import { addressOf, appsOf, avatarUrlOf } from '@/modules/auth/account';
@@ -19,6 +19,7 @@ export function toUserDto(
     lastLoginAt: iso(user.lastLoginAt),
     address: addressOf(user),
     apps: appsOf(user),
+    grants: user.grants ?? [],
     avatarUrl: avatarUrlOf(user, mailbox),
   };
 }
@@ -27,7 +28,7 @@ export function toMeDto(
   user: UserDoc,
   mailbox: Pick<MailAccountDoc, 'avatar'> | null = null,
 ): MeDto {
-  return { ...toUserDto(user, mailbox), permissions: [...rolePermissions[user.role]] };
+  return { ...toUserDto(user, mailbox), permissions: permissionsOf(user) };
 }
 
 export function toInviteDto(invite: InviteDoc): InviteDto {

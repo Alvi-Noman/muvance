@@ -74,6 +74,35 @@ export const offerChoiceInputSchema = z.object({
 export type OfferChoiceInput = z.input<typeof offerChoiceInputSchema>;
 export type OfferChoiceData = z.output<typeof offerChoiceInputSchema>;
 
+/**
+ * Where the team is with someone from Under 4 lac, after the first call: a meeting booked, the
+ * payment to receive, or not interested. Paid is worked out from the payment itself.
+ */
+export const growthStages = ['meeting', 'payment', 'lost'] as const;
+export type GrowthStage = (typeof growthStages)[number];
+
+/** A meeting with them, booked from Under 4 lac (it makes them a lead, tagged Growth Starter). */
+export const growthMeetingSchema = z.object({
+  startsAt: z.iso.datetime(),
+  durationMinutes: z.number().int().min(15).max(180).default(30),
+  notes: z.string().trim().max(2000).optional(),
+});
+export type GrowthMeetingInput = z.input<typeof growthMeetingSchema>;
+export type GrowthMeetingData = z.output<typeof growthMeetingSchema>;
+
+/** Ready to pay, not interested, or back to "to call" (null). */
+export const growthStageSchema = z.object({ stage: z.enum(growthStages).nullable() });
+export type GrowthStageInput = z.infer<typeof growthStageSchema>;
+
+export interface GrowthProgressDto {
+  /** paid: they were ready to pay and a payment from them has been confirmed since. */
+  stage: GrowthStage | 'paid';
+  at: string;
+  by: string;
+  /** The meeting booked for them, if any. */
+  meetingAt: string | null;
+}
+
 /** The offer, as the team sees it. */
 export interface UnfinishedOfferDto {
   shownAt: string;
@@ -108,6 +137,10 @@ export interface UnfinishedBookingDto {
   calls: UnfinishedCallDto[];
   /** Set once the form showed them the Growth Starter offer. */
   offer: UnfinishedOfferDto | null;
+  /** The lead made for them from Under 4 lac (for a meeting or a payment). */
+  leadId: string | null;
+  /** Under 4 lac: where the team is with them after the first call. */
+  growth: GrowthProgressDto | null;
 }
 
 export interface UnfinishedCallDto {

@@ -19,9 +19,14 @@ import {
   createUserSchema,
   muvanceApps,
   roleDescriptions,
+  can,
+  grantDescriptions,
+  grantLabels,
+  grantablePermissions,
   roleLabels,
   roles,
   type AppAccess,
+  type GrantablePermission,
   type CreateUserResultDto,
   type InviteLinkDto,
   type MuvanceApp,
@@ -90,6 +95,7 @@ export function TeamPage() {
       role?: Role;
       status?: 'active' | 'disabled';
       apps?: AppAccess;
+      grants?: GrantablePermission[];
     }) => api.patch<UserDto>(`/team/${id}`, body),
   );
   const resetLink = useTeamMutation((id: string) =>
@@ -98,6 +104,23 @@ export function TeamPage() {
   const revoke = useTeamMutation((id: string) => api.delete(`/team/invites/${id}`));
 
   if (isPending || !data) return <PageLoader />;
+
+  const toggleGrant = (user: UserDto, grant: GrantablePermission) => {
+    const on = !user.grants.includes(grant);
+    updateUser.mutate(
+      {
+        id: user.id,
+        grants: on ? [...user.grants, grant] : user.grants.filter((g) => g !== grant),
+      },
+      {
+        onSuccess: () =>
+          toast.success(
+            `${grantLabels[grant]} ${on ? 'switched on' : 'switched off'} for ${user.name}`,
+          ),
+        onError: (error) => toast.error(errorMessage(error)),
+      },
+    );
+  };
 
   const toggleApp = (user: UserDto, app: MuvanceApp) => {
     const on = !user.apps[app];
@@ -243,6 +266,39 @@ export function TeamPage() {
                         {roleLabels[user.role]}
                       </Badge>
                     ))}
+                  {user.apps.admin &&
+                    grantablePermissions.map((grant) => {
+                      // Accountants, admins and owners have it with their role.
+                      const fromRole = can(user.role, grant);
+                      const on = fromRole || user.grants.includes(grant);
+                      const disabled = !manageable || fromRole || user.status !== 'active';
+                      return (
+                        <button
+                          key={grant}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => toggleGrant(user, grant)}
+                          title={
+                            fromRole
+                              ? `Comes with the ${roleLabels[user.role]} role`
+                              : grantDescriptions[grant]
+                          }
+                          aria-pressed={on}
+                          className={cn(
+                            'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition',
+                            on
+                              ? 'border-emerald-700 bg-emerald-700 text-white'
+                              : 'border-black/10 text-neutral-500',
+                            !disabled && 'hover:border-black/40',
+                            disabled && 'cursor-default',
+                            fromRole && 'opacity-70',
+                          )}
+                        >
+                          {on && <Check className="size-3" aria-hidden />}
+                          {grantLabels[grant]}
+                        </button>
+                      );
+                    })}
                   {!user.address && (manageable || isMe) && (
                     <Button size="sm" variant="secondary" onClick={() => setGiving(user)}>
                       <AtSign className="size-3.5" aria-hidden />

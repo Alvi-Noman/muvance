@@ -7,8 +7,12 @@ import {
   PhoneCall,
   PlayCircle,
   Search,
+  Banknote,
+  CalendarPlus,
   Trash2,
   UserPlus,
+  UserRound,
+  XCircle,
 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -20,6 +24,8 @@ import {
   isWebsite,
   UNFINISHED_FIELDS,
   type CallOutcome,
+  type GrowthProgressDto,
+  type GrowthStage,
   type UnfinishedBookingDto,
   type UnfinishedListQuery,
 } from '@muvance/shared';
@@ -29,7 +35,10 @@ import { DateRangeFilter, readDateRange } from '@/components/ui/DateRangeFilter'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { Badge, EmptyState, PageHeader, PageLoader } from '@/components/ui/misc';
 import { Modal } from '@/components/ui/Modal';
+import { NewLinkModal } from '@/features/accounts/PaymentModals';
+import { useCan } from '@/features/auth/auth';
 import { Can } from '@/features/auth/RequireAuth';
+import { SlotPicker } from '@/features/leads/SlotPicker';
 import { api, errorMessage, toQuery } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatRelative, websiteUrl } from '@/lib/format';
@@ -52,11 +61,27 @@ const UNFINISHED_TABS: Tab[] = (
   ] satisfies Tab[]
 ).map((t) => ({ ...t, test: (i: UnfinishedBookingDto) => !i.offer && t.test(i) }));
 
-/** Under 4 lac: what they pressed on the Growth Starter offer. Interested first. */
+/**
+ * Under 4 lac. To call first, by what they pressed on the Growth Starter offer (Interested
+ * first); then where the team got with them: a meeting, the payment to receive, paid, or not.
+ */
+const toCall = (i: UnfinishedBookingDto) => !!i.offer && !i.growth;
 const OFFER_TABS: Tab[] = [
-  { id: 'interested', label: 'Interested', test: (i) => i.offer?.choice === 'interested' },
-  { id: 'budget-low', label: 'Budget low', test: (i) => i.offer?.choice === 'budget_low' },
-  { id: 'no-click', label: 'Saw offer, no click', test: (i) => !!i.offer && !i.offer.choice },
+  {
+    id: 'interested',
+    label: 'Interested',
+    test: (i) => toCall(i) && i.offer?.choice === 'interested',
+  },
+  {
+    id: 'budget-low',
+    label: 'Budget low',
+    test: (i) => toCall(i) && i.offer?.choice === 'budget_low',
+  },
+  { id: 'no-click', label: 'Saw offer, no click', test: (i) => toCall(i) && !i.offer?.choice },
+  { id: 'meeting', label: 'Meeting scheduled', test: (i) => i.growth?.stage === 'meeting' },
+  { id: 'payment', label: 'Payment to receive', test: (i) => i.growth?.stage === 'payment' },
+  { id: 'paid', label: 'Paid', test: (i) => i.growth?.stage === 'paid' },
+  { id: 'lost', label: 'Not interested', test: (i) => i.growth?.stage === 'lost' },
   { id: 'all', label: 'All', test: (i) => !!i.offer },
 ];
 
@@ -86,6 +111,7 @@ export function GrowthLeadsPage() {
       title="Under 4 lac"
       description={`Their monthly sales were under 4 lac, so the booking form offered them Growth Starter (৳${GROWTH_STARTER_PRICE.toLocaleString('en-IN')}/month) instead. Call them about it.`}
       tabs={OFFER_TABS}
+      growth
       emptyTitle="Nobody here yet"
       emptyDescription="When someone under 4 lac sees the Growth Starter offer, they appear here."
     />
@@ -98,12 +124,15 @@ function UnfinishedList({
   tabs,
   emptyTitle,
   emptyDescription,
+  growth = false,
 }: {
   title: string;
   description: string;
   tabs: Tab[];
   emptyTitle: string;
   emptyDescription: string;
+  /** Under 4 lac: rows can book a meeting, move to payment, or be marked not interested. */
+  growth?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const first = tabs[0]!;
@@ -234,7 +263,7 @@ function UnfinishedList({
         ) : (
           <ul className={cn('divide-y divide-black/[0.05]', isPlaceholderData && 'opacity-60')}>
             {items.map((item) => (
-              <UnfinishedRow key={item.id} item={item} />
+              <UnfinishedRow key={item.id} item={item} growth={growth} />
             ))}
           </ul>
         )}
@@ -243,7 +272,7 @@ function UnfinishedList({
   );
 }
 
-function UnfinishedRow({ item }: { item: UnfinishedBookingDto }) {
+function UnfinishedRow({ item, growth }: { item: UnfinishedBookingDto; growth: boolean }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [logging, setLogging] = useState(false);
@@ -298,6 +327,7 @@ function UnfinishedRow({ item }: { item: UnfinishedBookingDto }) {
             {item.offer && !item.offer.choice && (
               <Badge className="bg-neutral-100 text-neutral-700">Saw offer, no click</Badge>
             )}
+            {item.growth && <GrowthBadge growth={item.growth} />}
             {item.attempted && (
               <Badge className="bg-neutral-100 text-neutral-700">Pressed Book</Badge>
             )}
@@ -343,11 +373,23 @@ function UnfinishedRow({ item }: { item: UnfinishedBookingDto }) {
               <PhoneCall className="size-3.5" aria-hidden />
               Log call
             </Button>
-            {callable && (
-              <Button size="sm" loading={add.isPending} onClick={() => add.mutate()}>
-                <UserPlus className="size-3.5" aria-hidden />
-                {item.existingLead ? 'Done, matched' : 'Add to leads'}
-              </Button>
+            {growth && callable && <GrowthActions item={item} />}
+            {growth && item.leadId ? (
+              <Link
+                to={`/leads/${item.leadId}`}
+                className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+              >
+                <UserRound className="size-3.5" aria-hidden />
+                Open lead
+              </Link>
+            ) : (
+              callable &&
+              !growth && (
+                <Button size="sm" loading={add.isPending} onClick={() => add.mutate()}>
+                  <UserPlus className="size-3.5" aria-hidden />
+                  {item.existingLead ? 'Done, matched' : 'Add to leads'}
+                </Button>
+              )
             )}
             <Button
               size="icon"
@@ -516,6 +558,183 @@ function LogCallForm({ item, onClose }: { item: UnfinishedBookingDto; onClose: (
         </Button>
         <Button type="submit" disabled={!outcome} loading={save.isPending}>
           Log call
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const growthBadges: Record<GrowthProgressDto['stage'], { label: string; className: string }> = {
+  meeting: { label: 'Meeting scheduled', className: 'bg-violet-50 text-violet-700' },
+  payment: { label: 'Payment to receive', className: 'bg-amber-50 text-amber-800' },
+  paid: { label: 'Paid', className: 'bg-emerald-50 text-emerald-700' },
+  lost: { label: 'Not interested', className: 'bg-neutral-100 text-neutral-600' },
+};
+
+function GrowthBadge({ growth }: { growth: GrowthProgressDto }) {
+  const { label, className } = growthBadges[growth.stage];
+  return (
+    <span title={`${growth.by} · ${formatDateTime(growth.at)}`}>
+      <Badge className={className}>
+        {label}
+        {growth.stage === 'meeting' && growth.meetingAt && (
+          <> · {formatDateTime(growth.meetingAt)}</>
+        )}
+      </Badge>
+    </span>
+  );
+}
+
+/**
+ * Under 4 lac, after the first call: book a meeting, or they're ready to pay (straight away or
+ * after the meeting), or not interested. Both of the first two make them a lead.
+ */
+function GrowthActions({ item }: { item: UnfinishedBookingDto }) {
+  const queryClient = useQueryClient();
+  const canLink = useCan('payments:link');
+  const [meeting, setMeeting] = useState(false);
+  const [link, setLink] = useState<string | null>(null);
+  const stage = item.growth?.stage ?? null;
+
+  const move = useMutation({
+    mutationFn: (next: GrowthStage | null) =>
+      api.post<{ leadId: string | null }>(`/unfinished-bookings/${item.id}/stage`, {
+        stage: next,
+      }),
+    onSuccess: ({ leadId }, next) => {
+      void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey: ['leads'] });
+      if (next === 'payment') {
+        toast.success('Moved to Payment to receive');
+        // Send them the link now, if you may make links.
+        if (canLink && leadId) setLink(leadId);
+      } else if (next === 'lost') toast.success('Marked not interested');
+      else toast.success('Back to the call list');
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  return (
+    <Can permission="leads:write">
+      {(stage === null || stage === 'lost') && (
+        <Button size="sm" variant="secondary" onClick={() => setMeeting(true)}>
+          <CalendarPlus className="size-3.5" aria-hidden />
+          Schedule meeting
+        </Button>
+      )}
+      {(stage === null || stage === 'meeting' || stage === 'lost') && (
+        <Button size="sm" loading={move.isPending} onClick={() => move.mutate('payment')}>
+          <Banknote className="size-3.5" aria-hidden />
+          Ready to pay
+        </Button>
+      )}
+      {stage === 'payment' && canLink && item.leadId && (
+        <Button size="sm" onClick={() => setLink(item.leadId)}>
+          <Banknote className="size-3.5" aria-hidden />
+          Payment link
+        </Button>
+      )}
+      {stage !== 'lost' && stage !== 'paid' && (
+        <Button
+          size="sm"
+          variant="ghost"
+          loading={move.isPending}
+          onClick={() => move.mutate('lost')}
+        >
+          <XCircle className="size-3.5" aria-hidden />
+          Not interested
+        </Button>
+      )}
+      {stage === 'lost' && (
+        <Button size="sm" variant="ghost" onClick={() => move.mutate(null)}>
+          Back to call list
+        </Button>
+      )}
+      <GrowthMeetingModal item={meeting ? item : null} onClose={() => setMeeting(false)} />
+      <NewLinkModal
+        open={!!link}
+        onClose={() => setLink(null)}
+        initialClient={
+          link
+            ? {
+                kind: 'lead',
+                id: link,
+                name: item.name,
+                phone: item.phone,
+                businessName: item.businessName,
+              }
+            : null
+        }
+        defaults={{
+          purpose: 'advance_monthly',
+          amount: GROWTH_STARTER_PRICE,
+          detail: 'Growth Starter',
+        }}
+      />
+    </Can>
+  );
+}
+
+function GrowthMeetingModal({
+  item,
+  onClose,
+}: {
+  item: UnfinishedBookingDto | null;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      open={!!item}
+      onClose={onClose}
+      title={`Schedule a meeting with ${item?.name || item?.phone || 'them'}`}
+      description="It goes on the calendar and makes them a lead, tagged Growth Starter. They stay here under Meeting scheduled."
+      className="sm:max-w-2xl"
+    >
+      {item && <GrowthMeetingForm key={item.id} item={item} onClose={onClose} />}
+    </Modal>
+  );
+}
+
+function GrowthMeetingForm({ item, onClose }: { item: UnfinishedBookingDto; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [startsAt, setStartsAt] = useState<string | null>(null);
+  const [notes, setNotes] = useState('');
+  const save = useMutation({
+    mutationFn: () =>
+      api.post(`/unfinished-bookings/${item.id}/meeting`, { startsAt, notes: notes || undefined }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey: ['leads'] });
+      void queryClient.invalidateQueries({ queryKey: ['meetings'] });
+      toast.success('Meeting scheduled');
+      onClose();
+    },
+  });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (startsAt) save.mutate();
+      }}
+      className="space-y-5"
+    >
+      <SlotPicker value={startsAt} onChange={setStartsAt} />
+      <Field label="Notes" hint="Optional: what to cover in the meeting.">
+        {(p) => (
+          <Textarea {...p} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        )}
+      </Field>
+      {save.isError && (
+        <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+          {errorMessage(save.error)}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={!startsAt} loading={save.isPending}>
+          Schedule meeting
         </Button>
       </div>
     </form>

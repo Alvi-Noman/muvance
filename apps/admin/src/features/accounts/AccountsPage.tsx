@@ -125,6 +125,8 @@ export function AccountsPage() {
                 <Plus className="size-4" aria-hidden />
                 Add transaction
               </Button>
+            </Can>
+            <Can permission="payments:link">
               <Button onClick={() => setLinking(true)}>
                 <Link2 className="size-4" aria-hidden />
                 New payment link

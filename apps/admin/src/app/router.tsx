@@ -105,6 +105,17 @@ export const router = createBrowserRouter([
           })),
       },
       {
+        path: 'payment-links',
+        lazy: () =>
+          import('@/features/accounts/MyLinksPage').then((m) => ({
+            Component: () => (
+              <RequirePermission permission="payments:link">
+                <m.MyLinksPage />
+              </RequirePermission>
+            ),
+          })),
+      },
+      {
         path: 'accounts',
         lazy: () =>
           import('@/features/accounts/AccountsPage').then((m) => ({

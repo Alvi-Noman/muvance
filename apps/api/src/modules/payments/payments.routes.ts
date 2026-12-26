@@ -92,8 +92,17 @@ accountsRouter.get('/payments/:id/duplicates', canRead, async (req, res) => {
   res.json(await paymentsService.duplicates(String(req.params.id)));
 });
 
-accountsRouter.post('/links', canWrite, validateBody(createPaymentLinkSchema), async (req, res) => {
+/** Accounts roles, and people given payment links on the People page. */
+const canLink = requirePermission('payments:link');
+
+accountsRouter.post('/links', canLink, validateBody(createPaymentLinkSchema), async (req, res) => {
   res.status(201).json(await paymentsService.createLink(req.body, currentUser(req)));
+});
+
+/** The links the signed-in person made, optionally for one lead. */
+accountsRouter.get('/my-links', canLink, async (req, res) => {
+  const leadId = typeof req.query.leadId === 'string' ? req.query.leadId : undefined;
+  res.json({ items: await paymentsService.myLinks(currentUser(req), leadId) });
 });
 
 accountsRouter.post(

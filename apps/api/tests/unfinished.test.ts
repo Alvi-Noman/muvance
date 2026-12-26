@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { ObjectId } from 'mongodb';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { collections } from '@/db/client';
@@ -281,5 +282,101 @@ describe('Growth Starter offer', () => {
     const { agent } = await signedIn('viewer');
     const { body } = await agent.get('/api/unfinished-bookings');
     expect(body.items[0]).toMatchObject({ id, offer: null });
+  });
+});
+
+describe('Under 4 lac pipeline', () => {
+  const entry = async (phone: string) => {
+    const id = randomUUID();
+    await saveDraft({
+      id,
+      name: 'Nusrat',
+      phone,
+      businessName: 'Glow Skin',
+      monthlySales: '2 lac',
+      offerShown: true,
+      history: [
+        {
+          field: 'monthlySales',
+          value: '2 lac',
+          at: new Date().toISOString(),
+          done: true,
+          pressed: true,
+        },
+      ],
+    });
+    return id;
+  };
+  const item = async (agent: ReturnType<typeof request.agent>, id: string) =>
+    (await agent.get('/api/unfinished-bookings')).body.items.find(
+      (i: { id: string }) => i.id === id,
+    );
+
+  afterEach(async () => {
+    await Promise.all([
+      collections.leads().deleteMany({ phoneKey: /^0176600009/ }),
+      collections.payments().deleteMany({}),
+    ]);
+  });
+
+  it('books a meeting: they become a Growth Starter lead with it on the calendar', async () => {
+    const id = await entry('01766-000091');
+    const { agent } = await signedIn('member');
+    await agent
+      .post(`/api/unfinished-bookings/${id}/calls`)
+      .send({ outcome: 'connected', note: 'keen' });
+    const startsAt = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    const res = await agent.post(`/api/unfinished-bookings/${id}/meeting`).send({ startsAt });
+    expect(res.status).toBe(200);
+
+    const it = await item(agent, id);
+    expect(it).toMatchObject({
+      leadId: res.body.leadId,
+      growth: { stage: 'meeting', meetingAt: startsAt },
+    });
+    const lead = await collections
+      .leads()
+      .findOne({ _id: new ObjectId(res.body.leadId as string) });
+    expect(lead?.tags).toContain('Growth Starter');
+    expect(
+      await collections.meetings().countDocuments({ leadId: lead!._id, status: 'scheduled' }),
+    ).toBe(1);
+    // The call made before they were a lead is on its timeline.
+    const calls = await collections
+      .activities()
+      .countDocuments({ leadId: lead!._id, type: 'call' });
+    expect(calls).toBeGreaterThan(0);
+  });
+
+  it('ready to pay, then paid once a payment from them is confirmed; or not interested', async () => {
+    const id = await entry('01766-000092');
+    const { agent } = await signedIn('member');
+    const ready = await agent
+      .post(`/api/unfinished-bookings/${id}/stage`)
+      .send({ stage: 'payment' });
+    expect(ready.status).toBe(200);
+    expect((await item(agent, id)).growth.stage).toBe('payment');
+
+    const { agent: accounts } = await signedIn('accountant');
+    const link = await accounts
+      .post('/api/accounts/links')
+      .send({ leadId: ready.body.leadId, purpose: 'advance_monthly', amount: 8000 });
+    expect(link.status).toBe(201);
+    expect((await item(agent, id)).growth.stage).toBe('payment');
+    await collections
+      .payments()
+      .updateOne({ _id: new ObjectId(link.body.id) }, { $set: { status: 'paid' } });
+    expect((await item(agent, id)).growth.stage).toBe('paid');
+
+    const other = await entry('01766-000093');
+    await agent.post(`/api/unfinished-bookings/${other}/stage`).send({ stage: 'lost' });
+    expect((await item(agent, other)).growth.stage).toBe('lost');
+    await agent.post(`/api/unfinished-bookings/${other}/stage`).send({ stage: null });
+    expect((await item(agent, other)).growth).toBeNull();
+
+    const { agent: viewer } = await signedIn('viewer');
+    expect(
+      (await viewer.post(`/api/unfinished-bookings/${other}/stage`).send({ stage: 'lost' })).status,
+    ).toBe(403);
   });
 });

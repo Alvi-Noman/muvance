@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express';
-import { can, type MuvanceApp, type Permission } from '@muvance/shared';
+import { userCan, type MuvanceApp, type Permission } from '@muvance/shared';
 import type { UserDoc } from '@/db/types';
 import { appsOf } from '@/modules/auth/account';
 import {
@@ -61,12 +61,15 @@ export const requireApp =
     next();
   };
 
-/** Requires the signed-in user's role to include a permission. Use after `requireAuth`. */
+/**
+ * Requires the signed-in user to have a permission, from their role or given to them alone.
+ * Use after `requireAuth`.
+ */
 export const requirePermission =
   (permission: Permission): RequestHandler =>
   (req, _res, next) => {
     if (!req.user) return next(HttpError.unauthorized());
-    if (!can(req.user.role, permission)) return next(HttpError.forbidden());
+    if (!userCan(req.user, permission)) return next(HttpError.forbidden());
     next();
   };
 

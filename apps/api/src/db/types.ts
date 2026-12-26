@@ -37,6 +37,8 @@ import type {
   TodoSubtask,
   TypedEntry,
   OfferChoice,
+  GrowthStage,
+  GrantablePermission,
   UserStatus,
   WorkState,
 } from '@muvance/shared';
@@ -65,6 +67,8 @@ export interface UserDoc {
   mailAccountId?: ObjectId | null;
   /** The apps they may use. Older accounts without it: see `appsOf`. */
   apps?: AppAccess;
+  /** Extra access for them alone, beyond their role (e.g. payment links). */
+  grants?: GrantablePermission[];
   /** The email they used before getting a Muvance address; still accepted at sign-in. */
   contactEmail?: string | null;
   /** Digital Marketer or BDE, chosen in To-do on first use. */
@@ -294,6 +298,14 @@ export interface UnfinishedBookingDoc {
   calls?: { outcome: CallOutcome; note: string; byId: ObjectId; by: string; at: Date }[];
   /** Set once the form showed them the Growth Starter offer (sales under the minimum). */
   offer?: { shownAt: Date; choice: OfferChoice | null; choiceAt: Date | null };
+  /** Under 4 lac: after the first call, a meeting, the payment to receive, or not interested. */
+  growth?: {
+    stage: GrowthStage;
+    at: Date;
+    by: string;
+    meetingId: ObjectId | null;
+    meetingAt: Date | null;
+  } | null;
   /** open: still on the list. booked: they booked after all. added: the team made it a lead. */
   status: 'open' | 'booked' | 'added';
   leadId: ObjectId | null;

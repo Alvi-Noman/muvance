@@ -10,6 +10,7 @@ import {
   Hourglass,
   Inbox,
   LayoutDashboard,
+  Link2,
   LogOut,
   Mail,
   Menu,
@@ -40,6 +41,8 @@ type NavItem = {
   label: string;
   icon: LucideIcon;
   permission?: Permission;
+  /** Hidden from people who have this: they get a fuller page for it. */
+  hideWith?: Permission;
   end?: boolean;
 };
 
@@ -56,6 +59,13 @@ const nav: NavItem[] = [
   { to: '/recordings', label: 'Recordings', icon: Video },
   { to: '/call-recordings', label: 'Call recordings', icon: Clapperboard },
   { to: '/accounts', label: 'Accounts', icon: Wallet, permission: 'accounts:read' },
+  {
+    to: '/payment-links',
+    label: 'Payment links',
+    icon: Link2,
+    permission: 'payments:link',
+    hideWith: 'accounts:read',
+  },
   { to: '/invoice', label: 'Invoice', icon: ReceiptText, permission: 'settings:manage' },
   { to: '/offer-letter', label: 'Offer letter', icon: FilePen, permission: 'settings:manage' },
   {
@@ -73,7 +83,11 @@ const nav: NavItem[] = [
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { data: me } = useMe();
   const logout = useLogout();
-  const items = nav.filter((item) => !item.permission || me?.permissions.includes(item.permission));
+  const items = nav.filter(
+    (item) =>
+      (!item.permission || me?.permissions.includes(item.permission)) &&
+      !(item.hideWith && me?.permissions.includes(item.hideWith)),
+  );
 
   return (
     <div className="flex h-full flex-col border-r border-hud/15 bg-void/85 text-neutral-500 backdrop-blur-md">

@@ -497,6 +497,24 @@ export const paymentsService = {
     return { items: await toDtos(docs), total, summary };
   },
 
+  /**
+   * The payment links this person made, newest first: all that someone who may make links,
+   * but not see Accounts, gets to see. Optionally only those for one lead.
+   */
+  async myLinks(actor: UserDoc, leadId?: string): Promise<PaymentDto[]> {
+    const docs = await collections
+      .payments()
+      .find({
+        createdBy: actor._id,
+        source: 'link',
+        ...(leadId && ObjectId.isValid(leadId) && { leadId: new ObjectId(leadId) }),
+      })
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .toArray();
+    return toDtos(docs);
+  },
+
   /** Other payments with the same transaction id: a sign of a mistake or a reused id. */
   async duplicates(id: string) {
     const doc = await findPayment(id);

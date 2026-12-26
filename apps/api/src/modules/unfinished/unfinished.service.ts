@@ -10,11 +10,14 @@ import {
   type UnfinishedBookingDto,
   type UnfinishedListQuery,
   type LogUnfinishedCallData,
+  type GrowthMeetingData,
+  type GrowthStageInput,
   type OfferChoiceData,
 } from '@muvance/shared';
 import { collections } from '@/db/client';
 import type { UnfinishedBookingDoc, UserDoc } from '@/db/types';
 import { logActivity, newLead, phoneKey } from '@/modules/leads/leads.helpers';
+import { leadsService } from '@/modules/leads/leads.service';
 import { recordingsService } from '@/modules/recordings/recordings.service';
 import { HttpError } from '@/utils/http-error';
 
@@ -52,6 +55,48 @@ async function findReplays(docs: UnfinishedBookingDoc[]) {
     byVisitor: new Map(recs.map((r) => [r.visitorId, r._id])),
   };
 }
+
+/**
+ * Their lead: the one with this phone number, or a new one. Calls made before they were a lead
+ * go on its timeline, at the time they happened (once: later calls are logged on the lead).
+ */
+async function leadFor(doc: UnfinishedBookingDoc, actor: UserDoc, tags: string[], why: string) {
+  if (!doc.phoneKey) throw HttpError.badRequest("They didn't leave a full phone number");
+  let lead = await collections.leads().findOne({ phoneKey: doc.phoneKey });
+  if (!lead) {
+    lead = newLead({
+      name: doc.name || 'Unknown (unfinished booking)',
+      phone: doc.phone,
+      source: 'website',
+      businessName: doc.businessName,
+      website: doc.website,
+      monthlySales: doc.monthlySales,
+      message: doc.message,
+      tags,
+    });
+    await collections.leads().insertOne(lead);
+    await logActivity(lead._id, 'created', `${why}. Added by ${actor.name}`, actor._id);
+  }
+  const calls = doc.leadId ? [] : (doc.calls ?? []);
+  if (calls.length) {
+    await collections.activities().insertMany(
+      calls.map((c) => ({
+        _id: new ObjectId(),
+        leadId: lead._id,
+        type: 'call' as const,
+        body: `${callOutcomeLabels[c.outcome]} (before they were a lead)${c.note ? `: ${c.note}` : ''}`,
+        meta: { outcome: c.outcome },
+        actorId: c.byId,
+        createdAt: c.at,
+      })),
+    );
+  }
+  await recordingsService.linkToLead(lead._id, doc.visitorId ?? undefined);
+  return lead;
+}
+
+const GROWTH_TAG = 'Growth Starter';
+const GROWTH_WHY = 'Under 4 lac: saw the Growth Starter offer on the website';
 
 async function findOpen(id: string) {
   const doc = await collections.unfinishedBookings().findOne({ _id: id, status: 'open' });
@@ -230,6 +275,23 @@ export const unfinishedService = {
       .toArray();
     const byPhone = new Map(leads.map((l) => [l.phoneKey, l]));
     const replays = await findReplays(docs);
+    // Ready to pay, and a payment from them confirmed since: paid.
+    const waiting = docs.filter((d) => d.growth?.stage === 'payment' && d.leadId);
+    const paid = waiting.length
+      ? await collections
+          .payments()
+          .find(
+            {
+              leadId: { $in: waiting.map((d) => d.leadId!) },
+              direction: 'in',
+              status: 'paid',
+            },
+            { projection: { leadId: 1, createdAt: 1 } },
+          )
+          .toArray()
+      : [];
+    const paidSince = (d: UnfinishedBookingDoc) =>
+      paid.some((p) => p.leadId?.equals(d.leadId!) && p.createdAt >= d.growth!.at);
     const items = docs.map((d) => {
       const lead = byPhone.get(d.phoneKey);
       return {
@@ -265,6 +327,16 @@ export const unfinishedService = {
               choiceAt: d.offer.choiceAt?.toISOString() ?? null,
             }
           : null,
+        leadId: d.leadId?.toHexString() ?? null,
+        growth: d.growth
+          ? {
+              stage:
+                d.growth.stage === 'payment' && paidSince(d) ? ('paid' as const) : d.growth.stage,
+              at: d.growth.at.toISOString(),
+              by: d.growth.by,
+              meetingAt: d.growth.meetingAt?.toISOString() ?? null,
+            }
+          : null,
       };
     });
     return { items, total: items.length };
@@ -273,55 +345,103 @@ export const unfinishedService = {
   /** Turns it into a lead (or uses the lead that already has this phone number). */
   async addToLeads(id: string, actor: UserDoc) {
     const doc: UnfinishedBookingDoc = await findOpen(id);
-    if (!doc.phoneKey) throw HttpError.badRequest("They didn't leave a full phone number");
-    let lead = await collections.leads().findOne({ phoneKey: doc.phoneKey });
-    if (!lead) {
-      lead = newLead({
-        name: doc.name || 'Unknown (unfinished booking)',
-        phone: doc.phone,
-        source: 'website',
-        businessName: doc.businessName,
-        website: doc.website,
-        monthlySales: doc.monthlySales,
-        message: doc.message,
-        tags: ['unfinished booking'],
-      });
-      await collections.leads().insertOne(lead);
-      await logActivity(
-        lead._id,
-        'created',
-        `Started booking a call on the website but didn't finish. Added by ${actor.name}`,
-        actor._id,
-      );
-    }
-    // Calls made before they were a lead go on the lead's timeline, at the time they happened.
-    const calls = doc.calls ?? [];
-    if (calls.length) {
-      await collections.activities().insertMany(
-        calls.map((c) => ({
-          _id: new ObjectId(),
-          leadId: lead._id,
-          type: 'call' as const,
-          body: `${callOutcomeLabels[c.outcome]} (before they were a lead)${c.note ? `: ${c.note}` : ''}`,
-          meta: { outcome: c.outcome },
-          actorId: c.byId,
-          createdAt: c.at,
-        })),
-      );
-    }
+    const lead = await leadFor(
+      doc,
+      actor,
+      doc.offer ? ['unfinished booking', GROWTH_TAG] : ['unfinished booking'],
+      doc.offer ? GROWTH_WHY : "Started booking a call on the website but didn't finish",
+    );
     await collections
       .unfinishedBookings()
       .updateOne(
         { _id: doc._id },
         { $set: { status: 'added', leadId: lead._id, updatedAt: new Date() } },
       );
-    await recordingsService.linkToLead(lead._id, doc.visitorId ?? undefined);
     return { leadId: lead._id.toHexString() };
+  },
+
+  /**
+   * Under 4 lac: a meeting with them after the first call. It goes in the CRM like any other, so
+   * they become a lead (tagged Growth Starter) and stay on Under 4 lac as "Meeting scheduled".
+   */
+  async scheduleGrowthMeeting(id: string, input: GrowthMeetingData, actor: UserDoc) {
+    const doc = await findOpen(id);
+    const lead = await leadFor(doc, actor, [GROWTH_TAG], GROWTH_WHY);
+    const meeting = await leadsService.scheduleMeeting(
+      lead._id.toHexString(),
+      {
+        type: 'discovery',
+        startsAt: input.startsAt,
+        durationMinutes: input.durationMinutes,
+        notes: ['Growth Starter (৳8,000/month)', input.notes].filter(Boolean).join('. '),
+      },
+      actor,
+    );
+    const now = new Date();
+    await collections.unfinishedBookings().updateOne(
+      { _id: doc._id },
+      {
+        $set: {
+          leadId: lead._id,
+          growth: {
+            stage: 'meeting',
+            at: now,
+            by: actor.name,
+            meetingId: new ObjectId(meeting.id),
+            meetingAt: new Date(meeting.startsAt),
+          },
+          updatedAt: now,
+        },
+      },
+    );
+    return { leadId: lead._id.toHexString() };
+  },
+
+  /**
+   * Under 4 lac: ready to pay (they become a lead, so the payment link and the payment go on it),
+   * not interested, or back to "to call".
+   */
+  async setGrowthStage(id: string, { stage }: GrowthStageInput, actor: UserDoc) {
+    const doc = await findOpen(id);
+    const now = new Date();
+    let leadId = doc.leadId;
+    if (stage === 'payment') {
+      leadId = (await leadFor(doc, actor, [GROWTH_TAG], GROWTH_WHY))._id;
+      await logActivity(leadId, 'note', 'Growth Starter: ready to pay', actor._id);
+    }
+    await collections.unfinishedBookings().updateOne(
+      { _id: doc._id },
+      {
+        $set: {
+          leadId,
+          growth: stage
+            ? {
+                stage,
+                at: now,
+                by: actor.name,
+                // A meeting booked earlier stays on record.
+                meetingId: doc.growth?.meetingId ?? null,
+                meetingAt: doc.growth?.meetingAt ?? null,
+              }
+            : null,
+          updatedAt: now,
+        },
+      },
+    );
+    return { leadId: leadId?.toHexString() ?? null };
   },
 
   /** Notes a call to them: what happened, who called, when. */
   async logCall(id: string, input: LogUnfinishedCallData, actor: UserDoc) {
-    await findOpen(id);
+    const doc = await findOpen(id);
+    // Already a lead (Under 4 lac): the call goes on its timeline too.
+    if (doc.leadId) {
+      await leadsService.addActivity(
+        doc.leadId.toHexString(),
+        { type: 'call', outcome: input.outcome, body: input.note },
+        actor,
+      );
+    }
     await collections.unfinishedBookings().updateOne(
       { _id: id, status: 'open' },
       {

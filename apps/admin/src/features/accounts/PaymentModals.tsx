@@ -308,14 +308,19 @@ function ShareLink({ payment }: { payment: PaymentDto }) {
 /* New payment link                                                    */
 /* ------------------------------------------------------------------ */
 
+/** Filled in to start with, e.g. Growth Starter's ৳8,000 from Under 4 lac. */
+type LinkDefaults = { purpose?: PaymentPurpose; amount?: number; detail?: string };
+
 export function NewLinkModal({
   open,
   onClose,
   initialClient,
+  defaults,
 }: {
   open: boolean;
   onClose: () => void;
   initialClient?: ClientChoice | null;
+  defaults?: LinkDefaults;
 }) {
   const [made, setMade] = useState<PaymentDto | null>(null);
   const close = () => {
@@ -346,7 +351,12 @@ export function NewLinkModal({
             </div>
           </div>
         ) : (
-          <NewLinkForm initialClient={initialClient ?? null} onMade={setMade} onCancel={close} />
+          <NewLinkForm
+            initialClient={initialClient ?? null}
+            defaults={defaults}
+            onMade={setMade}
+            onCancel={close}
+          />
         ))}
     </Modal>
   );
@@ -354,18 +364,20 @@ export function NewLinkModal({
 
 function NewLinkForm({
   initialClient,
+  defaults,
   onMade,
   onCancel,
 }: {
   initialClient: ClientChoice | null;
+  defaults?: LinkDefaults;
   onMade: (payment: PaymentDto) => void;
   onCancel: () => void;
 }) {
   const create = useCreateLink();
   const [client, setClient] = useState<ClientChoice | null>(initialClient);
-  const [purpose, setPurpose] = useState<PaymentPurpose | ''>('');
-  const [detail, setDetail] = useState('');
-  const [amount, setAmount] = useState('');
+  const [purpose, setPurpose] = useState<PaymentPurpose | ''>(defaults?.purpose ?? '');
+  const [detail, setDetail] = useState(defaults?.detail ?? '');
+  const [amount, setAmount] = useState(defaults?.amount ? String(defaults.amount) : '');
   const [note, setNote] = useState('');
 
   const submit = (e: FormEvent) => {

@@ -6,22 +6,29 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { useCan } from '@/features/auth/auth';
 import { formatDate, formatMoney } from '@/lib/format';
-import { usePayments } from './accounts-api';
+import { useMyLinks, usePayments } from './accounts-api';
 import { NewLinkModal } from './PaymentModals';
 import { PaymentStatusBadge } from './PaymentStatusBadge';
 
-/** A lead's payments, and a payment link made for them in one click. Accounts access only. */
+/**
+ * A lead's payments, and a payment link made for them in one click. With Accounts access: all
+ * their payments. With payment links only: the links you made for them.
+ */
 export function LeadPaymentsCard({ lead }: { lead: LeadDto }) {
   const canRead = useCan('accounts:read');
-  if (!canRead) return null;
-  return <PaymentsList lead={lead} />;
+  const canLink = useCan('payments:link');
+  if (canRead) return <PaymentsList lead={lead} />;
+  if (canLink) return <PaymentsList lead={lead} mine />;
+  return null;
 }
 
-function PaymentsList({ lead }: { lead: LeadDto }) {
-  const canWrite = useCan('accounts:write');
+function PaymentsList({ lead, mine = false }: { lead: LeadDto; mine?: boolean }) {
+  const canWrite = useCan('payments:link');
   const [linking, setLinking] = useState(false);
-  const { data } = usePayments({ leadId: lead.id, view: 'all', pageSize: 10 });
-  const items = data?.items ?? [];
+  const all = usePayments({ leadId: lead.id, view: 'all', pageSize: 10 }, !mine);
+  const own = useMyLinks(lead.id, mine);
+  const data = mine ? undefined : all.data;
+  const items = (mine ? own.data?.items : data?.items) ?? [];
   return (
     <Card>
       <CardHeader
@@ -60,14 +67,20 @@ function PaymentsList({ lead }: { lead: LeadDto }) {
           ))}
         </ul>
       ) : (
-        <p className="px-5 py-4 text-sm text-neutral-500">No payments yet.</p>
+        <p className="px-5 py-4 text-sm text-neutral-500">
+          {mine ? 'You haven’t made a link for them yet.' : 'No payments yet.'}
+        </p>
       )}
       <div className="border-t border-black/[0.06] px-5 py-2.5">
         <Link
-          to={`/accounts?range=all&q=${encodeURIComponent(lead.phone || lead.name)}`}
+          to={
+            mine
+              ? '/payment-links'
+              : `/accounts?range=all&q=${encodeURIComponent(lead.phone || lead.name)}`
+          }
           className="text-xs text-hud hover:underline"
         >
-          Open in Accounts
+          {mine ? 'All your payment links' : 'Open in Accounts'}
         </Link>
       </div>
       <NewLinkModal

@@ -215,6 +215,45 @@ describe('payments', () => {
     expect((await owner.delete(`/api/accounts/payments/${paid.body.id}`)).status).toBe(204);
   });
 
+  it('payment links can be given to one person: they make links and see only their own', async () => {
+    const { agent: owner } = await signedIn('owner');
+    const leadId = await makeLead(owner);
+    const { agent: member, user } = await signedIn('member');
+    const link = { leadId, purpose: 'trial_fee', amount: 2500 };
+    expect((await member.post('/api/accounts/links').send(link)).status).toBe(403);
+    expect((await member.get('/api/accounts/my-links')).status).toBe(403);
+
+    // Members can't hand it out, or give it to themselves.
+    expect(
+      (
+        await member
+          .patch(`/api/team/${user._id.toHexString()}`)
+          .send({ grants: ['payments:link'] })
+      ).status,
+    ).toBe(403);
+    const given = await owner
+      .patch(`/api/team/${user._id.toHexString()}`)
+      .send({ grants: ['payments:link'] });
+    expect(given.status).toBe(200);
+    expect(given.body.grants).toEqual(['payments:link']);
+    expect((await member.get('/api/auth/me')).body.permissions).toContain('payments:link');
+
+    const made = await member.post('/api/accounts/links').send(link);
+    expect(made.status).toBe(201);
+    await owner.post('/api/accounts/links').send({ ...link, amount: 9000 });
+    const mine = await member.get(`/api/accounts/my-links?leadId=${leadId}`);
+    expect(mine.body.items.map((p: { id: string }) => p.id)).toEqual([made.body.id]);
+    // Still no Accounts, confirming or transactions.
+    expect((await member.get('/api/accounts/payments')).status).toBe(403);
+    expect(
+      (await member.patch(`/api/accounts/payments/${made.body.id}`).send({ status: 'paid' }))
+        .status,
+    ).toBe(403);
+
+    await owner.patch(`/api/team/${user._id.toHexString()}`).send({ grants: [] });
+    expect((await member.post('/api/accounts/links').send(link)).status).toBe(403);
+  });
+
   it('bKash and Nagad: shown when switched on, and only methods that are on can be used', async () => {
     const { agent: owner } = await signedIn('owner');
     const base = {

@@ -17,6 +17,7 @@ const keys = {
   list: (q: PaymentListQuery) => ['accounts', 'payments', q] as const,
   settings: ['accounts', 'settings'] as const,
   duplicates: (id: string) => ['accounts', 'duplicates', id] as const,
+  myLinks: (leadId?: string) => ['accounts', 'my-links', leadId ?? null] as const,
 };
 
 export const paymentsQueryString = (q: PaymentListQuery) =>
@@ -32,11 +33,23 @@ export const paymentsQueryString = (q: PaymentListQuery) =>
     pageSize: q.pageSize,
   });
 
-export function usePayments(q: PaymentListQuery) {
+export function usePayments(q: PaymentListQuery, enabled = true) {
   return useQuery({
     queryKey: keys.list(q),
     queryFn: () => api.get<PaymentListDto>(`/accounts/payments${paymentsQueryString(q)}`),
+    enabled,
     placeholderData: keepPreviousData,
+    // Clients pay while the page is open.
+    refetchInterval: 60_000,
+  });
+}
+
+/** The links the signed-in person made: for people who may make links but not see Accounts. */
+export function useMyLinks(leadId?: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.myLinks(leadId),
+    queryFn: () => api.get<{ items: PaymentDto[] }>(`/accounts/my-links${toQuery({ leadId })}`),
+    enabled,
     // Clients pay while the page is open.
     refetchInterval: 60_000,
   });

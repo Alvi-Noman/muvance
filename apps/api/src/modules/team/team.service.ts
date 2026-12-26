@@ -198,7 +198,7 @@ export const teamService = {
   async update(actor: UserDoc, userId: string, input: UpdateUserInput) {
     const target = await getUser(userId);
     const self = target._id.equals(actor._id);
-    if (self && (input.role || input.status || input.apps)) {
+    if (self && (input.role || input.status || input.apps || input.grants)) {
       throw HttpError.badRequest("You can't change your own role or access.");
     }
     if (!self && !canManageRole(actor, target.role)) throw HttpError.forbidden();
@@ -208,6 +208,7 @@ export const teamService = {
     if (input.name) set.name = input.name;
     if (input.role) set.role = input.role;
     if (input.status) set.status = input.status;
+    if (input.grants) set.grants = [...new Set(input.grants)];
     if (input.apps) {
       set.apps = input.apps;
       await this.applyMail(actor, target, input.apps);

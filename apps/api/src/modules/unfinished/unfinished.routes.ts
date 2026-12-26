@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import {
   clientIdSchema,
+  growthMeetingSchema,
+  growthStageSchema,
   logUnfinishedCallSchema,
   offerChoiceInputSchema,
   unfinishedBookingInputSchema,
@@ -87,6 +89,34 @@ unfinishedRouter.post(
   async (req, res) => {
     await unfinishedService.logCall(draftId(req.params.id), req.body, currentUser(req));
     res.status(204).end();
+  },
+);
+
+/** Under 4 lac: book a meeting with them (makes them a lead). */
+unfinishedRouter.post(
+  '/:id/meeting',
+  requirePermission('leads:write'),
+  validateBody(growthMeetingSchema),
+  async (req, res) => {
+    res.json(
+      await unfinishedService.scheduleGrowthMeeting(
+        draftId(req.params.id),
+        req.body,
+        currentUser(req),
+      ),
+    );
+  },
+);
+
+/** Under 4 lac: ready to pay, not interested, or back to "to call". */
+unfinishedRouter.post(
+  '/:id/stage',
+  requirePermission('leads:write'),
+  validateBody(growthStageSchema),
+  async (req, res) => {
+    res.json(
+      await unfinishedService.setGrowthStage(draftId(req.params.id), req.body, currentUser(req)),
+    );
   },
 );
 

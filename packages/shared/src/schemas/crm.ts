@@ -21,6 +21,11 @@ export const permissions = [
   'accounts:read',
   /** Make payment links, confirm payments, add transactions. */
   'accounts:write',
+  /**
+   * Make Muvance Pay links. Without accounts:read they see only the links they made, not
+   * Accounts. Comes with accounts:write roles, and can be given to anyone (see grants).
+   */
+  'payments:link',
 ] as const;
 export type Permission = (typeof permissions)[number];
 
@@ -29,7 +34,7 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
   owner: permissions,
   admin: permissions,
   member: ['leads:read', 'leads:write'],
-  accountant: ['leads:read', 'accounts:read', 'accounts:write'],
+  accountant: ['leads:read', 'accounts:read', 'accounts:write', 'payments:link'],
   viewer: ['leads:read'],
 };
 
@@ -53,6 +58,35 @@ export const roleDescriptions: Record<Role, string> = {
 export function can(role: Role, permission: Permission) {
   return rolePermissions[role].includes(permission);
 }
+
+/** Extra access an owner or admin can switch on for one person, whatever their role. */
+export const grantablePermissions = ['payments:link'] as const;
+export type GrantablePermission = (typeof grantablePermissions)[number];
+
+export const grantLabels: Record<GrantablePermission, string> = {
+  'payments:link': 'Payment links',
+};
+
+export const grantDescriptions: Record<GrantablePermission, string> = {
+  'payments:link': 'Can make Muvance Pay links for clients, and sees the links they made.',
+};
+
+/** What this person may do: their role's permissions plus anything given to them alone. */
+export function userCan(
+  user: { role: Role; grants?: readonly GrantablePermission[] | null },
+  permission: Permission,
+) {
+  return (
+    can(user.role, permission) ||
+    (user.grants ?? []).some((grant: Permission) => grant === permission)
+  );
+}
+
+/** Every permission this person has. */
+export const permissionsOf = (user: {
+  role: Role;
+  grants?: readonly GrantablePermission[] | null;
+}): Permission[] => permissions.filter((p) => userCan(user, p));
 
 /* ------------------------------------------------------------------ */
 /* Muvance accounts: one sign-in for every app                         */
@@ -463,6 +497,8 @@ export const updateUserSchema = z
     role: z.enum(roles),
     status: z.enum(['active', 'disabled']),
     apps: appAccessSchema,
+    /** Extra access for this person alone, e.g. payment links for a member. */
+    grants: z.array(z.enum(grantablePermissions)).max(grantablePermissions.length),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
@@ -856,6 +892,8 @@ export interface UserDto {
   address: string | null;
   /** The apps they may use. */
   apps: AppAccess;
+  /** Extra access given to them alone, beyond their role. */
+  grants: GrantablePermission[];
   /** Their mailbox's picture, if any. */
   avatarUrl: string | null;
 }
