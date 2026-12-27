@@ -13,6 +13,11 @@ import {
 // Spelled out (not built from strings) so Tailwind sees every class.
 export const stageStyles: Record<LeadStage, { badge: string; dot: string; bar: string }> = {
   discovery_booked: { badge: 'bg-sky-50 text-sky-700', dot: 'bg-sky-500', bar: 'bg-sky-400' },
+  growth_starter: {
+    badge: 'bg-yellow-50 text-yellow-800',
+    dot: 'bg-yellow-500',
+    bar: 'bg-yellow-400',
+  },
   disqualified: { badge: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500', bar: 'bg-rose-400' },
   discovery_done: {
     badge: 'bg-violet-50 text-violet-700',
@@ -74,6 +79,7 @@ export const meetingTypeStyles: Record<MeetingType, string> = {
   proposal: 'bg-neutral-950 text-white',
   intake: 'bg-teal-50 text-teal-700',
   presentation: 'bg-pink-50 text-pink-700',
+  growth: 'bg-yellow-100 text-yellow-900',
 };
 
 export const trackStyles: Record<LeadTrack, string> = {

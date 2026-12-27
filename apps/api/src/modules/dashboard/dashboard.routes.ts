@@ -59,9 +59,14 @@ dashboardRouter.get('/', requirePermission('leads:read'), async (_req, res) => {
         { $group: { _id: '$lostReason', count: { $sum: 1 } } },
       ])
       .toArray(),
-    meetings.countDocuments({ status: 'scheduled', endsAt: { $gte: now } }),
+    // Website calls only: Growth Starter meetings are on their own calendar.
+    meetings.countDocuments({
+      calendar: { $ne: 'growth' },
+      status: 'scheduled',
+      endsAt: { $gte: now },
+    }),
     meetings
-      .find({ status: 'scheduled', endsAt: { $gte: now } })
+      .find({ calendar: { $ne: 'growth' }, status: 'scheduled', endsAt: { $gte: now } })
       .sort({ startsAt: 1 })
       .limit(6)
       .toArray(),

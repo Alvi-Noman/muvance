@@ -150,6 +150,8 @@ export const leadStages = [
   'guideline_prep',
   'presentation_booked',
   'guideline_delivered',
+  // Under 4 lac: the Growth Starter plan, handled apart from both tracks.
+  'growth_starter',
   'lost',
 ] as const;
 export type LeadStage = (typeof leadStages)[number];
@@ -168,6 +170,7 @@ export const leadStageLabels: Record<LeadStage, string> = {
   guideline_prep: 'Preparing guideline',
   presentation_booked: 'Presentation',
   guideline_delivered: 'Guideline delivered',
+  growth_starter: 'Growth Starter',
   lost: 'Lost',
 };
 
@@ -205,6 +208,7 @@ export function trackOfStage(stage: LeadStage): LeadTrack | null {
 /** Stages still in progress (not decided yet). Disqualified still needs a call back. */
 export const openStages: readonly LeadStage[] = [
   'discovery_booked',
+  'growth_starter',
   'disqualified',
   'discovery_done',
   'ad_access',
@@ -324,7 +328,11 @@ export function suggestedTask(stage: LeadStage, hasMeeting: boolean): FollowUpCh
 export const followUpStatuses = ['open', 'done', 'cancelled'] as const;
 export type FollowUpStatus = (typeof followUpStatuses)[number];
 
-export const meetingTypes = ['discovery', 'proposal', 'intake', 'presentation'] as const;
+/**
+ * growth: a Growth Starter meeting from Under 4 lac. It has its own calendar (it never blocks a
+ * website booking, or the other way round) and a host, the teammate who handles it.
+ */
+export const meetingTypes = ['discovery', 'proposal', 'intake', 'presentation', 'growth'] as const;
 export type MeetingType = (typeof meetingTypes)[number];
 
 export const meetingTypeLabels: Record<MeetingType, string> = {
@@ -332,6 +340,7 @@ export const meetingTypeLabels: Record<MeetingType, string> = {
   proposal: 'Offer meeting',
   intake: 'Intake meeting',
   presentation: 'Guideline presentation',
+  growth: 'Growth Starter meeting',
 };
 
 /** Short names for badges and cards. */
@@ -340,7 +349,14 @@ export const meetingTypeShortLabels: Record<MeetingType, string> = {
   proposal: 'Offer',
   intake: 'Intake',
   presentation: 'Presentation',
+  growth: 'Growth Starter',
 };
+
+/** main: website calls and the meetings that follow them. growth: Growth Starter meetings. */
+export const meetingCalendars = ['main', 'growth'] as const;
+export type MeetingCalendar = (typeof meetingCalendars)[number];
+export const calendarOf = (type: MeetingType): MeetingCalendar =>
+  type === 'growth' ? 'growth' : 'main';
 
 /* ------------------------------------------------------------------ */
 /* Growth Guideline (early-stage businesses)                           */
@@ -767,6 +783,8 @@ export const updateMeetingSchema = z.object({
 export const meetingListQuerySchema = z.object({
   range: z.enum(['upcoming', 'past', 'all']).default('upcoming'),
   status: z.enum(meetingStatuses).optional(),
+  /** Leave out for both. */
+  calendar: z.enum(meetingCalendars).optional(),
 });
 
 /* ------------------------------------------------------------------ */
@@ -1071,6 +1089,9 @@ export interface MeetingDto {
   notes: string;
   /** Booked from To requalify. */
   fromRequalify: boolean;
+  calendar: MeetingCalendar;
+  /** Growth Starter meetings: the teammate handling it. */
+  host: { id: string; name: string } | null;
   createdAt: string;
 }
 

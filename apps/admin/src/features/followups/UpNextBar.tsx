@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlarmClock, CalendarClock, ChevronDown, Phone } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { meetingTypeLabels } from '@muvance/shared';
-import { useCan } from '@/features/auth/auth';
+import { useCan, useMe } from '@/features/auth/auth';
 import { useFromHere, type FromState } from '@/features/leads/back-link';
 import { useFollowUps, useMeetings } from '@/features/leads/leads-api';
 import { cn } from '@/lib/cn';
@@ -60,6 +60,7 @@ function UpNext({ section }: { section: string }) {
     ? ((location.state as FromState | null) ?? undefined)
     : here;
   const [open, setOpen] = useState(false);
+  const me = useMe().data;
   const { data: meetings } = useMeetings('upcoming');
   const { data: followUps } = useFollowUps('open');
 
@@ -68,7 +69,11 @@ function UpNext({ section }: { section: string }) {
     ...(meetings ?? [])
       .filter(
         (m) =>
-          m.status === 'scheduled' && Date.parse(m.startsAt) <= soon && Date.parse(m.endsAt) > now,
+          m.status === 'scheduled' &&
+          Date.parse(m.startsAt) <= soon &&
+          Date.parse(m.endsAt) > now &&
+          // Growth Starter meetings show only to the teammate handling them.
+          (m.calendar !== 'growth' || m.host?.id === me?.id),
       )
       .map((m) => ({
         key: `m-${m.id}`,

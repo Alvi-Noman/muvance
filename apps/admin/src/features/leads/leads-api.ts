@@ -15,6 +15,7 @@ import type {
   LeadDto,
   LeadListDto,
   LeadListQuery,
+  MeetingCalendar,
   MeetingDto,
   LostReason,
   MeetingStatus,
@@ -60,10 +61,11 @@ export function useDashboard() {
   });
 }
 
-export function useMeetings(range: 'upcoming' | 'past') {
+/** calendar: website calls (main) or Growth Starter meetings; leave out for both. */
+export function useMeetings(range: 'upcoming' | 'past', calendar?: MeetingCalendar) {
   return useQuery({
-    queryKey: [...keys.meetings, range],
-    queryFn: () => api.get<MeetingDto[]>(`/meetings${toQuery({ range })}`),
+    queryKey: [...keys.meetings, range, calendar ?? 'both'],
+    queryFn: () => api.get<MeetingDto[]>(`/meetings${toQuery({ range, calendar })}`),
     refetchInterval: 60_000,
   });
 }

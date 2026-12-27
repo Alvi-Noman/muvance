@@ -687,7 +687,7 @@ function GrowthMeetingModal({
       open={!!item}
       onClose={onClose}
       title={`Schedule a meeting with ${item?.name || item?.phone || 'them'}`}
-      description="It goes on the calendar and makes them a lead, tagged Growth Starter. They stay here under Meeting scheduled."
+      description="A Growth Starter meeting, on its own calendar: it never takes a website booking time. You host it. It makes them a Growth Starter lead, and they stay here under Meeting scheduled."
       className="sm:max-w-2xl"
     >
       {item && <GrowthMeetingForm key={item.id} item={item} onClose={onClose} />}
@@ -718,7 +718,7 @@ function GrowthMeetingForm({ item, onClose }: { item: UnfinishedBookingDto; onCl
       }}
       className="space-y-5"
     >
-      <SlotPicker value={startsAt} onChange={setStartsAt} />
+      <SlotPicker value={startsAt} onChange={setStartsAt} calendar="growth" />
       <Field label="Notes" hint="Optional: what to cover in the meeting.">
         {(p) => (
           <Textarea {...p} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />

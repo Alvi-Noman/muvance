@@ -380,3 +380,57 @@ describe('Under 4 lac pipeline', () => {
     ).toBe(403);
   });
 });
+
+describe('Growth Starter meetings have their own calendar', () => {
+  it('never blocks a website booking time, and is listed apart with its host', async () => {
+    const id = randomUUID();
+    await saveDraft({
+      id,
+      name: 'Tania',
+      phone: '01766-000095',
+      businessName: 'Tania Bags',
+      monthlySales: '1 lac',
+      offerShown: true,
+      history: [
+        {
+          field: 'monthlySales',
+          value: '1 lac',
+          at: new Date().toISOString(),
+          done: true,
+          pressed: true,
+        },
+      ],
+    });
+    const slot = (await openSlots()).at(-2)!;
+    const { agent, user } = await signedIn('member');
+    const res = await agent.post(`/api/unfinished-bookings/${id}/meeting`).send({ startsAt: slot });
+    expect(res.status).toBe(200);
+
+    // The website still offers that time, and someone can book it.
+    expect(await openSlots()).toContain(slot);
+    const booked = await request(app)
+      .post('/api/bookings')
+      .send({ ...bookingDetails, phone: '01766-000096', startsAt: slot });
+    expect(booked.status).toBe(201);
+
+    const growth = (await agent.get('/api/meetings?calendar=growth')).body.filter(
+      (m: { leadId: string }) => m.leadId === res.body.leadId,
+    );
+    expect(growth).toHaveLength(1);
+    expect(growth[0]).toMatchObject({
+      type: 'growth',
+      calendar: 'growth',
+      host: { id: user._id.toHexString() },
+      lead: { stage: 'growth_starter' },
+    });
+    const main = (await agent.get('/api/meetings?calendar=main')).body;
+    expect(main.some((m: { type: string }) => m.type === 'growth')).toBe(false);
+
+    const lead = await collections
+      .leads()
+      .findOne({ _id: new ObjectId(res.body.leadId as string) });
+    expect(lead).toMatchObject({ stage: 'growth_starter', assigneeId: user._id });
+    await collections.meetings().deleteMany({ leadId: { $in: [lead!._id] } });
+    await collections.leads().deleteMany({ phoneKey: { $in: [lead!.phoneKey] } });
+  });
+});

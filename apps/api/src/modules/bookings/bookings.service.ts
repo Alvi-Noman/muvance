@@ -56,7 +56,13 @@ async function slotsByStatus(rules: AvailabilitySettings) {
   const busy = await collections
     .meetings()
     .find(
-      { status: 'scheduled', startsAt: { $lt: windowEnd }, endsAt: { $gt: windowStart } },
+      {
+        // Growth Starter meetings have their own calendar: they don't take website times.
+        calendar: { $ne: 'growth' },
+        status: 'scheduled',
+        startsAt: { $lt: windowEnd },
+        endsAt: { $gt: windowStart },
+      },
       { projection: { startsAt: 1, endsAt: 1 } },
     )
     .toArray();

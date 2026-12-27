@@ -205,6 +205,10 @@ export interface MeetingDoc {
   notes?: string;
   /** Booked for a lead in To requalify. */
   fromRequalify?: boolean;
+  /** Set only on Growth Starter meetings, which have a calendar of their own. */
+  calendar?: 'growth';
+  /** Growth Starter meetings: the teammate handling it (who booked it). */
+  hostId?: ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }

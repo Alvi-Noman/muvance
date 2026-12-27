@@ -60,7 +60,13 @@ async function findReplays(docs: UnfinishedBookingDoc[]) {
  * Their lead: the one with this phone number, or a new one. Calls made before they were a lead
  * go on its timeline, at the time they happened (once: later calls are logged on the lead).
  */
-async function leadFor(doc: UnfinishedBookingDoc, actor: UserDoc, tags: string[], why: string) {
+async function leadFor(
+  doc: UnfinishedBookingDoc,
+  actor: UserDoc,
+  tags: string[],
+  why: string,
+  growth = false,
+) {
   if (!doc.phoneKey) throw HttpError.badRequest("They didn't leave a full phone number");
   let lead = await collections.leads().findOne({ phoneKey: doc.phoneKey });
   if (!lead) {
@@ -73,6 +79,8 @@ async function leadFor(doc: UnfinishedBookingDoc, actor: UserDoc, tags: string[]
       monthlySales: doc.monthlySales,
       message: doc.message,
       tags,
+      // Growth Starter leads stay out of the website pipeline, with whoever handles them.
+      ...(growth && { stage: 'growth_starter' as const, assigneeId: actor._id }),
     });
     await collections.leads().insertOne(lead);
     await logActivity(lead._id, 'created', `${why}. Added by ${actor.name}`, actor._id);
@@ -366,14 +374,14 @@ export const unfinishedService = {
    */
   async scheduleGrowthMeeting(id: string, input: GrowthMeetingData, actor: UserDoc) {
     const doc = await findOpen(id);
-    const lead = await leadFor(doc, actor, [GROWTH_TAG], GROWTH_WHY);
+    const lead = await leadFor(doc, actor, [GROWTH_TAG], GROWTH_WHY, true);
     const meeting = await leadsService.scheduleMeeting(
       lead._id.toHexString(),
       {
-        type: 'discovery',
+        type: 'growth',
         startsAt: input.startsAt,
         durationMinutes: input.durationMinutes,
-        notes: ['Growth Starter (৳8,000/month)', input.notes].filter(Boolean).join('. '),
+        notes: input.notes,
       },
       actor,
     );
@@ -406,7 +414,7 @@ export const unfinishedService = {
     const now = new Date();
     let leadId = doc.leadId;
     if (stage === 'payment') {
-      leadId = (await leadFor(doc, actor, [GROWTH_TAG], GROWTH_WHY))._id;
+      leadId = (await leadFor(doc, actor, [GROWTH_TAG], GROWTH_WHY, true))._id;
       await logActivity(leadId, 'note', 'Growth Starter: ready to pay', actor._id);
     }
     await collections.unfinishedBookings().updateOne(

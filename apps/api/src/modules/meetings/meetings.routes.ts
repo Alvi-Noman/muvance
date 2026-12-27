@@ -6,6 +6,7 @@ import {
   meetingTypeLabels,
   updateMeetingSchema,
   type LeadStage,
+  type MeetingCalendar,
   type MeetingStatus,
   type MeetingType,
 } from '@muvance/shared';
@@ -15,6 +16,7 @@ import { currentUser, requirePermission } from '@/middlewares/auth';
 import { validateBody, validateQuery } from '@/middlewares/validate';
 import { toObjectId } from '@/lib/object-id';
 import {
+  calendarFilter,
   changeStage,
   logActivity,
   refreshNextMeeting,
@@ -30,9 +32,13 @@ meetingsRouter.get(
   requirePermission('leads:read'),
   validateQuery(meetingListQuerySchema),
   async (_req, res) => {
-    const { range, status } = res.locals.query as { range: string; status?: MeetingStatus };
+    const { range, status, calendar } = res.locals.query as {
+      range: string;
+      status?: MeetingStatus;
+      calendar?: MeetingCalendar;
+    };
     const now = new Date();
-    const filter: Filter<MeetingDoc> = {};
+    const filter: Filter<MeetingDoc> = calendar ? calendarFilter(calendar) : {};
     if (status) filter.status = status;
     if (range === 'upcoming') filter.endsAt = { $gte: now };
     if (range === 'past') filter.endsAt = { $lt: now };

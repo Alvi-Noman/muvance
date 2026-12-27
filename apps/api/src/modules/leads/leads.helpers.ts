@@ -12,12 +12,13 @@ import {
   type LeadDto,
   type LeadStage,
   type LostReason,
+  type MeetingCalendar,
   type MeetingDto,
   type TrialDto,
   type UserRefDto,
 } from '@muvance/shared';
 import { collections } from '@/db/client';
-import type { ActivityDoc, LeadDoc, MeetingDoc } from '@/db/types';
+import type { ActivityDoc, LeadDoc, MeetingDoc, UserDoc } from '@/db/types';
 import { iso } from '@/lib/object-id';
 import { cancelOpenFollowUps } from '@/modules/followups/followups.helpers';
 import { HttpError } from '@/utils/http-error';
@@ -297,7 +298,11 @@ export async function toActivityDtos(activities: ActivityDoc[]) {
   return activities.map((a) => toActivityDto(a, users));
 }
 
-export function toMeetingDto(meeting: MeetingDoc, lead?: LeadDoc | null): MeetingDto {
+export function toMeetingDto(
+  meeting: MeetingDoc,
+  lead?: LeadDoc | null,
+  host?: Pick<UserDoc, '_id' | 'name'> | null,
+): MeetingDto {
   return {
     id: meeting._id.toHexString(),
     leadId: meeting.leadId.toHexString(),
@@ -317,6 +322,8 @@ export function toMeetingDto(meeting: MeetingDoc, lead?: LeadDoc | null): Meetin
     timeZone: meeting.timeZone,
     notes: meeting.notes ?? '',
     fromRequalify: meeting.fromRequalify ?? false,
+    calendar: meeting.calendar ?? 'main',
+    host: host ? { id: host._id.toHexString(), name: host.name } : null,
     createdAt: meeting.createdAt.toISOString(),
   };
 }
@@ -331,7 +338,21 @@ export async function toMeetingDtos(meetings: MeetingDoc[]) {
     .find({ _id: { $in: leadIds } })
     .toArray();
   const byId = new Map(leads.map((l) => [l._id.toHexString(), l]));
-  return meetings.map((m) => toMeetingDto(m, byId.get(m.leadId.toHexString())));
+  const hostIds = meetings.flatMap((m) => (m.hostId ? [m.hostId] : []));
+  const hosts = hostIds.length
+    ? await collections
+        .users()
+        .find({ _id: { $in: hostIds } }, { projection: { name: 1 } })
+        .toArray()
+    : [];
+  const hostById = new Map(hosts.map((u) => [u._id.toHexString(), u]));
+  return meetings.map((m) =>
+    toMeetingDto(
+      m,
+      byId.get(m.leadId.toHexString()),
+      m.hostId ? hostById.get(m.hostId.toHexString()) : null,
+    ),
+  );
 }
 
 /** Keeps `lead.nextMeetingAt/Type` in sync with its earliest upcoming scheduled meeting. */
@@ -350,9 +371,21 @@ export async function refreshNextMeeting(leadId: ObjectId) {
     );
 }
 
-/** True if [start, end) overlaps any scheduled meeting (optionally ignoring one). */
-export async function overlapsScheduledMeeting(start: Date, end: Date, ignoreId?: ObjectId) {
+/** Only this calendar's meetings: website calls and Growth Starter meetings never clash. */
+export const calendarFilter = (calendar: MeetingCalendar) =>
+  calendar === 'growth'
+    ? { calendar: 'growth' as const }
+    : { calendar: { $ne: 'growth' as const } };
+
+/** True if [start, end) overlaps a scheduled meeting on that calendar (optionally ignoring one). */
+export async function overlapsScheduledMeeting(
+  start: Date,
+  end: Date,
+  ignoreId?: ObjectId,
+  calendar: MeetingCalendar = 'main',
+) {
   const clash = await collections.meetings().findOne({
+    ...calendarFilter(calendar),
     status: 'scheduled',
     startsAt: { $lt: end },
     endsAt: { $gt: start },

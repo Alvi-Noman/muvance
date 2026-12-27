@@ -8,6 +8,7 @@ import {
   leadStageLabels,
   leadTrackLabels,
   lostReasonLabels,
+  calendarOf,
   meetingTypeLabels,
   paymentMethodLabels,
   type GuidelinePaymentInput,
@@ -414,7 +415,8 @@ export const leadsService = {
     if (startsAt.getTime() < Date.now() - 5 * 60_000) {
       throw HttpError.badRequest('Pick a time in the future.');
     }
-    if (await overlapsScheduledMeeting(startsAt, endsAt)) {
+    const growth = input.type === 'growth';
+    if (await overlapsScheduledMeeting(startsAt, endsAt, undefined, calendarOf(input.type))) {
       throw HttpError.conflict('You already have a meeting at that time.');
     }
 
@@ -429,6 +431,7 @@ export const leadsService = {
       timeZone: hostTimeZone.name,
       notes: input.notes ?? '',
       fromRequalify: lead.stage === 'disqualified',
+      ...(growth && { calendar: 'growth' as const, hostId: actor._id }),
       createdAt: now,
       updatedAt: now,
     };
@@ -469,12 +472,14 @@ export const leadsService = {
         'disqualified',
         'lost',
       ],
+      growth: ['discovery_booked', 'disqualified', 'lost'],
     };
     const stageFor: Record<typeof input.type, LeadStage> = {
       discovery: 'discovery_booked',
       proposal: 'proposal_booked',
       intake: 'intake_booked',
       presentation: 'presentation_booked',
+      growth: 'growth_starter',
     };
     if (movesFrom[input.type].includes(lead.stage)) {
       const moved = await changeStage(lead, stageFor[input.type], actor._id);

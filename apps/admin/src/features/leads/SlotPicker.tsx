@@ -1,3 +1,4 @@
+import type { MeetingCalendar } from '@muvance/shared';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
@@ -40,16 +41,19 @@ export function SlotPicker({
   onChange,
   durationMinutes = 30,
   blockBooked = true,
+  calendar = 'main',
 }: {
   value: string | null;
   onChange: (iso: string) => void;
   durationMinutes?: number;
   blockBooked?: boolean;
+  /** Whose booked times to grey out: website calls (main) or Growth Starter meetings. */
+  calendar?: MeetingCalendar;
 }) {
   // Read the clock once, when the picker opens.
   const [now] = useState(() => Date.now());
   const todayKey = dayKey(new Date(now));
-  const { data: meetings } = useMeetings('upcoming');
+  const { data: meetings } = useMeetings('upcoming', calendar);
   const busy = useMemo(
     () =>
       blockBooked

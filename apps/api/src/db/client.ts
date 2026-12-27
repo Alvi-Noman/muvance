@@ -318,6 +318,40 @@ export async function migrate(database: Db) {
     { $set: { username: null, usernameKey: null } },
   );
   if (await users.indexExists('email_1').catch(() => false)) await users.dropIndex('email_1');
+
+  // One call per slot is now per calendar: Growth Starter meetings don't block website times.
+  const meetings = database.collection('meetings');
+  if (await meetings.indexExists('one_call_per_slot').catch(() => false)) {
+    await meetings.dropIndex('one_call_per_slot');
+  }
+  // Growth Starter meetings booked from Under 4 lac before they had their own type and
+  // calendar (2026-12-26): move them, and their leads, over.
+  const early = await database
+    .collection('unfinishedBookings')
+    .find({ 'growth.meetingId': { $type: 'objectId' } }, { projection: { growth: 1, leadId: 1 } })
+    .toArray();
+  for (const entry of early) {
+    await meetings.updateOne(
+      { _id: entry.growth.meetingId, type: 'discovery' },
+      { $set: { type: 'growth', calendar: 'growth' } },
+    );
+    if (entry.leadId) {
+      await database.collection('leads').updateOne(
+        {
+          _id: entry.leadId,
+          nextMeetingType: 'discovery',
+          nextMeetingAt: entry.growth.meetingAt,
+        },
+        { $set: { nextMeetingType: 'growth' } },
+      );
+    }
+  }
+  await database
+    .collection('leads')
+    .updateMany(
+      { tags: 'Growth Starter', stage: 'discovery_booked' },
+      { $set: { stage: 'growth_starter' } },
+    );
 }
 
 async function ensureIndexes(database: Db) {
@@ -449,13 +483,15 @@ async function ensureIndexes(database: Db) {
     database.collection('leads').createIndex({ stage: 1, createdAt: -1 }),
     database.collection('leads').createIndex({ assigneeId: 1 }),
     database.collection('leads').createIndex({ followUpAt: 1 }),
-    // Only one *scheduled* call per time slot: this is what makes double-booking impossible.
+    // Only one *scheduled* call per time slot on each calendar: this is what makes
+    // double-booking impossible. Website calls have no calendar field (null); Growth Starter
+    // meetings have 'growth'.
     database.collection('meetings').createIndex(
-      { startsAt: 1 },
+      { calendar: 1, startsAt: 1 },
       {
         unique: true,
         partialFilterExpression: { status: 'scheduled' },
-        name: 'one_call_per_slot',
+        name: 'one_call_per_slot_per_calendar',
       },
     ),
     database.collection('meetings').createIndex({ leadId: 1, startsAt: -1 }),

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CalendarDays, Phone } from 'lucide-react';
-import { Link } from 'react-router';
-import type { MeetingDto } from '@muvance/shared';
+import { Link, useSearchParams } from 'react-router';
+import type { MeetingCalendar, MeetingDto } from '@muvance/shared';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
@@ -23,10 +23,18 @@ function byDay(meetings: MeetingDto[]) {
   return [...groups.values()];
 }
 
+const calendarLabels: Record<MeetingCalendar, string> = {
+  main: 'Website calls',
+  growth: 'Growth Starter',
+};
+
 export function MeetingsPage() {
   const from = useFromHere('Meetings');
+  const [params, setParams] = useSearchParams();
+  // Two separate calendars, handled by different people: never shown mixed.
+  const calendar: MeetingCalendar = params.get('calendar') === 'growth' ? 'growth' : 'main';
   const [range, setRange] = useState<'upcoming' | 'past'>('upcoming');
-  const { data, isPending } = useMeetings(range);
+  const { data, isPending } = useMeetings(range, calendar);
   const canWrite = useCan('leads:write');
   const update = useUpdateMeeting();
   const [missed, setMissed] = useState<MeetingDto | null>(null);
@@ -35,24 +43,53 @@ export function MeetingsPage() {
     <>
       <PageHeader
         title="Meetings"
-        description="Discovery calls (booked on the website) and the proposal meetings you schedule."
+        description={
+          calendar === 'growth'
+            ? 'Growth Starter meetings booked from Under 4 lac. Their own calendar: they never take a website booking time.'
+            : 'Discovery calls (booked on the website) and the meetings that follow them.'
+        }
         actions={
-          <div className="flex rounded-xl bg-black/5 p-1 text-sm font-medium" role="tablist">
-            {(['upcoming', 'past'] as const).map((r) => (
-              <button
-                key={r}
-                type="button"
-                role="tab"
-                aria-selected={range === r}
-                onClick={() => setRange(r)}
-                className={cn(
-                  'rounded-lg px-4 py-1.5 capitalize transition-colors',
-                  range === r ? 'bg-white shadow-sm' : 'text-neutral-500 hover:text-neutral-900',
-                )}
-              >
-                {r}
-              </button>
-            ))}
+          <div className="flex flex-wrap gap-2">
+            <div
+              className="flex rounded-xl bg-black/5 p-1 text-sm font-medium"
+              role="tablist"
+              aria-label="Calendar"
+            >
+              {(['main', 'growth'] as const).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="tab"
+                  aria-selected={calendar === c}
+                  onClick={() => setParams(c === 'main' ? {} : { calendar: c }, { replace: true })}
+                  className={cn(
+                    'rounded-lg px-4 py-1.5 transition-colors',
+                    calendar === c
+                      ? 'bg-white shadow-sm'
+                      : 'text-neutral-500 hover:text-neutral-900',
+                  )}
+                >
+                  {calendarLabels[c]}
+                </button>
+              ))}
+            </div>
+            <div className="flex rounded-xl bg-black/5 p-1 text-sm font-medium" role="tablist">
+              {(['upcoming', 'past'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  role="tab"
+                  aria-selected={range === r}
+                  onClick={() => setRange(r)}
+                  className={cn(
+                    'rounded-lg px-4 py-1.5 capitalize transition-colors',
+                    range === r ? 'bg-white shadow-sm' : 'text-neutral-500 hover:text-neutral-900',
+                  )}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
           </div>
         }
       />
@@ -67,7 +104,11 @@ export function MeetingsPage() {
             icon={<CalendarDays className="size-5" />}
             title={range === 'upcoming' ? 'No upcoming calls' : 'No past calls yet'}
             description={
-              range === 'upcoming' ? 'New bookings from the website will show up here.' : undefined
+              range !== 'upcoming'
+                ? undefined
+                : calendar === 'growth'
+                  ? 'Meetings booked from Under 4 lac show up here.'
+                  : 'New bookings from the website will show up here.'
             }
           />
         </Card>
@@ -101,6 +142,7 @@ export function MeetingsPage() {
                       </p>
                       <p className="flex flex-wrap items-center gap-x-3 text-sm text-neutral-500">
                         {m.lead?.businessName && <span>{m.lead.businessName}</span>}
+                        {m.host && <span>Host: {m.host.name}</span>}
                         {m.lead && (
                           <a
                             href={`tel:${m.lead.phone.replace(/[^\d+]/g, '')}`}

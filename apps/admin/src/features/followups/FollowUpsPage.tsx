@@ -6,7 +6,7 @@ import { followUpChannelLabels, meetingTypeLabels, type FollowUpDto } from '@muv
 import { Button, buttonStyles } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState, PageHeader, PageLoader } from '@/components/ui/misc';
-import { useCan } from '@/features/auth/auth';
+import { useCan, useMe } from '@/features/auth/auth';
 import { useFromHere } from '@/features/leads/back-link';
 import { DueLabel, FollowUpModal, LogCallModal } from '@/features/leads/FollowUpTools';
 import { useFollowUps, useMeetings, useUpdateFollowUp } from '@/features/leads/leads-api';
@@ -300,10 +300,15 @@ function Row({
 /** Booked meetings still to come today: the priority calls, next to the follow-ups. */
 function BookedToday() {
   const from = useFromHere('Follow-ups');
+  const me = useMe().data;
   const { data } = useMeetings('upcoming');
   const tomorrow = startOfDay(new Date()) + 86_400_000;
   const today = (data ?? []).filter(
-    (m) => m.status === 'scheduled' && new Date(m.startsAt).getTime() < tomorrow,
+    (m) =>
+      m.status === 'scheduled' &&
+      new Date(m.startsAt).getTime() < tomorrow &&
+      // Growth Starter meetings show only to the teammate handling them.
+      (m.calendar !== 'growth' || m.host?.id === me?.id),
   );
   if (!today.length) return null;
   return (
