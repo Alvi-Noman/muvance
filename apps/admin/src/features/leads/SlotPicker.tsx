@@ -47,7 +47,7 @@ export function SlotPicker({
   onChange: (iso: string) => void;
   durationMinutes?: number;
   blockBooked?: boolean;
-  /** Whose booked times to grey out: website calls (main) or Growth Starter meetings. */
+  /** Whose booked times to grey out: website calls (main), Growth Starter or 10k Website. */
   calendar?: MeetingCalendar;
 }) {
   // Read the clock once, when the picker opens.

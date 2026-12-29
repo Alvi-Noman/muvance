@@ -1,11 +1,18 @@
 import { ObjectId } from 'mongodb';
-import type { Availability, AvailabilitySettings, CreateBookingInput } from '@muvance/shared';
+import type {
+  Availability,
+  AvailabilitySettings,
+  CreateBookingInput,
+  MeetingCalendar,
+} from '@muvance/shared';
+import { isWebsiteLead } from '@muvance/shared';
 import { hostTimeZone } from '@/config/booking';
 import { collections, isDuplicateKeyError } from '@/db/client';
 import type { MeetingDoc } from '@/db/types';
 import { logger } from '@/lib/logger';
 import { devicesService } from '@/modules/devices/devices.service';
 import {
+  calendarFilter,
   changeStage,
   logActivity,
   newLead,
@@ -48,7 +55,7 @@ function candidateSlots(rules: AvailabilitySettings, blocked: Window[], now = ne
 }
 
 /** Splits candidate slots by whether they overlap a scheduled meeting (including ones you set). */
-async function slotsByStatus(rules: AvailabilitySettings) {
+async function slotsByStatus(rules: AvailabilitySettings, calendar: MeetingCalendar) {
   const candidates = candidateSlots(rules, await settingsService.blockedWindows());
   if (!candidates.length) return { slots: [], bookedSlots: [] };
   const windowStart = new Date(candidates[0]!);
@@ -57,8 +64,8 @@ async function slotsByStatus(rules: AvailabilitySettings) {
     .meetings()
     .find(
       {
-        // Growth Starter meetings have their own calendar: they don't take website times.
-        calendar: { $ne: 'growth' },
+        // Each calendar has its own booked times: they don't take each other's.
+        ...calendarFilter(calendar),
         status: 'scheduled',
         startsAt: { $lt: windowEnd },
         endsAt: { $gt: windowStart },
@@ -81,14 +88,14 @@ async function slotsByStatus(rules: AvailabilitySettings) {
  * Checks that a time from the website is still bookable (inside the booking hours and free),
  * and returns when that call would end.
  */
-export async function assertBookable(startsAt: Date) {
+export async function assertBookable(startsAt: Date, calendar: MeetingCalendar = 'main') {
   const rules = await settingsService.getAvailability();
   const endsAt = new Date(startsAt.getTime() + rules.durationMinutes * MINUTE);
   if (
     !candidateSlots(rules, await settingsService.blockedWindows()).includes(
       startsAt.toISOString(),
     ) ||
-    (await overlapsScheduledMeeting(startsAt, endsAt))
+    (await overlapsScheduledMeeting(startsAt, endsAt, undefined, calendar))
   ) {
     throw HttpError.conflict('Sorry, that time is no longer available. Please pick another.');
   }
@@ -96,12 +103,13 @@ export async function assertBookable(startsAt: Date) {
 }
 
 export const bookingsService = {
-  async getAvailability(): Promise<Availability> {
+  /** Every calendar shares the weekly hours and blocked times set in the admin. */
+  async getAvailability(calendar: MeetingCalendar = 'main'): Promise<Availability> {
     const rules = await settingsService.getAvailability();
     return {
       durationMinutes: rules.durationMinutes,
       hostTimeZone: hostTimeZone.name,
-      ...(await slotsByStatus(rules)),
+      ...(await slotsByStatus(rules, calendar)),
     };
   },
 
@@ -155,7 +163,11 @@ export const bookingsService = {
           $set: { ...details, ...(input.message && { message: input.message }), updatedAt: now },
         },
       );
-      if (existing.stage === 'lost' || existing.stage === 'disqualified') {
+      // A 10k Website lead who books a Muvance call joins the main leads too.
+      if (isWebsiteLead(existing)) {
+        await collections.leads().updateOne({ _id: leadId }, { $set: { source: 'website' } });
+        await changeStage(existing, 'discovery_booked', null);
+      } else if (existing.stage === 'lost' || existing.stage === 'disqualified') {
         await changeStage(existing, 'discovery_booked', null);
       }
     } else {

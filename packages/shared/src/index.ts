@@ -17,3 +17,4 @@ export * from './schemas/guideline';
 export * from './schemas/todo';
 export * from './schemas/academy';
 export * from './schemas/payments';
+export * from './schemas/webfolio';

@@ -54,6 +54,7 @@ import {
   type ProductDto,
   type SalesChannel,
   isWebsite,
+  isWebsiteLead,
   WEBSITE_ERROR,
 } from '@muvance/shared';
 import { Button } from '@/components/ui/Button';
@@ -107,6 +108,7 @@ import {
 } from './stage-badges';
 import { earlyStageSteps, establishedSteps, stageStyles } from './stages';
 import { fromNumber, toNumber, useSyncedForm } from './use-synced-form';
+import { ReferenceLink } from '@/features/website-leads/ReferenceLink';
 import { WebsiteVisitsCard } from '@/features/recordings/WebsiteVisitsCard';
 
 type LoseState = LostReason | 'pick' | null;
@@ -121,6 +123,7 @@ const isEstablished = (lead: LeadDto) =>
 
 /** The meeting you'd most likely schedule next at each stage. */
 function nextMeetingType(lead: LeadDto): MeetingType {
+  if (isWebsiteLead(lead)) return 'webfolio';
   if (lead.stage === 'discovery_booked' || lead.stage === 'disqualified') return 'discovery';
   if (lead.stage === 'guideline_offered') return 'intake';
   if (lead.stage === 'intake_booked' || lead.stage === 'guideline_prep') return 'presentation';
@@ -161,6 +164,8 @@ export function LeadDetailPage() {
 
   const { lead, meetings, activities, followUps } = data;
   const early = isEarlyStage(lead);
+  // A 10k Website lead only needs the call, the payment and the notes.
+  const websiteOnly = isWebsiteLead(lead);
   return (
     <>
       <LeadHeader
@@ -192,11 +197,11 @@ export function LeadDetailPage() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
           {early && <GuidelineCard lead={lead} onRecordPayment={() => setRecordingPayment(true)} />}
-          {!early && isEstablished(lead) && lead.stage !== 'discovery_done' && (
+          {!early && !websiteOnly && isEstablished(lead) && lead.stage !== 'discovery_done' && (
             <TrialCard lead={lead} />
           )}
-          <DiscoveryCard lead={lead} />
-          {!early && <OfferCard lead={lead} />}
+          {!websiteOnly && <DiscoveryCard lead={lead} />}
+          {!early && !websiteOnly && <OfferCard lead={lead} />}
           <Can permission="leads:write">
             <ActivityComposer leadId={lead.id} onLogCall={() => setLoggingCall({})} />
           </Can>
@@ -276,7 +281,7 @@ export function LeadDetailPage() {
 
 /** The stage picker, grouped by track. */
 const stageGroups: { label: string; stages: LeadStage[] }[] = [
-  { label: 'Start', stages: ['discovery_booked', 'disqualified'] },
+  { label: 'Start', stages: ['discovery_booked', 'website_lead', 'disqualified'] },
   { label: leadTrackLabels.established, stages: [...establishedStages] },
   { label: leadTrackLabels.early_stage, stages: [...earlyStageStages] },
   { label: 'Closed', stages: ['lost'] },
@@ -360,9 +365,21 @@ function LeadHeader({
                 ? 'Booked on the website'
                 : lead.source === 'guideline'
                   ? 'Came from the guideline checkout'
-                  : 'Added manually'}{' '}
+                  : lead.source === 'webfolio'
+                    ? 'Booked on Webfolio'
+                    : 'Added manually'}{' '}
               · {formatRelative(lead.createdAt)}
             </span>
+            {lead.webfolio && (
+              <span className="inline-flex max-w-full items-center gap-1.5">
+                <span className="shrink-0 text-neutral-400">Reference website:</span>
+                {lead.webfolio.reference ? (
+                  <ReferenceLink reference={lead.webfolio.reference} />
+                ) : (
+                  'none given'
+                )}
+              </span>
+            )}
             {lead.assignee && (
               <span className="text-neutral-500">
                 Owner: <span className="font-medium text-neutral-800">{lead.assignee.name}</span>
@@ -576,6 +593,7 @@ function NextStep({
   const proposal = upcoming('proposal');
   const intake = upcoming('intake');
   const presentation = upcoming('presentation');
+  const websiteCall = upcoming('webfolio');
   const { guideline, trial } = lead;
   const paid = guideline.payment === 'paid';
 
@@ -641,6 +659,42 @@ function NextStep({
           </>
         );
       }
+      break;
+    case 'website_lead':
+      title = websiteCall
+        ? `10k Website call ${at(websiteCall)}`
+        : missed('webfolio')
+          ? 'They missed the website call'
+          : 'Do they want the website?';
+      body = websiteCall
+        ? 'Talk about their business and the website they like, then record their answer.'
+        : 'Record their answer, or schedule another call.';
+      actions = (
+        <>
+          <Button
+            className="bg-emerald-600 hover:bg-emerald-500"
+            onClick={() => {
+              finish(websiteCall);
+              move('won', 'Website sold! They’re now a client');
+            }}
+          >
+            They said yes
+          </Button>
+          {websiteCall ? (
+            <Button variant="secondary" onClick={() => onMissed(websiteCall)}>
+              Didn&apos;t happen
+            </Button>
+          ) : (
+            <Button variant="secondary" onClick={() => onSchedule('webfolio')}>
+              <CalendarPlus className="size-4" aria-hidden />
+              Schedule a call
+            </Button>
+          )}
+          <Button variant="ghost" onClick={() => onLose('not_interested')}>
+            Not interested
+          </Button>
+        </>
+      );
       break;
     case 'disqualified':
       title = 'Call them back: established business or new business?';
@@ -804,11 +858,13 @@ function NextStep({
       title = (
         <span className="inline-flex items-center gap-2">
           <PartyPopper className="size-5 text-emerald-600" aria-hidden />
-          Onboarded {lead.decidedAt ? `on ${formatDate(lead.decidedAt)}` : 'recently'}
+          {isWebsiteLead(lead) ? 'Website sold' : 'Onboarded'}{' '}
+          {lead.decidedAt ? `on ${formatDate(lead.decidedAt)}` : 'recently'}
         </span>
       );
-      body =
-        lead.offer.salesTarget != null || lead.offer.commissionPercent != null
+      body = isWebsiteLead(lead)
+        ? 'Their 10k website is ours to build.'
+        : lead.offer.salesTarget != null || lead.offer.commissionPercent != null
           ? `Sales target ${lead.offer.salesTarget != null ? `${formatMoney(lead.offer.salesTarget)}/month` : 'not set'} · ${lead.offer.commissionPercent ?? '–'}% of sales.`
           : 'Add the agreed sales target and percentage in the Offer section.';
       break;
@@ -943,7 +999,12 @@ function NextStep({
         </>
       );
       actions = (
-        <Button variant="ghost" onClick={() => move('discovery_booked', 'Lead re-opened')}>
+        <Button
+          variant="ghost"
+          onClick={() =>
+            move(isWebsiteLead(lead) ? 'website_lead' : 'discovery_booked', 'Lead re-opened')
+          }
+        >
           Re-open lead
         </Button>
       );
@@ -962,7 +1023,7 @@ function NextStep({
         lead.stage === 'lost' && 'bg-neutral-50',
       )}
     >
-      {lead.stage !== 'lost' && (
+      {lead.stage !== 'lost' && !isWebsiteLead(lead) && (
         <ol className="flex border-b border-black/[0.06]" aria-label="Progress">
           {steps.map((step, i) => (
             <li

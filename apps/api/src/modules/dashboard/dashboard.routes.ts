@@ -13,7 +13,12 @@ import { hostTimeZone } from '@/config/booking';
 import { validateQuery } from '@/middlewares/validate';
 import { collections } from '@/db/client';
 import { requirePermission } from '@/middlewares/auth';
-import { toActivityDtos, toMeetingDtos } from '@/modules/leads/leads.helpers';
+import {
+  calendarFilter,
+  notWebsiteLead,
+  toActivityDtos,
+  toMeetingDtos,
+} from '@/modules/leads/leads.helpers';
 
 /** Mounted behind `requireAuth`. */
 export const dashboardRouter = Router();
@@ -46,27 +51,29 @@ dashboardRouter.get('/', requirePermission('leads:read'), async (_req, res) => {
     followUpsDue,
     noNextStep,
   ] = await Promise.all([
-    leads.countDocuments(),
-    leads.countDocuments({ createdAt: { $gte: weekAgo } }),
+    // 10k Website leads have their own page and aren't counted with the main leads.
+    leads.countDocuments(notWebsiteLead),
+    leads.countDocuments({ ...notWebsiteLead, createdAt: { $gte: weekAgo } }),
     leads
       .aggregate<{ _id: LeadStage; count: number }>([
+        { $match: { $or: [notWebsiteLead, { stage: 'website_lead' }] } },
         { $group: { _id: '$stage', count: { $sum: 1 } } },
       ])
       .toArray(),
     leads
       .aggregate<{ _id: LostReason; count: number }>([
-        { $match: { stage: 'lost' } },
+        { $match: { ...notWebsiteLead, stage: 'lost' } },
         { $group: { _id: '$lostReason', count: { $sum: 1 } } },
       ])
       .toArray(),
-    // Website calls only: Growth Starter meetings are on their own calendar.
+    // Main calls only: Growth Starter and 10k Website calls are on their own calendars.
     meetings.countDocuments({
-      calendar: { $ne: 'growth' },
+      ...calendarFilter('main'),
       status: 'scheduled',
       endsAt: { $gte: now },
     }),
     meetings
-      .find({ calendar: { $ne: 'growth' }, status: 'scheduled', endsAt: { $gte: now } })
+      .find({ ...calendarFilter('main'), status: 'scheduled', endsAt: { $gte: now } })
       .sort({ startsAt: 1 })
       .limit(6)
       .toArray(),
@@ -93,6 +100,7 @@ dashboardRouter.get('/', requirePermission('leads:read'), async (_req, res) => {
     }),
     collections.followUps().countDocuments({ status: 'open', dueAt: { $lte: now } }),
     leads.countDocuments({
+      ...notWebsiteLead,
       stage: { $in: [...openStages] },
       nextMeetingAt: null,
       nextFollowUpAt: null,

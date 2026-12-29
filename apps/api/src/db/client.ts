@@ -485,7 +485,7 @@ async function ensureIndexes(database: Db) {
     database.collection('leads').createIndex({ followUpAt: 1 }),
     // Only one *scheduled* call per time slot on each calendar: this is what makes
     // double-booking impossible. Website calls have no calendar field (null); Growth Starter
-    // meetings have 'growth'.
+    // meetings have 'growth', and calls booked on Webfolio 'webfolio'.
     database.collection('meetings').createIndex(
       { calendar: 1, startsAt: 1 },
       {

@@ -161,7 +161,7 @@
 	}
 }
 
-# Muvance Webfolio: concept websites for clients to pick from. Plain files, no API. It previews its
+# Muvance Webfolio: concept websites for clients to pick from, and booking a call. It previews its
 # own pages in a frame, so framing is allowed from this domain only. File names aren't
 # fingerprinted, so pictures and fonts are cached for a day, not forever.
 {$WEBFOLIO_ADDRESS} {
@@ -176,7 +176,10 @@
 	}
 	@static path *.webp *.woff2
 	header @static >Cache-Control "public, max-age=86400"
-	reverse_proxy webfolio:80
+	import api
+	handle {
+		reverse_proxy webfolio:80
+	}
 }
 
 # Muvance Script Studio: hook testing and video scripts (its own app and API). Generations stream

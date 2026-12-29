@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CalendarDays, Phone } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
-import type { MeetingCalendar, MeetingDto } from '@muvance/shared';
+import { meetingCalendars, type MeetingCalendar, type MeetingDto } from '@muvance/shared';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
@@ -26,13 +26,28 @@ function byDay(meetings: MeetingDto[]) {
 const calendarLabels: Record<MeetingCalendar, string> = {
   main: 'Website calls',
   growth: 'Growth Starter',
+  webfolio: '10k Website',
+};
+
+const descriptions: Record<MeetingCalendar, string> = {
+  main: 'Discovery calls (booked on the website) and the meetings that follow them.',
+  growth:
+    'Growth Starter meetings booked from Under 4 lac. Their own calendar: they never take a website booking time.',
+  webfolio:
+    'Calls about a 10k website, booked on webfolio.muvance.com. Their own calendar: they never take a Muvance booking time.',
+};
+
+const emptyHints: Record<MeetingCalendar, string> = {
+  main: 'New bookings from the website will show up here.',
+  growth: 'Meetings booked from Under 4 lac show up here.',
+  webfolio: 'Calls booked on webfolio.muvance.com show up here.',
 };
 
 export function MeetingsPage() {
   const from = useFromHere('Meetings');
   const [params, setParams] = useSearchParams();
-  // Two separate calendars, handled by different people: never shown mixed.
-  const calendar: MeetingCalendar = params.get('calendar') === 'growth' ? 'growth' : 'main';
+  // Separate calendars, for different services: never shown mixed.
+  const calendar = meetingCalendars.find((c) => c === params.get('calendar')) ?? 'main';
   const [range, setRange] = useState<'upcoming' | 'past'>('upcoming');
   const { data, isPending } = useMeetings(range, calendar);
   const canWrite = useCan('leads:write');
@@ -43,11 +58,7 @@ export function MeetingsPage() {
     <>
       <PageHeader
         title="Meetings"
-        description={
-          calendar === 'growth'
-            ? 'Growth Starter meetings booked from Under 4 lac. Their own calendar: they never take a website booking time.'
-            : 'Discovery calls (booked on the website) and the meetings that follow them.'
-        }
+        description={descriptions[calendar]}
         actions={
           <div className="flex flex-wrap gap-2">
             <div
@@ -55,7 +66,7 @@ export function MeetingsPage() {
               role="tablist"
               aria-label="Calendar"
             >
-              {(['main', 'growth'] as const).map((c) => (
+              {meetingCalendars.map((c) => (
                 <button
                   key={c}
                   type="button"
@@ -103,13 +114,7 @@ export function MeetingsPage() {
           <EmptyState
             icon={<CalendarDays className="size-5" />}
             title={range === 'upcoming' ? 'No upcoming calls' : 'No past calls yet'}
-            description={
-              range !== 'upcoming'
-                ? undefined
-                : calendar === 'growth'
-                  ? 'Meetings booked from Under 4 lac show up here.'
-                  : 'New bookings from the website will show up here.'
-            }
+            description={range === 'upcoming' ? emptyHints[calendar] : undefined}
           />
         </Card>
       ) : (

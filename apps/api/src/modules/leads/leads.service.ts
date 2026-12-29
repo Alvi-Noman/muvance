@@ -38,6 +38,7 @@ import {
   changeStage,
   logActivity,
   newLead,
+  notWebsiteLead,
   overlapsScheduledMeeting,
   phoneKey,
   refreshNextMeeting,
@@ -79,6 +80,11 @@ function buildFilter(query: Omit<ListQuery, 'page' | 'pageSize' | 'sort'>, actor
     filter.nextFollowUpAt = null;
   } else if (query.nextStep === 'due') {
     filter.nextFollowUpAt = { $lte: new Date() };
+  }
+  if (query.list === 'webfolio') filter.webfolio = { $exists: true };
+  // 10k Website leads have their own page. Searching, reminders and their own stage still find them.
+  else if (!query.q && query.nextStep !== 'due' && query.stage !== 'website_lead') {
+    Object.assign(filter, notWebsiteLead);
   }
   if (query.track) filter.track = query.track;
   if (query.tag) filter.tags = query.tag;
@@ -166,7 +172,12 @@ export const leadsService = {
       collections
         .leads()
         .find(filter)
-        .sort(sorts[query.sort])
+        .sort(
+          // On the 10k Website list, newest means their latest booking there.
+          query.list === 'webfolio' && query.sort === '-createdAt'
+            ? { 'webfolio.bookedAt': -1 }
+            : sorts[query.sort],
+        )
         .skip((query.page - 1) * query.pageSize)
         .limit(query.pageSize)
         .toArray(),
@@ -415,8 +426,8 @@ export const leadsService = {
     if (startsAt.getTime() < Date.now() - 5 * 60_000) {
       throw HttpError.badRequest('Pick a time in the future.');
     }
-    const growth = input.type === 'growth';
-    if (await overlapsScheduledMeeting(startsAt, endsAt, undefined, calendarOf(input.type))) {
+    const calendar = calendarOf(input.type);
+    if (await overlapsScheduledMeeting(startsAt, endsAt, undefined, calendar)) {
       throw HttpError.conflict('You already have a meeting at that time.');
     }
 
@@ -431,7 +442,8 @@ export const leadsService = {
       timeZone: hostTimeZone.name,
       notes: input.notes ?? '',
       fromRequalify: lead.stage === 'disqualified',
-      ...(growth && { calendar: 'growth' as const, hostId: actor._id }),
+      ...(calendar !== 'main' && { calendar }),
+      ...(input.type === 'growth' && { hostId: actor._id }),
       createdAt: now,
       updatedAt: now,
     };
@@ -473,6 +485,7 @@ export const leadsService = {
         'lost',
       ],
       growth: ['discovery_booked', 'disqualified', 'lost'],
+      webfolio: ['disqualified', 'lost'],
     };
     const stageFor: Record<typeof input.type, LeadStage> = {
       discovery: 'discovery_booked',
@@ -480,6 +493,7 @@ export const leadsService = {
       intake: 'intake_booked',
       presentation: 'presentation_booked',
       growth: 'growth_starter',
+      webfolio: 'website_lead',
     };
     if (movesFrom[input.type].includes(lead.stage)) {
       const moved = await changeStage(lead, stageFor[input.type], actor._id);
@@ -606,6 +620,7 @@ export const leadsService = {
       'Next meeting',
       'Created',
       'Booking note',
+      'Reference website',
     ];
     const rows = leads.map((l) => [
       l.name,
@@ -637,6 +652,7 @@ export const leadsService = {
       l.nextMeetingAt ?? '',
       l.createdAt,
       l.message,
+      l.webfolio?.reference ?? '',
     ]);
     return [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
   },

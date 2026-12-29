@@ -152,6 +152,8 @@ export const leadStages = [
   'guideline_delivered',
   // Under 4 lac: the Growth Starter plan, handled apart from both tracks.
   'growth_starter',
+  // Webfolio: the 10k website service, handled apart from both tracks.
+  'website_lead',
   'lost',
 ] as const;
 export type LeadStage = (typeof leadStages)[number];
@@ -171,6 +173,7 @@ export const leadStageLabels: Record<LeadStage, string> = {
   presentation_booked: 'Presentation',
   guideline_delivered: 'Guideline delivered',
   growth_starter: 'Growth Starter',
+  website_lead: '10k Website',
   lost: 'Lost',
 };
 
@@ -205,10 +208,19 @@ export function trackOfStage(stage: LeadStage): LeadTrack | null {
   return null;
 }
 
+/**
+ * On the 10k Website list only, not among the main leads: they came from Webfolio and never
+ * moved onto one of the two tracks.
+ */
+export const isWebsiteLead = (lead: { stage: LeadStage; source: string }) =>
+  lead.stage === 'website_lead' ||
+  (lead.source === 'webfolio' && ['won', 'lost'].includes(lead.stage));
+
 /** Stages still in progress (not decided yet). Disqualified still needs a call back. */
 export const openStages: readonly LeadStage[] = [
   'discovery_booked',
   'growth_starter',
+  'website_lead',
   'disqualified',
   'discovery_done',
   'ad_access',
@@ -331,8 +343,16 @@ export type FollowUpStatus = (typeof followUpStatuses)[number];
 /**
  * growth: a Growth Starter meeting from Under 4 lac. It has its own calendar (it never blocks a
  * website booking, or the other way round) and a host, the teammate who handles it.
+ * webfolio: a call about a 10k website, booked on webfolio.muvance.com. Its own calendar too.
  */
-export const meetingTypes = ['discovery', 'proposal', 'intake', 'presentation', 'growth'] as const;
+export const meetingTypes = [
+  'discovery',
+  'proposal',
+  'intake',
+  'presentation',
+  'growth',
+  'webfolio',
+] as const;
 export type MeetingType = (typeof meetingTypes)[number];
 
 export const meetingTypeLabels: Record<MeetingType, string> = {
@@ -341,6 +361,7 @@ export const meetingTypeLabels: Record<MeetingType, string> = {
   intake: 'Intake meeting',
   presentation: 'Guideline presentation',
   growth: 'Growth Starter meeting',
+  webfolio: '10k Website call',
 };
 
 /** Short names for badges and cards. */
@@ -350,13 +371,17 @@ export const meetingTypeShortLabels: Record<MeetingType, string> = {
   intake: 'Intake',
   presentation: 'Presentation',
   growth: 'Growth Starter',
+  webfolio: '10k Website',
 };
 
-/** main: website calls and the meetings that follow them. growth: Growth Starter meetings. */
-export const meetingCalendars = ['main', 'growth'] as const;
+/**
+ * main: website calls and the meetings that follow them. growth: Growth Starter meetings.
+ * webfolio: calls about a 10k website.
+ */
+export const meetingCalendars = ['main', 'growth', 'webfolio'] as const;
 export type MeetingCalendar = (typeof meetingCalendars)[number];
 export const calendarOf = (type: MeetingType): MeetingCalendar =>
-  type === 'growth' ? 'growth' : 'main';
+  type === 'growth' || type === 'webfolio' ? type : 'main';
 
 /* ------------------------------------------------------------------ */
 /* Growth Guideline (early-stage businesses)                           */
@@ -695,6 +720,8 @@ export const leadListQuerySchema = z.object({
    * have their own tab).
    */
   excludeLost: z.enum(['true']).optional(),
+  /** webfolio: only people who booked a call on webfolio.muvance.com (10k Website leads). */
+  list: z.enum(['webfolio']).optional(),
   /** Only leads on this track. */
   track: z.enum(leadTracks).optional(),
   /** due: a follow-up is due now. none: open leads with no meeting and no follow-up planned. */
@@ -971,7 +998,9 @@ export interface LeadDto {
   lostNote: string;
   tags: string[];
   assignee: UserRefDto | null;
-  source: 'website' | 'manual' | 'guideline';
+  source: 'website' | 'manual' | 'guideline' | 'webfolio';
+  /** Set when they booked a call on webfolio.muvance.com. */
+  webfolio: { reference: string; bookedAt: string } | null;
   discovery: DiscoveryDto;
   offer: OfferDto;
   trial: TrialDto;

@@ -102,7 +102,7 @@ export const settingsService = {
       .meetings()
       .find(
         {
-          // Blocked times are for website bookings; Growth Starter meetings have their own calendar.
+          // Blocked times are for website and Webfolio bookings; not for Growth Starter meetings.
           calendar: { $ne: 'growth' },
           status: 'scheduled',
           startsAt: { $lt: new Date(windows.at(-1)!.end) },

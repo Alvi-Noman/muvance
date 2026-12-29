@@ -70,6 +70,13 @@ export const router = createBrowserRouter([
           })),
       },
       {
+        path: 'website-leads',
+        lazy: () =>
+          import('@/features/website-leads/WebsiteLeadsPage').then((m) => ({
+            Component: m.WebsiteLeadsPage,
+          })),
+      },
+      {
         path: 'unfinished',
         lazy: () =>
           import('@/features/unfinished/UnfinishedBookingsPage').then((m) => ({

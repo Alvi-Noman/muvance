@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { meetingTypeLabels, type MeetingType } from '@muvance/shared';
+import { calendarOf, meetingTypeLabels, type MeetingType } from '@muvance/shared';
 import { Button } from '@/components/ui/Button';
 import { RotateCcw } from 'lucide-react';
 import { Field, Select, Textarea } from '@/components/ui/Field';
@@ -20,6 +20,15 @@ type ScheduleMeetingModalProps = {
   /** The lead is in To requalify: shows where the booking comes from (the meeting is marked). */
   fromRequalify?: boolean;
 };
+
+/** The 10k Website call is offered only for leads from Webfolio. */
+const meetingChoices = (defaultType: MeetingType): MeetingType[] => [
+  ...(defaultType === 'webfolio' ? (['webfolio'] as const) : []),
+  'discovery',
+  'proposal',
+  'intake',
+  'presentation',
+];
 
 /** You pick the time yourself, 9 AM to 11 PM (not limited to the website's booking hours). */
 export function ScheduleMeetingModal({
@@ -92,12 +101,16 @@ function ScheduleForm({
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-neutral-800">Meeting</legend>
         <div className="grid grid-cols-2 gap-2">
-          {(['discovery', 'proposal', 'intake', 'presentation'] as const).map((t) => (
+          {meetingChoices(defaultType).map((t) => (
             <button
               key={t}
               type="button"
               aria-pressed={type === t}
-              onClick={() => setType(t)}
+              onClick={() => {
+                // Another calendar has other free times.
+                if (calendarOf(t) !== calendarOf(type)) setStartsAt(null);
+                setType(t);
+              }}
               className={cn(
                 'rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors',
                 type === t
@@ -123,7 +136,12 @@ function ScheduleForm({
       </Field>
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-neutral-800">Day and time</legend>
-        <SlotPicker value={startsAt} onChange={setStartsAt} durationMinutes={duration} />
+        <SlotPicker
+          value={startsAt}
+          onChange={setStartsAt}
+          durationMinutes={duration}
+          calendar={calendarOf(type)}
+        />
       </fieldset>
       <Field label="Notes" hint="Optional: what you learned on the call back, what to cover.">
         {(p) => (

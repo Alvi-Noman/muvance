@@ -123,6 +123,20 @@ export const devicesService = {
     });
   },
 
+  /** Someone booked a call about a 10k website on Webfolio. Never throws. */
+  async notifyWebsiteLead(lead: {
+    id: string;
+    name: string;
+    businessName: string;
+    startsAt: Date;
+  }): Promise<void> {
+    await notifyLeadTeam({
+      leadId: lead.id,
+      title: 'New 10k Website lead',
+      body: `${lead.name} · ${lead.businessName} · ${callTime.format(lead.startsAt)}`,
+    });
+  },
+
   /** Someone under 4 lac pressed "I want the service" on the Growth Starter offer. Never throws. */
   async notifyGrowthLead(entry: {
     id: string;

@@ -1,7 +1,8 @@
-import { ObjectId } from 'mongodb';
+import { ObjectId, type Filter } from 'mongodb';
 import {
   GUIDELINE_PRICE,
   establishedStages,
+  isWebsiteLead,
   leadStageLabels,
   lostReasonLabels,
   trackOfStage,
@@ -140,13 +141,17 @@ export async function changeStage(
     set.lostNote = '';
     set.decidedAt = to === 'won' || to === 'guideline_delivered' ? now : null;
   }
-  // Moving into a track's stage puts the lead on that track.
-  const track = trackOfStage(to);
+  // Moving into a track's stage puts the lead on that track. A sold website isn't on one, and
+  // doesn't count in the discovery and offer rates.
+  const websiteSold = to === 'won' && isWebsiteLead(lead);
+  const track = websiteSold ? null : trackOfStage(to);
   if (track) set.track = track;
   if (to === 'disqualified') set.disqualifiedAt = now;
   if (to === 'guideline_delivered') set['guideline.deliveredAt'] = now;
-  if (establishedStages.includes(to) && !lead.discoveryDoneAt) set.discoveryDoneAt = now;
-  if ((to === 'proposal_booked' || to === 'won') && !lead.proposalAt) set.proposalAt = now;
+  if (!websiteSold) {
+    if (establishedStages.includes(to) && !lead.discoveryDoneAt) set.discoveryDoneAt = now;
+    if ((to === 'proposal_booked' || to === 'won') && !lead.proposalAt) set.proposalAt = now;
+  }
 
   const updated = await collections
     .leads()
@@ -158,7 +163,9 @@ export async function changeStage(
     to === 'lost'
       ? `Marked as lost: ${lostReasonLabels[extra.lostReason!]}${extra.lostNote ? ` (“${extra.lostNote}”)` : ''}`
       : to === 'won'
-        ? 'Onboarded! They said yes to the offer'
+        ? websiteSold
+          ? 'Website sold! They said yes'
+          : 'Onboarded! They said yes to the offer'
         : to === 'disqualified'
           ? `Moved to requalify, to be called back${note}`
           : `Moved from ${leadStageLabels[lead.stage]} to ${leadStageLabels[to]}${note}`;
@@ -249,12 +256,18 @@ export function toLeadDto(lead: LeadDoc, users: Map<string, UserRefDto>): LeadDt
     monthlySales: lead.monthlySales,
     message: lead.message,
     stage: lead.stage,
-    track: lead.track ?? trackOfStage(lead.stage),
+    track: lead.track ?? (isWebsiteLead(lead) ? null : trackOfStage(lead.stage)),
     lostReason: lead.lostReason ?? null,
     lostNote: lead.lostNote ?? '',
     tags: lead.tags,
     assignee: lead.assigneeId ? (users.get(lead.assigneeId.toHexString()) ?? null) : null,
     source: lead.source,
+    webfolio: lead.webfolio
+      ? {
+          reference: lead.webfolio.reference,
+          bookedAt: lead.webfolio.bookedAt.toISOString(),
+        }
+      : null,
     discovery: { ...emptyDiscovery, ...lead.discovery },
     offer: { salesTarget: null, commissionPercent: null, notes: '', ...lead.offer },
     trial: toTrialDto(lead),
@@ -371,11 +384,14 @@ export async function refreshNextMeeting(leadId: ObjectId) {
     );
 }
 
-/** Only this calendar's meetings: website calls and Growth Starter meetings never clash. */
+/** Only this calendar's meetings: the calendars never clash. Main meetings have no field. */
 export const calendarFilter = (calendar: MeetingCalendar) =>
-  calendar === 'growth'
-    ? { calendar: 'growth' as const }
-    : { calendar: { $ne: 'growth' as const } };
+  calendar === 'main' ? { calendar: { $exists: false } } : { calendar };
+
+/** Leaves out leads that are only on the 10k Website list (isWebsiteLead, as a query). */
+export const notWebsiteLead: Filter<LeadDoc> = {
+  $nor: [{ stage: 'website_lead' }, { source: 'webfolio', stage: { $in: ['won', 'lost'] } }],
+};
 
 /** True if [start, end) overlaps a scheduled meeting on that calendar (optionally ignoring one). */
 export async function overlapsScheduledMeeting(

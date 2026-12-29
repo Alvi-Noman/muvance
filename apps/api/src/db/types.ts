@@ -23,6 +23,7 @@ import type {
   LeadTrack,
   PaymentMethod,
   LostReason,
+  MeetingCalendar,
   MeetingStatus,
   MeetingType,
   MonitoringSettings,
@@ -141,7 +142,9 @@ export interface LeadDoc {
   lostNote: string;
   tags: string[];
   assigneeId: ObjectId | null;
-  source: 'website' | 'manual' | 'guideline';
+  source: 'website' | 'manual' | 'guideline' | 'webfolio';
+  /** Set when they booked a call on webfolio.muvance.com: the site they like, and when. */
+  webfolio?: { reference: string; bookedAt: Date };
   /** Filled in during the discovery call (fields are added as they're known). */
   discovery: Partial<DiscoveryDto>;
   /** Decided by the team before the proposal meeting. */
@@ -205,8 +208,8 @@ export interface MeetingDoc {
   notes?: string;
   /** Booked for a lead in To requalify. */
   fromRequalify?: boolean;
-  /** Set only on Growth Starter meetings, which have a calendar of their own. */
-  calendar?: 'growth';
+  /** Set only on Growth Starter and 10k Website meetings, which have calendars of their own. */
+  calendar?: Exclude<MeetingCalendar, 'main'>;
   /** Growth Starter meetings: the teammate handling it (who booked it). */
   hostId?: ObjectId | null;
   createdAt: Date;

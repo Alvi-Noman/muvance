@@ -18,6 +18,7 @@ export const stageStyles: Record<LeadStage, { badge: string; dot: string; bar: s
     dot: 'bg-yellow-500',
     bar: 'bg-yellow-400',
   },
+  website_lead: { badge: 'bg-blue-50 text-blue-700', dot: 'bg-blue-500', bar: 'bg-blue-400' },
   disqualified: { badge: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500', bar: 'bg-rose-400' },
   discovery_done: {
     badge: 'bg-violet-50 text-violet-700',
@@ -80,6 +81,7 @@ export const meetingTypeStyles: Record<MeetingType, string> = {
   intake: 'bg-teal-50 text-teal-700',
   presentation: 'bg-pink-50 text-pink-700',
   growth: 'bg-yellow-100 text-yellow-900',
+  webfolio: 'bg-blue-50 text-blue-700',
 };
 
 export const trackStyles: Record<LeadTrack, string> = {

@@ -61,7 +61,7 @@ export function useDashboard() {
   });
 }
 
-/** calendar: website calls (main) or Growth Starter meetings; leave out for both. */
+/** calendar: website calls (main), Growth Starter or 10k Website; leave out for all. */
 export function useMeetings(range: 'upcoming' | 'past', calendar?: MeetingCalendar) {
   return useQuery({
     queryKey: [...keys.meetings, range, calendar ?? 'both'],
