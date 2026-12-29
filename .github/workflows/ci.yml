@@ -85,6 +85,9 @@ jobs:
           - image: pay
             file: docker/spa.Dockerfile
             app: pay
+          - image: webfolio
+            file: docker/spa.Dockerfile
+            app: webfolio
           - image: scripts
             file: apps/scripts/Dockerfile
             app: ''

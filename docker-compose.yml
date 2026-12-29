@@ -115,6 +115,14 @@ services:
         APP: pay
     restart: unless-stopped
 
+  webfolio:
+    build:
+      context: .
+      dockerfile: docker/spa.Dockerfile
+      args:
+        APP: webfolio
+    restart: unless-stopped
+
   # Media server for meetings. Also used by `npm run dev` (the API's defaults match these keys).
   livekit:
     image: livekit/livekit-server:v1.13.11
@@ -153,6 +161,7 @@ services:
       TODO_ADDRESS: http://localhost:8187
       ACADEMY_ADDRESS: http://localhost:8188
       PAY_ADDRESS: http://localhost:8189
+      WEBFOLIO_ADDRESS: http://localhost:8190
       SITE_URL: http://localhost:8180
     ports:
       - '8180:8180'

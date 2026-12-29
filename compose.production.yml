@@ -26,6 +26,7 @@ services:
       TODO_ADDRESS: todo.${SITE_DOMAIN}
       ACADEMY_ADDRESS: academy.${SITE_DOMAIN}
       PAY_ADDRESS: pay.${SITE_DOMAIN}
+      WEBFOLIO_ADDRESS: webfolio.${SITE_DOMAIN}
       SITE_URL: https://${SITE_DOMAIN}
     ports:
       - '80:80'
@@ -58,6 +59,8 @@ services:
       academy:
         condition: service_healthy
       pay:
+        condition: service_healthy
+      webfolio:
         condition: service_healthy
     restart: unless-stopped
     logging: *logging
@@ -161,6 +164,12 @@ services:
   # Muvance Pay (pay.<site domain>): clients pay Muvance. Talks only to the API.
   pay:
     image: ${IMAGE_PREFIX}/muvance-pay:${IMAGE_TAG:-prod}
+    restart: unless-stopped
+    logging: *logging
+
+  # Muvance Webfolio (webfolio.<site domain>): concept websites for clients to pick from. Plain files.
+  webfolio:
+    image: ${IMAGE_PREFIX}/muvance-webfolio:${IMAGE_TAG:-prod}
     restart: unless-stopped
     logging: *logging
 

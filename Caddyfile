@@ -161,6 +161,24 @@
 	}
 }
 
+# Muvance Webfolio: concept websites for clients to pick from. Plain files, no API. It previews its
+# own pages in a frame, so framing is allowed from this domain only. File names aren't
+# fingerprinted, so pictures and fonts are cached for a day, not forever.
+{$WEBFOLIO_ADDRESS} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	@static path *.webp *.woff2
+	header @static >Cache-Control "public, max-age=86400"
+	reverse_proxy webfolio:80
+}
+
 # Muvance Script Studio: hook testing and video scripts (its own app and API). Generations stream
 # line by line, so responses are passed through as they arrive and only the rest is compressed.
 {$SCRIPTS_ADDRESS} {
