@@ -3,7 +3,7 @@ import { Download, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
-import { Field, Input, Textarea } from '@/components/ui/Field';
+import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { PageHeader } from '@/components/ui/misc';
 import { DocumentPreview } from './DocumentPreview';
 import { printHtml } from './print';
@@ -12,10 +12,11 @@ import {
   billingPeriod,
   formatAmount,
   invoiceFileName,
-  invoiceTotal,
+  invoiceTotals,
   lineTotal,
   renderInvoice,
   toIsoDate,
+  type DiscountType,
   type InvoiceData,
   type InvoiceItem,
 } from './templates';
@@ -52,6 +53,8 @@ function newInvoice(): InvoiceData {
     clientEmail: '',
     clientAddress: '',
     items: [newItem(today)],
+    discountType: 'percent',
+    discount: '',
     invoiceDate: today,
     dueDate: addDays(today, 7),
   };
@@ -63,7 +66,7 @@ export function InvoicePage() {
   const [printing, setPrinting] = useState(false);
 
   const html = useMemo(() => renderInvoice(invoice), [invoice]);
-  const total = invoiceTotal(invoice.items);
+  const { subtotal, discount, total, tooBig } = invoiceTotals(invoice);
 
   const setItem = (index: number, patch: Partial<InvoiceItem>) =>
     update(
@@ -96,12 +99,16 @@ export function InvoicePage() {
     !invoice.invoiceNo.trim() && 'an invoice number',
     !invoice.clientCompany.trim() && 'the client company',
     !invoice.items.some((item) => item.name.trim()) && 'at least one item',
-    total <= 0 && 'a price',
+    subtotal <= 0 && 'a price',
   ].filter(Boolean);
 
   const download = async () => {
     if (problems.length) {
       toast.error(`Add ${problems.join(', ')} first.`);
+      return;
+    }
+    if (tooBig) {
+      toast.error('The discount is more than the subtotal.');
       return;
     }
     setPrinting(true);
@@ -348,6 +355,48 @@ export function InvoicePage() {
                 </div>
               ))}
             </div>
+            <div className="grid gap-3 border-t border-hud/15 p-5 sm:grid-cols-6">
+              <Field label="Discount type" className="sm:col-span-3">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={invoice.discountType}
+                    onChange={(e) => update('discountType', e.target.value as DiscountType)}
+                  >
+                    <option value="percent">Percentage (%)</option>
+                    <option value="amount">Fixed amount (BDT)</option>
+                  </Select>
+                )}
+              </Field>
+              <Field
+                label={invoice.discountType === 'percent' ? 'Discount (%)' : 'Discount (BDT)'}
+                hint="Leave blank for no discount."
+                error={tooBig ? 'This is more than the subtotal.' : undefined}
+                className="sm:col-span-3"
+              >
+                {(p) => (
+                  <Input
+                    {...p}
+                    inputMode="decimal"
+                    placeholder={invoice.discountType === 'percent' ? '10' : '1,000'}
+                    value={invoice.discount}
+                    onChange={(e) => update('discount', e.target.value.replace(/[^\d.,]/g, ''))}
+                  />
+                )}
+              </Field>
+            </div>
+            {discount > 0 && (
+              <div className="space-y-1.5 border-t border-hud/15 px-5 py-4 text-sm text-neutral-500">
+                <p className="flex justify-between">
+                  <span>Subtotal</span>
+                  <span className="tabular-nums">BDT {formatAmount(subtotal)}</span>
+                </p>
+                <p className="flex justify-between">
+                  <span>Discount</span>
+                  <span className="tabular-nums">− BDT {formatAmount(discount)}</span>
+                </p>
+              </div>
+            )}
             <div className="flex items-baseline justify-between border-t border-hud/15 px-5 py-4">
               <span className="hud-label text-hud">Total</span>
               <span className="text-xl font-semibold text-neutral-950 tabular-nums">

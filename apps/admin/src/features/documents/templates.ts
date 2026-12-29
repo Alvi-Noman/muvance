@@ -6,6 +6,8 @@
 
 export type InvoiceItem = { name: string; note: string; qty: string; unitPrice: string };
 
+export type DiscountType = 'percent' | 'amount';
+
 export type InvoiceData = {
   invoiceNo: string;
   clientCompany: string;
@@ -13,6 +15,8 @@ export type InvoiceData = {
   clientEmail: string;
   clientAddress: string; // one line per address line
   items: InvoiceItem[];
+  discountType: DiscountType;
+  discount: string; // percent or BDT, blank for none
   invoiceDate: string; // yyyy-mm-dd
   dueDate: string; // yyyy-mm-dd
 };
@@ -124,8 +128,15 @@ export const money0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 
 export const formatAmount = (n: number) => money2.format(n);
 
 export const lineTotal = (item: InvoiceItem) => toNumber(item.qty) * toNumber(item.unitPrice);
-export const invoiceTotal = (items: InvoiceItem[]) =>
-  items.reduce((sum, item) => sum + lineTotal(item), 0);
+
+/** Subtotal, discount and what's left to pay. The discount never goes past the subtotal. */
+export function invoiceTotals(d: Pick<InvoiceData, 'items' | 'discountType' | 'discount'>) {
+  const subtotal = d.items.reduce((sum, item) => sum + lineTotal(item), 0);
+  const value = Math.max(0, toNumber(d.discount));
+  const raw = d.discountType === 'percent' ? (subtotal * value) / 100 : value;
+  const discount = Math.min(Math.round(raw * 100) / 100, Math.max(0, subtotal));
+  return { subtotal, discount, total: subtotal - discount, tooBig: value > 0 && raw > subtotal };
+}
 
 export const LOGO_POLYGONS =
   '<polygon points="11.3,17.0 30.9,17.0 19.6,45.9 0.0,45.9"/><polygon points="39.5,17.0 59.1,17.0 47.8,45.9 28.2,45.9"/><polygon points="74.8,0.0 94.4,0.0 76.2,45.9 56.6,45.9"/>';
@@ -136,8 +147,8 @@ export const LOGO_POLYGONS =
 
 export function renderInvoice(d: InvoiceData) {
   const no = esc(d.invoiceNo);
-  const rows = d.items
-    .filter((item) => item.name.trim() || toNumber(item.unitPrice))
+  const items = d.items.filter((item) => item.name.trim() || toNumber(item.unitPrice));
+  const rows = items
     .map(
       (item) => `
         <tr>
@@ -148,6 +159,18 @@ export function renderInvoice(d: InvoiceData) {
         </tr>`,
     )
     .join('');
+  const { subtotal, discount, total } = invoiceTotals(d);
+  const discountLabel =
+    d.discountType === 'percent'
+      ? `Discount (${money0.format(toNumber(d.discount))}%)`
+      : 'Discount';
+  const discountRows = discount
+    ? `
+      <div class="sub"><span>Subtotal</span><span>BDT ${formatAmount(subtotal)}</span></div>
+      <div class="sub last"><span>${discountLabel}</span><span>&minus; BDT ${formatAmount(discount)}</span></div>`
+    : '';
+  // The page is one fixed A4 sheet, so longer invoices get tighter spacing to stay on it.
+  const compact = items.length + (discount ? 1 : 0) > 1;
   const address = lines(d.clientAddress).map(esc).join('<br>');
   const attn = d.clientContact.trim() ? `<br>Attn: ${esc(d.clientContact)}` : '';
   const email = d.clientEmail.trim() ? `<br>${esc(d.clientEmail)}` : '';
@@ -192,6 +215,13 @@ export function renderInvoice(d: InvoiceData) {
   .items .c{ text-align:center; } .items .r{ text-align:right; }
   .items td small{ display:block; color:var(--muted); font-size:9pt; margin-top:1px; }
   .total{ display:grid; grid-template-columns:39% 61%; align-items:center; padding-top:4mm; }
+  .compact{ padding-top:14mm; padding-bottom:10mm; }
+  .compact .sec{ margin-top:6.5mm; }
+  .compact .body{ padding-top:3mm; }
+  .compact .items td{ padding:2.5mm 0; }
+  .total .sub{ grid-column:2; display:flex; justify-content:space-between; padding-bottom:1.6mm; }
+  .total .sub.last{ padding-bottom:3.2mm; }
+  .total .sub span:last-child{ color:var(--ink); }
   .total .lbl{ grid-column:2; display:flex; justify-content:space-between; align-items:baseline; }
   .total .lbl span:first-child{ font-size:17pt; color:var(--ink); letter-spacing:-.015em; }
   .total .lbl span:last-child{ font-size:17pt; color:var(--ink); font-weight:500; letter-spacing:-.015em; }
@@ -201,7 +231,7 @@ export function renderInvoice(d: InvoiceData) {
 </style>
 </head>
 <body>
-<div class="page">
+<div class="page${compact ? ' compact' : ''}">
 
   <header>
     <h1>Invoice</h1>
@@ -241,8 +271,8 @@ export function renderInvoice(d: InvoiceData) {
       <tbody>${rows}
       </tbody>
     </table>
-    <div class="total">
-      <div class="lbl"><span>Total</span><span>BDT ${formatAmount(invoiceTotal(d.items))}</span></div>
+    <div class="total">${discountRows}
+      <div class="lbl"><span>Total</span><span>BDT ${formatAmount(total)}</span></div>
     </div>
   </div>
 
