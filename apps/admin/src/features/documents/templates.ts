@@ -169,8 +169,6 @@ export function renderInvoice(d: InvoiceData) {
       <div class="sub"><span>Subtotal</span><span>BDT ${formatAmount(subtotal)}</span></div>
       <div class="sub last"><span>${discountLabel}</span><span>&minus; BDT ${formatAmount(discount)}</span></div>`
     : '';
-  // The page is one fixed A4 sheet, so longer invoices get tighter spacing to stay on it.
-  const compact = items.length + (discount ? 1 : 0) > 1;
   const address = lines(d.clientAddress).map(esc).join('<br>');
   const attn = d.clientContact.trim() ? `<br>Attn: ${esc(d.clientContact)}` : '';
   const email = d.clientEmail.trim() ? `<br>${esc(d.clientEmail)}` : '';
@@ -215,7 +213,15 @@ export function renderInvoice(d: InvoiceData) {
   .items .c{ text-align:center; } .items .r{ text-align:right; }
   .items td small{ display:block; color:var(--muted); font-size:9pt; margin-top:1px; }
   .total{ display:grid; grid-template-columns:39% 61%; align-items:center; padding-top:4mm; }
-  .compact{ padding-top:14mm; padding-bottom:10mm; }
+  /* Everything above the footer. The script at the end tightens it or adds pages when it's full. */
+  .content{ flex:1; min-height:0; }
+  .page + .page{ break-before:page; }
+  @media screen{ .many{ background:#DCDCE3; } .page + .page{ margin-top:16px; } }
+  .running{ display:flex; justify-content:space-between; font-size:9pt; color:var(--muted); }
+  .running + .sec{ margin-top:8mm; }
+
+  .compact{ padding-top:12mm; padding-bottom:8mm; }
+  .compact footer{ margin-top:2mm; }
   .compact .sec{ margin-top:6.5mm; }
   .compact .body{ padding-top:3mm; }
   .compact .items td{ padding:2.5mm 0; }
@@ -226,12 +232,13 @@ export function renderInvoice(d: InvoiceData) {
   .total .lbl span:first-child{ font-size:17pt; color:var(--ink); letter-spacing:-.015em; }
   .total .lbl span:last-child{ font-size:17pt; color:var(--ink); font-weight:500; letter-spacing:-.015em; }
 
-  footer{ margin-top:auto; padding-top:4mm; border-top:1px solid var(--line);
+  footer{ margin-top:4mm; padding-top:4mm; border-top:1px solid var(--line);
           display:flex; justify-content:space-between; font-size:8.5pt; color:var(--muted); }
 </style>
 </head>
 <body>
-<div class="page${compact ? ' compact' : ''}">
+<div class="page">
+<div class="content">
 
   <header>
     <h1>Invoice</h1>
@@ -260,7 +267,7 @@ export function renderInvoice(d: InvoiceData) {
     </div>
   </div>
 
-  <div class="sec">
+  <div class="sec" id="items">
     <table class="items">
       <thead><tr>
         <th style="width:39%">Item</th>
@@ -276,6 +283,7 @@ export function renderInvoice(d: InvoiceData) {
     </div>
   </div>
 
+  <div id="closing">
   <div class="sec">
     <div class="grid2">
       <div class="head">Terms</div><div class="head">Memo</div>
@@ -306,12 +314,92 @@ export function renderInvoice(d: InvoiceData) {
       <div></div>
     </div>
   </div>
+  </div>
 
+</div>
   <footer>
     <span>Muvance Digital · Invoice ${no}</span>
-    <span>Page 1 of 1</span>
+    <span class="pno">Page 1 of 1</span>
   </footer>
 </div>
+
+<script>
+  // Fits the invoice on one page if it can, with tighter spacing if needed, and otherwise carries
+  // on over more pages. print.ts and the preview wait for this before printing.
+  window.documentReady = (async function () {
+    await document.fonts.ready;
+    var first = document.querySelector('.page');
+    var box = first.querySelector('.content');
+    function full() { return box.scrollHeight > box.clientHeight; }
+    if (!full()) return;
+    first.classList.add('compact');
+    if (!full()) return;
+    first.classList.remove('compact');
+
+    var section = document.getElementById('items');
+    var closing = document.getElementById('closing');
+    var total = section.querySelector('.total');
+    var rows = Array.from(section.querySelectorAll('tbody tr'));
+    var emptyPage = first.cloneNode(true);
+    emptyPage.querySelector('.content').innerHTML =
+      '<div class="running"><span>Invoice ${no}</span><span>Continued</span></div>';
+    var emptySection = section.cloneNode(true);
+    emptySection.removeAttribute('id');
+    emptySection.querySelector('tbody').innerHTML = '';
+    emptySection.querySelector('.total').remove();
+
+    rows.forEach(function (row) { row.remove(); });
+    total.remove();
+    closing.remove();
+
+    var pages = [first];
+    function newPage() {
+      var page = emptyPage.cloneNode(true);
+      pages[pages.length - 1].after(page);
+      pages.push(page);
+      box = page.querySelector('.content');
+    }
+    // A new page with the items table's headings, for more rows.
+    function newItemsPage() {
+      newPage();
+      section = emptySection.cloneNode(true);
+      box.appendChild(section);
+    }
+
+    rows.forEach(function (row) {
+      var body = section.querySelector('tbody');
+      body.appendChild(row);
+      if (!full() || (pages.length > 1 && body.children.length === 1)) return;
+      row.remove();
+      if (!body.children.length) section.remove();
+      newItemsPage();
+      section.querySelector('tbody').appendChild(row);
+    });
+
+    // The total always stays with at least the last item.
+    section.appendChild(total);
+    if (full() && section.querySelectorAll('tbody tr').length > 1) {
+      total.remove();
+      newItemsPage();
+      section.querySelector('tbody').appendChild(rows[rows.length - 1]);
+      section.appendChild(total);
+    }
+
+    // The terms and bank details stay together.
+    box.appendChild(closing);
+    if (full()) {
+      closing.remove();
+      newPage();
+      box.appendChild(closing);
+    }
+
+    document.documentElement.classList.add('many');
+    document.body.classList.add('many');
+    pages.forEach(function (page, i) {
+      page.querySelector('.pno').textContent = 'Page ' + (i + 1) + ' of ' + pages.length;
+    });
+  })();
+</script>
 </body>
 </html>`;
 }
