@@ -2,9 +2,9 @@
 <style>
 @font-face{font-family:Young;src:url(young.woff2);font-display:swap}@font-face{font-family:Geo;src:url(geologica.woff2);font-weight:100 900;font-display:swap}
 :root{--night:#0c1240;--rose:#f7c3bb;--hon:#ffcf87;--mist:#f3e4e6;--pad:clamp(18px,3.4vw,56px)}
-*{box-sizing:border-box;margin:0;min-width:0}html{scroll-behavior:smooth}body{background:var(--night);color:#fff;font:350 17px/1.65 Geo,system-ui,sans-serif;overflow-x:clip}button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}a{color:inherit}:focus-visible{outline:3px solid var(--hon);outline-offset:4px}
+*{box-sizing:border-box;margin:0;min-width:0}html{scroll-behavior:smooth}body{background:var(--night);color:#fff;font:350 17px/1.65 Geo,system-ui,sans-serif;overflow-x:hidden;overflow-x:clip}button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}a{color:inherit}:focus-visible{outline:3px solid var(--hon);outline-offset:4px}
 h1,h2,h3{font-family:Young,Georgia,serif;font-weight:400;line-height:1;letter-spacing:-.03em;text-wrap:balance}
-.sky{height:340vh;position:relative}.stick{position:sticky;top:0;height:100svh;overflow:hidden}.stick img,.stick canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:72% 60%}.stick::after{content:"";position:absolute;inset:0;background:linear-gradient(#0c12402e,#0000 34%,#0000 70%,#0c124088)}#night{opacity:0}canvas{pointer-events:none}
+.sky{height:340vh;position:relative}.stick{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}.stick img,.stick canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:72% 60%}.stick::after{content:"";position:absolute;inset:0;background:linear-gradient(#0c12402e,#0000 34%,#0000 70%,#0c124088)}#night{opacity:0}canvas{pointer-events:none}
 header{position:absolute;inset:0 0 auto;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:22px var(--pad)}header a{text-decoration:none;font-weight:500}.logo{font:400 27px/1 Young,serif;letter-spacing:-.03em}nav{display:flex;gap:30px;align-items:center}.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;height:54px;padding:0 28px;border-radius:99px;background:var(--hon);color:var(--night);font-weight:600}
 .say{position:absolute;z-index:4;left:var(--pad);right:var(--pad);top:16vh;transition:opacity .5s,transform .7s cubic-bezier(.2,.8,.2,1);opacity:0;transform:translateY(24px);pointer-events:none}.say.on{opacity:1;transform:none}.say h1,.say h2{font-size:clamp(54px,8.4vw,150px);max-width:9.5ch}.say p{margin-top:22px;max-width:27ch;font-size:clamp(17px,1.35vw,21px);font-weight:400}
 .clock{position:absolute;z-index:4;right:var(--pad);bottom:34px;font:400 clamp(30px,3.4vw,56px)/1 Young,serif;letter-spacing:-.03em}
@@ -16,6 +16,10 @@ footer{padding:46px var(--pad);display:flex;flex-wrap:wrap;gap:14px 40px;justify
 @media(max-width:860px){nav a:not(.btn){display:none}.stick img{object-position:74% 60%}.say{top:104px}.say h1,.say h2{font-size:16vw}.wide,.stay{grid-template-columns:1fr}.wide>img{min-height:112vw;border-radius:60vw 60vw 24px 24px}.road svg{width:220vw;max-width:none}.road .sc{overflow-x:auto}}
 @media(max-width:480px){form{grid-template-columns:1fr}.sum{flex-direction:column;align-items:stretch}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* phones */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media(max-width:860px){header{gap:10px}.logo{flex:none}header .btn{flex:none;height:46px;font-size:15px;white-space:nowrap}main .btn,section .btn,form .btn{height:auto;min-height:52px;padding-top:8px;padding-bottom:8px;line-height:1.2}footer a{display:inline-flex;align-items:center;min-height:40px}.logo{font-size:24px}header .btn{padding:0 16px}h1,h2,.hero p,.st p{text-wrap:balance}}
 </style></head><body>
 <section class="sky" id="top"><div class="stick"><img src="img/dawn.webp" alt="Three bamboo A-frame cabins on a green ridge at sunrise, hills fading into mist behind"><img id="night" src="img/night.webp" alt=""><canvas id="c" aria-hidden="true"></canvas>
 <header><a class="logo" href="#top">Meghbari</a><nav><a href="#cabins">Cabins</a><a href="#road">Getting here</a><a class="btn" href="#stay">Check dates</a></nav></header>

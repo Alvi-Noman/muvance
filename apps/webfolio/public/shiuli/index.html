@@ -7,14 +7,14 @@
 @property --ink{syntax:'<color>';inherits:true;initial-value:#360a00}
 :root{--bg:#ff6a2b;--ink:#360a00;--pad:clamp(18px,3.4vw,56px);transition:--bg .9s,--ink .5s}
 *{box-sizing:border-box;margin:0;min-width:0}html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--ink);font:400 17px/1.55 Hanken,system-ui,sans-serif;overflow-x:clip}
+body{background:var(--bg);color:var(--ink);font:400 17px/1.55 Hanken,system-ui,sans-serif;overflow-x:hidden;overflow-x:clip}
 button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}a{color:inherit}
 :focus-visible{outline:3px solid var(--ink);outline-offset:4px}
 h1,h2,h3{font-family:Bodoni,Didot,serif;font-weight:500;line-height:.92;letter-spacing:-.025em;text-wrap:balance;font-optical-sizing:none;font-variation-settings:'opsz' 30}
 header{position:absolute;inset:0 0 auto;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:20px var(--pad)}
 header a{text-decoration:none;font-weight:550}.logo{font:600 30px/1 Bodoni,serif;letter-spacing:-.03em}
 nav{display:flex;gap:28px;align-items:center;min-height:46px;margin-right:122px}.bag{position:fixed;top:20px;right:var(--pad);height:46px;padding:0 20px;border-radius:99px;background:var(--ink);color:var(--bg);font-weight:600}
-.hero{position:relative;height:100svh;min-height:640px;overflow:hidden}
+.hero{position:relative;height:100vh;height:100svh;min-height:640px;overflow:hidden}
 .hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;clip-path:circle(0% at 50% 60%)}
 .hero img.on{clip-path:circle(120% at 50% 60%);transition:clip-path 1.25s cubic-bezier(.7,0,.15,1);z-index:2}.hero img.was{clip-path:none;z-index:1}
 .over{background:linear-gradient(#0000 74%,color-mix(in srgb,var(--bg) 82%,#0000) 92%);position:absolute;inset:0;z-index:3;display:grid;grid-template:1fr auto/1fr auto;padding:96px var(--pad) 34px;pointer-events:none}.over>*{pointer-events:auto}
@@ -41,6 +41,10 @@ dialog h3{font-size:44px}.x{align-self:end;font-weight:600;height:44px}.line{dis
 #list{flex:1;overflow:auto;margin-top:16px}.sum{display:flex;justify-content:space-between;font-size:22px;font-weight:650;padding:18px 0}dialog .cta{background:#1b1210;color:#fff;width:100%}
 @media(max-width:820px){nav a{display:none}.hero img{height:80%;object-position:50% 40%}.hero{background:var(--bg)}.hero img{-webkit-mask:linear-gradient(#000 78%,#0000);mask:linear-gradient(#000 78%,#0000)}.buy{flex-wrap:wrap;gap:18px}.buy p{flex-basis:100%;order:-1;font-size:16px}.pick button{width:46px;height:46px}.pick{gap:6px}.cta{padding:0 20px;height:52px}h1{font-size:21vw}h1.long{font-size:19vw}.wear{grid-template-columns:1fr}.shelf{flex-direction:column;height:auto}.shelf article{flex:none!important;height:78vw}.story p{grid-column:1/-1}.set{flex-direction:column;align-items:start}.over{padding-bottom:22px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,:root{transition:none!important;animation:none!important}}
+
+/* phones */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media(max-width:860px){header{gap:10px}.logo{flex:none}header .btn{flex:none;height:46px;font-size:15px;white-space:nowrap}main .btn,section .btn,form .btn{height:auto;min-height:52px;padding-top:8px;padding-bottom:8px;line-height:1.2}footer a{display:inline-flex;align-items:center;min-height:40px}}
 </style></head><body>
 <header><a class="logo" href="#top">Shiuli</a><nav><a href="#wear">How it wears</a><a href="#shelf">All perfumes</a><a href="#set">Try the set</a><button class="bag" id="bag">Bag (0)</button></nav></header>
 <main id="top"><section class="hero" id="hero"><div class="over"><h1 id="name" aria-live="polite"><span><b></b></span><span><b></b></span></h1>

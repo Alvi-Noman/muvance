@@ -2,9 +2,9 @@
 <style>
 @font-face{font-family:Familjen;src:url(familjen.woff2);font-weight:400 700;font-display:swap}
 :root{--green:#075c47;--deep:#053b2f;--mint:#dff3e6;--mag:#e2387d;--sun:#ffd23c;--pad:clamp(18px,3.4vw,56px)}
-*{box-sizing:border-box;margin:0;min-width:0}html{scroll-behavior:smooth}body{background:var(--mint);color:var(--deep);font:450 18px/1.5 Familjen,system-ui,sans-serif;overflow-x:clip}button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}a{color:inherit}:focus-visible{outline:3px solid var(--mag);outline-offset:4px}
+*{box-sizing:border-box;margin:0;min-width:0}html{scroll-behavior:smooth}body{background:var(--mint);color:var(--deep);font:450 18px/1.5 Familjen,system-ui,sans-serif;overflow-x:hidden;overflow-x:clip}button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}a{color:inherit}:focus-visible{outline:3px solid var(--mag);outline-offset:4px}
 h1,h2{font-weight:700;letter-spacing:-.05em;line-height:.88;text-wrap:balance}
-.hero{position:relative;min-height:100svh;overflow:hidden;display:flex;flex-direction:column}canvas{position:absolute;inset:0;width:100%;height:100%}
+.hero{position:relative;min-height:100vh;min-height:100svh;overflow:hidden;display:flex;flex-direction:column}canvas{position:absolute;inset:0;width:100%;height:100%}
 header{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:20px var(--pad)}header a{text-decoration:none;font-weight:600}.logo{font-size:32px;font-weight:700;letter-spacing:-.06em}nav{display:flex;gap:28px;align-items:center}.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;height:56px;padding:0 28px;background:var(--mag);color:#fff;font-weight:700;border-radius:8px}
 .go{position:relative;z-index:2;margin-top:auto;padding:0 var(--pad) 40px;display:grid;grid-template-columns:7fr 5fr;gap:40px;align-items:end}
 .go h1{font-size:clamp(30px,2.7vw,44px);letter-spacing:-.03em;line-height:1.05;margin-bottom:22px;max-width:18ch}.cs button{display:block;font-size:clamp(56px,10.2vw,176px);font-weight:700;letter-spacing:-.065em;line-height:.86;color:#dff3e6d9;-webkit-text-stroke:2px var(--green);transition:color .3s,translate .5s cubic-bezier(.2,.9,.2,1);text-align:left;padding-right:.06em}.cs button:hover{color:#a9dcc0}.cs button[aria-pressed=true]{color:var(--green);translate:.1em 0}
@@ -17,6 +17,11 @@ header{position:relative;z-index:3;display:flex;justify-content:space-between;al
 footer{background:var(--deep);color:#fff;padding:46px var(--pad);display:flex;flex-wrap:wrap;gap:14px 40px;justify-content:space-between}
 @media(max-width:900px){nav a:not(.btn){display:none}.go,.docs,.talk{grid-template-columns:1fr}.go{padding-top:26px;gap:86px}.cs button{font-size:17.5vw;-webkit-text-stroke-width:1.5px}.stamp{width:140px;top:-112px;right:-6px}.steps{grid-template-columns:1fr}.steps::before{left:11px;right:auto;top:0;bottom:0;width:3px;height:auto;background:repeating-linear-gradient(#fff 0 12px,#0000 12px 22px)}.steps li{padding:0 0 30px 46px}.steps span{max-width:none}.docs>div:last-child{padding-top:0}.docs>div:first-child{padding-bottom:36px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* phones */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@supports not (translate:0 0){.cs button[aria-pressed=true]{transform:translate(.1em,0)}}
+@media(max-width:900px){header{gap:10px}.logo{flex:none}header .btn{flex:none;height:46px;font-size:15px;white-space:nowrap}main .btn,section .btn,form .btn{height:auto;min-height:52px;padding-top:8px;padding-bottom:8px;line-height:1.2}footer a{display:inline-flex;align-items:center;min-height:40px}header .btn{padding:0 18px}.stamp{width:116px;top:-84px}}
 </style></head><body>
 <section class="hero" id="top"><canvas id="g" aria-hidden="true"></canvas><header><a class="logo" href="#top">Pari</a><nav><a href="#plan">Plan your dates</a><a href="#docs">Documents</a><a class="btn" href="#talk">Talk to us</a></nav></header>
 <div class="go"><div><h1>Where do you want to study?</h1><div class="cs" id="cs" role="group" aria-label="Choose a country"></div></div><div class="pass" aria-live="polite"><svg class="stamp" id="stamp" viewBox="0 0 200 200" aria-hidden="true"></svg><dl id="dl"></dl><div class="mrz" id="mrz" aria-hidden="true"></div></div></div></section>
