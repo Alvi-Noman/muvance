@@ -1,33 +1,42 @@
 import { useMemo, useState } from 'react';
-import { Download, RotateCcw } from 'lucide-react';
+import { Download, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { PageHeader } from '@/components/ui/misc';
 import {
-  chargesCommission,
-  chargesMonthly,
+  adPayerLabels,
+  adPayers,
+  collectorLabels,
+  collectors,
   contractFileName,
-  feeModelLabels,
-  feeModels,
+  contractTypeLabels,
+  contractTypes,
   renderContract,
+  trialOf,
+  type AdPayer,
+  type Collector,
   type ContractData,
-  type FeeModel,
+  type ContractType,
+  type ExternalCharge,
 } from './contract-template';
 import { DocumentPreview } from './DocumentPreview';
 import { printHtml } from './print';
 import signatureUrl from './signature.png';
-import { toIsoDate, toNumber } from './templates';
+import { formatAmount, toIsoDate, toNumber } from './templates';
 import { INVOICE_CLIENTS_KEY, readStored, useDraft, type SavedClient } from './use-draft';
 
-const DRAFT_KEY = 'muvance.documents.contract';
+const DRAFT_KEY = 'muvance.documents.contract.v2';
+/** Creatives tested a week with a service charge. */
+const WEEKLY_TESTS = '8';
 
 const agreementNoFor = (iso: string) => `MD/SA/${iso}`;
 
 function newContract(): ContractData {
   const today = toIsoDate(new Date());
   return {
+    type: 'service',
     agreementNo: agreementNoFor(today),
     agreementDate: today,
     startDate: today,
@@ -39,35 +48,45 @@ function newContract(): ContractData {
     clientEmail: '',
     clientPhone: '',
     services: [
-      'Advertising strategy and campaign structure for Facebook and Instagram',
-      'Setting up, managing and improving campaigns every day',
-      'Regular testing of new creatives, audiences and offers',
-      'Retargeting of past visitors and customers',
-      'Pixel and Conversions API tracking',
+      'Media buying and online advertisement management',
+      'Content strategy and script writing',
+      'Graphic design',
     ].join('\n'),
-    deliverables: '',
-    exclusions: [
-      'Ad Spend and any charges or taxes added by Platforms',
-      'Website hosting, domains, apps and other third-party subscriptions',
-      'Courier, packaging and product costs',
-      'Fees for models, influencers, locations and outside studios',
-    ].join('\n'),
-    feeModel: 'commission',
+    weeklyTests: WEEKLY_TESTS,
+    externalCharges: [
+      { name: 'Video production (filming)', rate: 'Quoted in advance' },
+      { name: 'Video editing', rate: 'Quoted in advance' },
+      { name: 'Models, influencers and voice-over artists', rate: 'Quoted in advance' },
+      { name: 'Product photography', rate: 'Quoted in advance' },
+      { name: 'Website or landing page work', rate: 'Quoted in advance' },
+      { name: 'Domain, hosting, apps and paid tools', rate: 'At actual cost' },
+      { name: 'Stock footage, images and music', rate: 'At actual cost' },
+    ],
     monthlyFee: '',
-    commissionPercent: '',
+    trialDays: '7',
+    trialFee: '2,500',
+    sharePercent: '',
     salesTarget: '',
-    projectFee: '',
-    projectSchedule:
-      '50% before work begins and 50% on completion, before final files are handed over.',
-    setupFee: '',
+    profitCosts: [
+      'Cost of the products sold',
+      'Packaging and delivery',
+      'Courier charges for returned orders',
+      'Payment gateway and cash on delivery charges',
+      'External Charges approved by the Client',
+    ].join('\n'),
+    carryLosses: false,
+    collector: 'client',
+    accountDetails: '',
+    adPayer: 'client',
+    adAgencyPercent: '50',
+    adBudget: '',
     paymentDays: '7',
     lateFeePercent: '',
-    adBudget: '',
     termMonths: '3',
     noticeDays: '30',
     revisionRounds: '2',
     approvalDays: '2',
-    reporting: 'Every month',
+    reporting: 'Every week',
     nonSolicitMonths: '12',
     portfolio: true,
     noticeEmail: '',
@@ -76,12 +95,28 @@ function newContract(): ContractData {
   };
 }
 
+/** Client details typed into the first version of this form are carried over. */
+function initialContract(): ContractData {
+  const old = readStored<Partial<ContractData>>('muvance.documents.contract', {});
+  const blank = newContract();
+  return {
+    ...blank,
+    clientCompany: old.clientCompany ?? '',
+    clientRegNo: old.clientRegNo ?? '',
+    clientAddress: old.clientAddress ?? '',
+    clientRep: old.clientRep ?? '',
+    clientDesignation: old.clientDesignation ?? '',
+    clientEmail: old.clientEmail ?? '',
+    clientPhone: old.clientPhone ?? '',
+  };
+}
+
 type TextKey = {
   [K in keyof ContractData]: ContractData[K] extends string ? K : never;
 }[keyof ContractData];
 
 export function ContractPage() {
-  const [contract, setContract, update] = useDraft(DRAFT_KEY, newContract);
+  const [contract, setContract, update] = useDraft(DRAFT_KEY, initialContract);
   const [clients] = useState(() => readStored<SavedClient[]>(INVOICE_CLIENTS_KEY, []));
   const [printing, setPrinting] = useState(false);
 
@@ -90,9 +125,28 @@ export function ContractPage() {
     () => renderContract(contract, new URL(signatureUrl, window.location.href).href),
     [contract],
   );
-  const monthly = chargesMonthly(contract.feeModel);
-  const commission = chargesCommission(contract.feeModel);
-  const project = contract.feeModel === 'project';
+  const service = contract.type === 'service';
+  const profit = contract.type === 'profit';
+  const trial = trialOf(contract);
+
+  const changeType = (type: ContractType) =>
+    setContract((current) => ({
+      ...current,
+      type,
+      // The weekly process comes with a service charge; it can be added to the others.
+      weeklyTests:
+        type === 'service'
+          ? current.weeklyTests || WEEKLY_TESTS
+          : current.type === 'service' && current.weeklyTests === WEEKLY_TESTS
+            ? ''
+            : current.weeklyTests,
+    }));
+
+  const setCharge = (index: number, patch: Partial<ExternalCharge>) =>
+    update(
+      'externalCharges',
+      contract.externalCharges.map((c, i) => (i === index ? { ...c, ...patch } : c)),
+    );
 
   const pickClient = (company: string) => {
     const saved = clients.find((c) => c.clientCompany.toLowerCase() === company.toLowerCase());
@@ -118,7 +172,8 @@ export function ContractPage() {
       startDate: current.startDate === current.agreementDate ? iso : current.startDate,
     }));
 
-  const share = toNumber(contract.commissionPercent);
+  const share = toNumber(contract.sharePercent);
+  const adShare = toNumber(contract.adAgencyPercent);
   const problems = [
     !contract.agreementNo.trim() && 'the agreement number',
     !contract.agreementDate && 'the agreement date',
@@ -127,9 +182,14 @@ export function ContractPage() {
     !contract.clientAddress.trim() && "the client's address",
     !contract.clientRep.trim() && 'who signs for the client',
     !contract.services.trim() && 'the services',
-    monthly && toNumber(contract.monthlyFee) <= 0 && 'the monthly fee',
-    commission && (share <= 0 || share > 100) && 'a share of sales between 0 and 100%',
-    project && toNumber(contract.projectFee) <= 0 && 'the project fee',
+    service && toNumber(contract.monthlyFee) <= 0 && 'the monthly service charge',
+    trial && trial.fee <= 0 && 'the trial fee',
+    trial && trial.fee > toNumber(contract.monthlyFee) && 'a trial fee below the monthly charge',
+    !service && (share <= 0 || share > 100) && 'a percentage between 0 and 100',
+    !service &&
+      contract.adPayer === 'shared' &&
+      (adShare <= 0 || adShare >= 100) &&
+      "Muvance's part of the ad cost, between 0 and 100%",
     toNumber(contract.paymentDays) <= 0 && 'the days to pay',
     toNumber(contract.approvalDays) <= 0 && 'the days to approve',
     toNumber(contract.noticeDays) <= 0 && 'the notice period',
@@ -215,7 +275,7 @@ export function ContractPage() {
     </Field>
   );
 
-  const check = (field: 'portfolio' | 'signed', label: string) => (
+  const check = (field: 'portfolio' | 'signed' | 'carryLosses', label: string) => (
     <label className="flex cursor-pointer items-start gap-2.5 text-sm text-neutral-800 sm:col-span-2">
       <input
         type="checkbox"
@@ -251,6 +311,21 @@ export function ContractPage() {
           <Card>
             <CardHeader title="Agreement" />
             <div className="grid gap-4 p-5 sm:grid-cols-3">
+              <Field label="Type of contract" className="sm:col-span-3">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={contract.type}
+                    onChange={(e) => changeType(e.target.value as ContractType)}
+                  >
+                    {contractTypes.map((type) => (
+                      <option key={type} value={type}>
+                        {contractTypeLabels[type]}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
               {date('agreementDate', 'Agreement date', changeAgreementDate)}
               {date('startDate', 'Start date')}
               {text('agreementNo', 'Agreement no.', undefined, 'Add -2 for a second one that day.')}
@@ -302,56 +377,114 @@ export function ContractPage() {
           </Card>
 
           <Card>
-            <CardHeader
-              title="Scope"
-              description="One per line. Each line becomes a bullet point."
-            />
+            <CardHeader title={contractTypeLabels[contract.type]} />
             <div className="grid gap-4 p-5 sm:grid-cols-2">
-              {list('services', 'Services', 'What Muvance will do.', undefined, 6)}
-              {list(
-                'deliverables',
-                'Deliverables (optional)',
-                'How many of what, and how often.',
-                '12 static ads a month\n4 short videos a month',
-                3,
-              )}
-              {list('exclusions', 'Not included', 'Leave empty to leave this out.', undefined, 5)}
-            </div>
-          </Card>
-
-          <Card>
-            <CardHeader title="Fees" />
-            <div className="grid gap-4 p-5 sm:grid-cols-2">
-              <Field label="How the client pays" className="sm:col-span-2">
-                {(p) => (
-                  <Select
-                    {...p}
-                    value={contract.feeModel}
-                    onChange={(e) => update('feeModel', e.target.value as FeeModel)}
+              {service ? (
+                <>
+                  {number('monthlyFee', 'Monthly service charge (BDT)', '30,000')}
+                  <Field label="Trial">
+                    {(p) => (
+                      <Select
+                        {...p}
+                        value={contract.trialDays}
+                        onChange={(e) => update('trialDays', e.target.value)}
+                      >
+                        <option value="0">No trial</option>
+                        <option value="7">7 days</option>
+                        <option value="14">14 days</option>
+                      </Select>
+                    )}
+                  </Field>
+                  {trial &&
+                    number(
+                      'trialFee',
+                      'Trial fee (BDT, non-refundable)',
+                      '2,500',
+                      trial.rest > 0
+                        ? `They pay BDT ${formatAmount(trial.rest)} more after the trial to continue.`
+                        : undefined,
+                    )}
+                </>
+              ) : (
+                <>
+                  {number(
+                    'sharePercent',
+                    profit ? "Muvance's share of profit (%)" : 'Percentage of monthly sales (%)',
+                    profit ? '30' : '5',
+                  )}
+                  {!profit &&
+                    number(
+                      'salesTarget',
+                      'Monthly sales target (BDT, optional)',
+                      '10,00,000',
+                      'If filled in, nothing is charged in months below it.',
+                    )}
+                  <Field
+                    label="Customers' payments go to"
+                    className={profit ? undefined : 'sm:col-span-2'}
                   >
-                    {feeModels.map((m) => (
-                      <option key={m} value={m}>
-                        {feeModelLabels[m]}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-              {monthly && number('monthlyFee', 'Monthly fee (BDT)', '30,000')}
-              {commission && number('commissionPercent', 'Share of delivered sales (%)', '5')}
-              {commission &&
-                number(
-                  'salesTarget',
-                  'Monthly sales target (BDT, optional)',
-                  '10,00,000',
-                  'No share is charged in months below it.',
-                )}
-              {project && number('projectFee', 'Project fee (BDT)', '50,000')}
-              {project &&
-                list('projectSchedule', 'Payment schedule', 'When each part is due.', '', 2)}
-              {number('setupFee', 'One-time setup fee (BDT, optional)')}
+                    {(p) => (
+                      <Select
+                        {...p}
+                        value={contract.collector}
+                        onChange={(e) => update('collector', e.target.value as Collector)}
+                      >
+                        {collectors.map((c) => (
+                          <option key={c} value={c}>
+                            {collectorLabels[c]}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </Field>
+                  {list(
+                    'accountDetails',
+                    'Account details (optional)',
+                    'One per line. Printed in the contract.',
+                    'Bank: …\nAccount name: …\nAccount no.: …',
+                    3,
+                  )}
+                  <Field label="Who pays for ads">
+                    {(p) => (
+                      <Select
+                        {...p}
+                        value={contract.adPayer}
+                        onChange={(e) => update('adPayer', e.target.value as AdPayer)}
+                      >
+                        {adPayers.map((a) => (
+                          <option key={a} value={a}>
+                            {adPayerLabels[a]}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </Field>
+                  {contract.adPayer === 'shared' &&
+                    number(
+                      'adAgencyPercent',
+                      "Muvance's part of the ad cost (%)",
+                      '50',
+                      'The client pays the rest.',
+                    )}
+                  {profit &&
+                    list(
+                      'profitCosts',
+                      'Costs taken off before profit',
+                      'One per line. Ad cost is always included.',
+                      undefined,
+                      5,
+                    )}
+                  {profit && check('carryLosses', 'Carry a loss forward to the next months')}
+                </>
+              )}
               {number('adBudget', 'Planned ad budget a month (BDT, optional)', '1,00,000')}
-              {number('paymentDays', 'Days to pay an invoice', '7')}
+              {number(
+                'paymentDays',
+                service || contract.collector === 'client'
+                  ? 'Days to pay an invoice'
+                  : 'Days to settle after month end',
+                '7',
+              )}
               {number(
                 'lateFeePercent',
                 'Late charge (% a month, optional)',
@@ -362,10 +495,76 @@ export function ContractPage() {
           </Card>
 
           <Card>
+            <CardHeader title="Services" />
+            <div className="grid gap-4 p-5 sm:grid-cols-2">
+              {list('services', 'What Muvance will do', 'One per line.', undefined, 4)}
+              {number(
+                'weeklyTests',
+                'Minimum creative tests a week',
+                WEEKLY_TESTS,
+                'Adds the weekly test, report and script process. 0 leaves it out.',
+              )}
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="External charges"
+              description="Costs outside your fee. Advertising cost is always listed first."
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    update('externalCharges', [
+                      ...contract.externalCharges,
+                      { name: '', rate: 'Quoted in advance' },
+                    ])
+                  }
+                >
+                  <Plus className="size-3.5" aria-hidden />
+                  Add charge
+                </Button>
+              }
+            />
+            <ul className="space-y-2 p-5">
+              {contract.externalCharges.map((charge, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <Input
+                    aria-label="Charge"
+                    placeholder="Video editing"
+                    value={charge.name}
+                    onChange={(e) => setCharge(i, { name: e.target.value })}
+                  />
+                  <Input
+                    aria-label="Price"
+                    placeholder="BDT 1,000 a video"
+                    value={charge.rate}
+                    onChange={(e) => setCharge(i, { rate: e.target.value })}
+                  />
+                  <Button
+                    variant="danger-ghost"
+                    size="icon"
+                    aria-label="Remove charge"
+                    title="Remove charge"
+                    onClick={() =>
+                      update(
+                        'externalCharges',
+                        contract.externalCharges.filter((_, j) => j !== i),
+                      )
+                    }
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card>
             <CardHeader title="Terms" />
             <div className="grid gap-4 p-5 sm:grid-cols-2">
-              {!project &&
-                number('termMonths', 'Initial term (months)', '3', '0 makes it month to month.')}
+              {number('termMonths', 'Initial term (months)', '3', '0 makes it month to month.')}
               {number('noticeDays', 'Notice to end (days)', '30')}
               {number('approvalDays', 'Client approves within (working days)', '2')}
               {number('revisionRounds', 'Revision rounds', '2', '0 leaves the limit out.')}

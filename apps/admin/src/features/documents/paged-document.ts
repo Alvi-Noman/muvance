@@ -28,9 +28,9 @@ export function clauses(list: Clause[]) {
       const body = parts.map((part, j) => {
         if (typeof part === 'string') {
           sub += 1;
-          // A sentence that introduces a list stays on the page with the list's first item.
+          // A sentence that introduces a list or a table stays on the page with it.
           const next = parts[j + 1];
-          const keep = next && typeof next === 'object' && 'bullets' in next ? 'keep' : '';
+          const keep = next && typeof next === 'object' ? 'keep' : '';
           return block(`<span class="num">${n}.${sub}</span><div>${part}</div>`, `sub ${keep}`);
         }
         if ('raw' in part) return block(part.raw, 'raw');

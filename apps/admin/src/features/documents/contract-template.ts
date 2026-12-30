@@ -1,23 +1,42 @@
 /**
  * The client contract (service agreement): a multi-page A4 document in the style of the
- * appointment letter. Page 1 has the parties and the key terms; the numbered clauses follow, and
- * the last page is for signatures. The pages themselves come from paged-document.ts.
- * Everything typed into the form is escaped before it lands in the HTML.
+ * appointment letter. There are three kinds: a monthly service charge (with an optional paid
+ * trial), a percentage of sales, and a share of profit. Page 1 has the parties and the key terms;
+ * the numbered clauses follow, and the last page is for signatures. The pages themselves come from
+ * paged-document.ts. Everything typed into the form is escaped before it lands in the HTML.
  */
 import { block, clauses, pagedDocument, strong, type Clause, type Part } from './paged-document';
 import { esc, lines, longDate, money0, toNumber } from './templates';
 
-export const feeModels = ['commission', 'fixed', 'fixed_commission', 'project'] as const;
-export type FeeModel = (typeof feeModels)[number];
-
-export const feeModelLabels: Record<FeeModel, string> = {
-  commission: 'Share of delivered sales',
-  fixed: 'Fixed monthly fee',
-  fixed_commission: 'Fixed monthly fee + share of delivered sales',
-  project: 'One-off project fee',
+export const contractTypes = ['service', 'sales', 'profit'] as const;
+export type ContractType = (typeof contractTypes)[number];
+export const contractTypeLabels: Record<ContractType, string> = {
+  service: 'Service charge',
+  sales: 'Sales percentage',
+  profit: 'Profit sharing',
 };
 
+/** Whose bank account customers' money goes to. */
+export const collectors = ['client', 'agency', 'joint'] as const;
+export type Collector = (typeof collectors)[number];
+export const collectorLabels: Record<Collector, string> = {
+  client: "The client's account",
+  agency: "Muvance's account",
+  joint: 'A joint account',
+};
+
+export const adPayers = ['client', 'agency', 'shared'] as const;
+export type AdPayer = (typeof adPayers)[number];
+export const adPayerLabels: Record<AdPayer, string> = {
+  client: 'The client',
+  agency: 'Muvance',
+  shared: 'Both, split by percentage',
+};
+
+export type ExternalCharge = { name: string; rate: string };
+
 export type ContractData = {
+  type: ContractType;
   agreementNo: string;
   agreementDate: string; // yyyy-mm-dd
   startDate: string; // yyyy-mm-dd
@@ -29,18 +48,26 @@ export type ContractData = {
   clientEmail: string;
   clientPhone: string;
   services: string; // one per line
-  deliverables: string; // one per line
-  exclusions: string; // one per line
-  feeModel: FeeModel;
+  /** Creatives tested a week. Blank or 0 leaves the weekly process out. */
+  weeklyTests: string;
+  externalCharges: ExternalCharge[];
+  /* Service charge */
   monthlyFee: string;
-  commissionPercent: string;
-  salesTarget: string;
-  projectFee: string;
-  projectSchedule: string;
-  setupFee: string;
+  trialDays: string; // '0' for no trial
+  trialFee: string;
+  /* Sales percentage and profit sharing */
+  sharePercent: string;
+  salesTarget: string; // sales percentage only, optional
+  profitCosts: string; // profit sharing only, one per line
+  carryLosses: boolean; // profit sharing only
+  collector: Collector;
+  accountDetails: string; // one per line
+  adPayer: AdPayer;
+  adAgencyPercent: string; // Muvance's part when shared
+  /* All */
+  adBudget: string;
   paymentDays: string;
   lateFeePercent: string;
-  adBudget: string;
   termMonths: string;
   noticeDays: string;
   revisionRounds: string;
@@ -53,53 +80,66 @@ export type ContractData = {
   signed: boolean;
 };
 
-export const chargesMonthly = (m: FeeModel) => m === 'fixed' || m === 'fixed_commission';
-export const chargesCommission = (m: FeeModel) => m === 'commission' || m === 'fixed_commission';
-
-const bdt = (s: string) => `BDT ${money0.format(toNumber(s))}`;
+const bdt = (n: number) => `BDT ${money0.format(n)}`;
 const count = (s: string, unit: string) => {
   const n = toNumber(s);
   return `${money0.format(n)} ${unit}${n === 1 ? '' : 's'}`;
 };
 const filled = (s: string) => s.trim().length > 0;
 
+/** The trial and what is left to pay after it, or null without one. */
+export function trialOf(d: Pick<ContractData, 'type' | 'trialDays' | 'trialFee' | 'monthlyFee'>) {
+  const days = toNumber(d.trialDays);
+  if (d.type !== 'service' || !days) return null;
+  const fee = toNumber(d.trialFee);
+  return { days, fee, rest: Math.max(0, toNumber(d.monthlyFee) - fee) };
+}
+
 /** The fee in one line, for the key terms. */
 export function feeSummary(d: ContractData) {
-  if (d.feeModel === 'project') return `${bdt(d.projectFee)} for the project`;
+  if (d.type === 'service') return `${bdt(toNumber(d.monthlyFee))} a month`;
+  const percent = `${money0.format(toNumber(d.sharePercent))}%`;
+  if (d.type === 'profit') return `${percent} of each month's Net Profit`;
   const target = toNumber(d.salesTarget);
-  const share = `${money0.format(toNumber(d.commissionPercent))}% of Delivered Sales${
-    target ? `, in months when they reach ${bdt(d.salesTarget)}` : ''
-  }`;
-  if (d.feeModel === 'commission') return share;
-  const monthly = `${bdt(d.monthlyFee)} a month`;
-  return d.feeModel === 'fixed' ? monthly : `${monthly}, plus ${share}`;
+  return `${percent} of each month's Sales${target ? `, in months when they reach ${bdt(target)}` : ''}`;
+}
+
+/** Who pays for the ads, in one line. */
+export function adCostSummary(d: ContractData) {
+  // With a service charge the ads are always the client's cost.
+  if (d.type === 'service' || d.adPayer === 'client') return 'Paid by the Client';
+  if (d.adPayer === 'agency') return 'Paid by Muvance';
+  const ours = toNumber(d.adAgencyPercent);
+  return `Shared: Muvance ${money0.format(ours)}%, the Client ${money0.format(100 - ours)}%`;
 }
 
 export function renderContract(d: ContractData, signatureUrl: string) {
   const client = esc(d.clientCompany.trim());
-  const project = d.feeModel === 'project';
-  const monthly = chargesMonthly(d.feeModel);
-  const commission = chargesCommission(d.feeModel);
-  const target = toNumber(d.salesTarget);
-  const share = `${money0.format(toNumber(d.commissionPercent))}%`;
+  const service = d.type === 'service';
+  const sales = d.type === 'sales';
+  const profit = d.type === 'profit';
+  const target = sales ? toNumber(d.salesTarget) : 0;
+  const share = `${money0.format(toNumber(d.sharePercent))}%`;
+  const base = profit ? 'Net Profit' : 'Sales';
+  const trial = trialOf(d);
+  const tests = toNumber(d.weeklyTests);
+  const adBudget = toNumber(d.adBudget);
+  const adPayer = service ? 'client' : d.adPayer;
   const start = longDate(d.startDate);
   const term = toNumber(d.termMonths);
   const notice = count(d.noticeDays, 'day');
   const payWithin = count(d.paymentDays, 'day');
   const lateFee = toNumber(d.lateFeePercent);
-  const setup = toNumber(d.setupFee);
   const rounds = toNumber(d.revisionRounds);
   const nonSolicit = toNumber(d.nonSolicitMonths);
   const services = lines(d.services).map(esc);
-  const deliverables = lines(d.deliverables).map(esc);
-  const exclusions = lines(d.exclusions).map(esc);
   const extra = lines(d.additionalTerms).map(esc);
   const contact = [d.clientEmail, d.clientPhone].filter(filled).map((s) => esc(s.trim()));
 
   /* Page 1: the parties and the key terms. */
   const opening = [
     block(
-      '<div class="title">Service Agreement</div><p class="subtitle">Digital marketing services</p>',
+      `<div class="title">Service Agreement</div><p class="subtitle">Digital marketing services · ${contractTypeLabels[d.type]}</p>`,
     ),
     block(
       `<div class="meta" style="grid-template-columns:1fr 1fr 1fr">
@@ -136,23 +176,59 @@ export function renderContract(d: ContractData, signatureUrl: string) {
     ),
   ];
 
+  const collectorTerms: Record<Collector, string> = {
+    client: "The Client's bank account",
+    agency: "Muvance's bank account",
+    joint: 'A joint bank account of both parties',
+  };
+  // In profit sharing, whoever paid a cost gets it back before the profit is split.
+  const refund = profit
+    ? ' Agreed Costs are first refunded to the party that paid them, and the Net Profit is then shared.'
+    : '';
+  const settlement: Record<Collector, string[]> = {
+    client: [
+      `Customers' payments, including cash on delivery collected by couriers, go to ${strong("the Client's bank account")}.`,
+      `Muvance will invoice its share${profit ? ', together with any Agreed Costs it has paid,' : ''} after the end of each month. The Client will pay within ${strong(payWithin)} of the invoice date.`,
+    ],
+    agency: [
+      `Customers' payments, including cash on delivery collected by couriers, go to ${strong("Muvance's bank account")}. Muvance receives this money on behalf of the Client and will keep a clear record of it.`,
+      `Within ${strong(payWithin)} of the end of each month, Muvance will send the Client a statement of the money received, keep its own share, and transfer the rest to the Client.${refund}`,
+      'Apart from its share and amounts the Client has agreed to, Muvance will not use or hold back the money it has received for the Client.',
+    ],
+    joint: [
+      `Customers' payments, including cash on delivery collected by couriers, go to ${strong('a joint bank account')} held in the names of both parties. Both can see its statements at any time, and a withdrawal needs the approval of both.`,
+      `Within ${strong(payWithin)} of the end of each month, the parties will agree the figures and pay each party its share from the account.${refund}`,
+      'Bank charges on the account are shared equally. When this agreement ends, the parties will settle all amounts due and close the account.',
+    ],
+  };
+
   const keyTerms = [
-    ['Fee', feeSummary(d)],
-    ['One-time setup fee', setup ? bdt(d.setupFee) : ''],
-    ['Payment', `Within ${payWithin} of the invoice date`],
+    ['Type of contract', contractTypeLabels[d.type]],
+    [service ? 'Service charge' : "Muvance's share", feeSummary(d)],
+    [
+      'Trial',
+      trial
+        ? `${trial.days} days for ${bdt(trial.fee)}, non-refundable. ${bdt(trial.rest)} more to continue`
+        : '',
+    ],
+    ["Customers' payments go to", service ? '' : collectorTerms[d.collector]],
     [
       'Ad Spend',
-      toNumber(d.adBudget)
-        ? `Paid by the Client, separately from the fee. Planned budget: ${bdt(d.adBudget)} a month`
-        : 'Paid by the Client, separately from the fee',
+      `${adCostSummary(d)}${adBudget ? `. Planned budget: ${bdt(adBudget)} a month` : ''}`,
+    ],
+    [
+      service ? 'Payment' : 'Monthly settlement',
+      service
+        ? `In advance each month, within ${payWithin} of the invoice date`
+        : d.collector === 'client'
+          ? `Within ${payWithin} of Muvance's invoice`
+          : `Within ${payWithin} of the end of each month`,
     ],
     [
       'Term',
-      project
-        ? 'From the start date until the project is complete'
-        : term
-          ? `${count(d.termMonths, 'month')} from the start date, then month to month`
-          : 'Month to month from the start date',
+      term
+        ? `${count(d.termMonths, 'month')} from the start date, then month to month`
+        : 'Month to month from the start date',
     ],
     ['Notice to end', `${notice} in writing`],
   ]
@@ -162,48 +238,121 @@ export function renderContract(d: ContractData, signatureUrl: string) {
 
   const definitions = [
     `${strong('Ad Spend')} means the money paid to advertising platforms to run the Client's advertisements.`,
-    `${strong('Deliverables')} means the finished work Muvance hands over to the Client under this agreement, such as advertisements, videos, designs, copy and pages.`,
-    ...(commission
+    `${strong('Creative')} means one advertisement design, image or video that is tested or run.`,
+    `${strong('Deliverables')} means the finished work Muvance hands over to the Client under this agreement, such as designs, scripts, copy and advertisements.`,
+    `${strong('External Charges')} means costs that are not part of Muvance's fee, as listed in the “External Charges” section.`,
+    ...(service
+      ? []
+      : [
+          `${strong('Sales')} means the total value of the Client's orders delivered to and paid for by customers in a calendar month, from every channel covered by the Services, after discounts and excluding delivery charges, cancelled orders and returned orders.`,
+        ]),
+    ...(profit
       ? [
-          `${strong('Delivered Sales')} means the total value of the Client's orders delivered to and paid for by customers in a calendar month, from every sales channel covered by the Services, after discounts and excluding delivery charges, cancelled orders and returned orders.`,
+          `${strong('Net Profit')} means the Sales of a calendar month, less the Agreed Costs of that month.`,
+          `${strong('Agreed Costs')} means only the costs listed in the “Profit sharing” section.`,
         ]
       : []),
     `${strong('Platforms')} means third-party services used to provide the Services, such as Meta, Google, TikTok, website hosts, payment gateways and couriers.`,
     `${strong('Services')} means the work described in the “Services” section, and anything added to it in writing.`,
   ];
 
-  const fees: Part[] = [];
-  if (project) {
-    fees.push(`The Client will pay Muvance a fee of ${strong(bdt(d.projectFee))} for the project.`);
-    if (filled(d.projectSchedule)) fees.push(`Payment schedule: ${esc(d.projectSchedule.trim())}`);
-  }
-  if (monthly)
-    fees.push(
-      `The Client will pay Muvance a fixed fee of ${strong(`${bdt(d.monthlyFee)} a month`)}, invoiced in advance at the start of each month of service.`,
-    );
-  if (commission) {
-    fees.push(
-      `The Client will ${monthly ? 'also ' : ''}pay Muvance ${strong(`${share} of Delivered Sales`)} for each calendar month, invoiced after the month ends.${
-        target
-          ? ` This share is payable only for months in which Delivered Sales reach the target of ${strong(bdt(d.salesTarget))}. When the target is reached, it is calculated on all Delivered Sales of that month; when it is not, no share is payable for that month. If the Services cover only part of a calendar month, the target is reduced in proportion.`
-          : ''
-      }`,
-      'Within 5 days of the end of each month, the Client will give Muvance a complete and accurate record of its orders, deliveries and returns for that month. Orders placed during the term but delivered within 30 days after it ends count as Delivered Sales.',
-      'Muvance may ask to see the courier, store and payment records that support the figures, on reasonable notice. If a check shows that Delivered Sales were under-reported, the Client will pay the difference within 7 days.',
-    );
-  }
-  if (setup)
-    fees.push(`A one-time setup fee of ${strong(bdt(d.setupFee))} is payable before work begins.`);
-  fees.push(
-    `Each invoice is payable within ${strong(payWithin)} of its date, by a payment method shown on the invoice or on pay.muvance.com. If the Client disputes part of an invoice, it will say so in writing before the due date and pay the rest on time.`,
+  const invoiceTerms: Part[] = [
+    'If the Client disputes part of an invoice, it will say so in writing before the due date and pay the rest on time.',
     'Fees do not include VAT or other taxes that apply by law, which are added where due. If the Client must deduct tax at source, it will deposit the tax and give Muvance the certificate or challan for it.',
     `${
       lateFee
         ? `Overdue amounts carry a late charge of ${money0.format(lateFee)}% a month until they are paid. `
         : ''
-    }If an invoice is more than 7 days overdue, Muvance may pause the Services after telling the Client in writing, until it is paid. Timelines move accordingly.`,
-    'Fees already paid for work done or time reserved are not refundable, except where this agreement or the law says otherwise.',
-  );
+    }If a payment is more than 7 days overdue, Muvance may pause the Services after telling the Client in writing, until it is paid. Timelines move accordingly.`,
+  ];
+
+  const trialClause: Clause[] = trial
+    ? [
+        {
+          title: 'Trial period',
+          parts: [
+            `The Services begin with a trial of ${strong(`${trial.days} days`)} from ${strong(start)}, so that the Client can see how Muvance works. The trial fee is ${strong(bdt(trial.fee))}, payable before the trial begins.`,
+            `The trial fee is ${strong('non-refundable')}, whether or not the Client continues.`,
+            `To continue, the Client pays the remaining ${strong(bdt(trial.rest))} of the first month's service charge by the last day of the trial. The trial fee counts towards that first month, which runs from the start date.`,
+            'If the Client does not wish to continue, it may stop at any time during the trial by telling Muvance in writing, with no notice period and without paying the remaining amount.',
+            'If the remaining amount is not paid by the last day of the trial, the Services stop and this agreement ends, unless Muvance agrees in writing to extend the time. Neither party then owes the other anything further, except External Charges the Client has already approved.',
+          ],
+        },
+      ]
+    : [];
+
+  const fees: Clause[] = service
+    ? [
+        {
+          title: 'Service charge and payment',
+          parts: [
+            `The Client will pay Muvance a service charge of ${strong(`${bdt(toNumber(d.monthlyFee))} a month`)}, in advance for each month of service.${
+              trial ? ' The first month is paid as set out in the “Trial period” section.' : ''
+            }`,
+            `Each invoice is payable within ${strong(payWithin)} of its date, by a payment method shown on the invoice or on pay.muvance.com.`,
+            ...invoiceTerms,
+            'Service charges already paid for work done or time reserved are not refundable, except where this agreement or the law says otherwise.',
+          ],
+        },
+      ]
+    : [
+        {
+          title: profit ? 'Profit sharing' : 'Sales percentage',
+          parts: [
+            `For each calendar month, Muvance receives ${strong(`${share} of ${base}`)} as its fee for the Services.${
+              profit
+                ? ` The remaining ${money0.format(100 - toNumber(d.sharePercent))}% belongs to the Client.`
+                : ''
+            }${
+              target
+                ? ` This is due only for months in which Sales reach ${strong(bdt(target))}, and is then calculated on all Sales of that month.`
+                : ''
+            }`,
+            ...(profit
+              ? [
+                  'Net Profit is Sales less these Agreed Costs, each supported by a bill, receipt or record:',
+                  { bullets: ['Ad Spend', ...lines(d.profitCosts).map(esc)] },
+                  'Any other cost, such as rent, salaries, loans or equipment, is not deducted unless both parties agree in writing.',
+                  d.carryLosses
+                    ? 'If the Agreed Costs of a month are higher than its Sales, no share is due for that month, and the loss is deducted from the Net Profit of the following months until it is recovered.'
+                    : 'If the Agreed Costs of a month are higher than its Sales, no share is due for that month. The loss is not carried forward, and Muvance is not responsible for it.',
+                ]
+              : []),
+            `Within 5 days of the end of each month, the parties will share complete and accurate records of that month's orders, deliveries, returns${
+              profit ? ', payments and costs' : ' and payments'
+            }. Orders placed during the term but delivered within 30 days after it ends count as Sales.`,
+            'Either party may check the courier, store, bank and payment records that support the figures, on reasonable notice. If a check shows a mistake, the difference is paid within 7 days.',
+          ],
+        },
+        {
+          title: "Customers' payments and settlement",
+          parts: [
+            ...settlement[d.collector].map((text) => text),
+            ...(filled(d.accountDetails)
+              ? ['The account is:', { bullets: lines(d.accountDetails).map(esc) }]
+              : []),
+            'The account may be changed only by written agreement. Neither party will ask customers to pay into any other account.',
+            ...(d.collector === 'client' ? invoiceTerms : invoiceTerms.slice(1, 2)),
+          ],
+        },
+      ];
+
+  const adText = {
+    client: `Ad Spend is paid by the Client and is separate from Muvance's fee.`,
+    agency: profit
+      ? 'Ad Spend is paid in advance by Muvance.'
+      : 'Ad Spend is paid by Muvance out of its share of Sales, and is not charged to the Client.',
+    shared: `Ad Spend is shared: Muvance pays ${strong(`${money0.format(toNumber(d.adAgencyPercent))}%`)} and the Client pays ${strong(`${money0.format(100 - toNumber(d.adAgencyPercent))}%`)}. Each party provides its part before the advertisements run.`,
+  }[adPayer];
+
+  const charges = [
+    ['Advertising cost (Ad Spend)', adCostSummary(d)],
+    ...d.externalCharges
+      .filter((c) => filled(c.name))
+      .map((c) => [c.name.trim(), c.rate.trim() || 'Quoted in advance']),
+  ]
+    .map(([name, rate]) => `<tr><td>${esc(name ?? '')}</td><td>${esc(rate ?? '')}</td></tr>`)
+    .join('');
 
   const list: Clause[] = [
     {
@@ -219,19 +368,32 @@ export function renderContract(d: ContractData, signatureUrl: string) {
       parts: [
         'Muvance will provide the following Services to the Client:',
         { bullets: services },
-        ...(deliverables.length
-          ? [
-              project ? 'The Deliverables are:' : 'The Deliverables are, unless agreed otherwise:',
-              { bullets: deliverables },
-            ]
-          : []),
-        ...(exclusions.length
-          ? ['The following are not included in the fee:', { bullets: exclusions }]
-          : []),
         'Muvance will provide the Services with reasonable skill and care, using suitably experienced people. It may use trusted freelancers or partners and remains responsible for their work.',
         'Work outside this scope is quoted separately and begins once the Client has approved the quote in writing.',
       ],
     },
+    ...(tests
+      ? [
+          {
+            title: 'How we work each week',
+            parts: [
+              `Muvance will test at least ${strong(`${count(d.weeklyTests, 'Creative')} every week`)}. These are normally graphic designs, which Muvance makes at no extra charge.`,
+              'Each week follows the same process:',
+              {
+                bullets: [
+                  `${strong('Test.')} Muvance designs the Creatives and runs them as advertisements.`,
+                  `${strong('Report.')} Muvance sends the Client a report showing which Creatives are performing and which are not.`,
+                  `${strong('Script.')} Muvance writes video scripts based on what is working.`,
+                  `${strong('Film.')} The Client makes the videos from these scripts and sends them to Muvance.`,
+                  `${strong('Run.')} Muvance runs the videos as advertisements, and the results guide the next week.`,
+                ],
+              },
+              "Filming and video editing are not part of Muvance's fee. Muvance can arrange them as an External Charge.",
+              'If approvals, videos, access or Ad Spend are late, the number of tests for that week may be lower.',
+            ],
+          },
+        ]
+      : []),
     {
       title: "Client's responsibilities",
       parts: [
@@ -239,6 +401,11 @@ export function renderContract(d: ContractData, signatureUrl: string) {
         {
           bullets: [
             'give Muvance the product information, prices, stock updates, brand material and access it needs, promptly;',
+            ...(tests
+              ? [
+                  "make videos from Muvance's scripts and send them in good time for the week's tests;",
+                ]
+              : []),
             'name one contact person who can make decisions and give approvals;',
             'confirm, pack and deliver customer orders and handle customer service, returns and refunds, unless these are part of the Services; and',
             'tell Muvance in good time about price changes, stock shortages, offers and anything else that affects the advertising.',
@@ -260,16 +427,32 @@ export function renderContract(d: ContractData, signatureUrl: string) {
         'Muvance may adjust budgets, audiences, bids and the variations of approved advertisements without separate approval, as part of managing campaigns day to day.',
       ],
     },
+    ...trialClause,
+    ...fees,
+    {
+      title: 'External Charges',
+      parts: [
+        'These costs are separate from the Services, and are paid as shown:',
+        { raw: `<table class="summary">${charges}</table>` },
+        `Muvance will tell the Client the cost and get written approval before any External Charge is taken on. ${
+          profit
+            ? 'Except for Ad Spend, they are paid by the Client and count as Agreed Costs.'
+            : `${adPayer === 'client' ? 'They' : 'Except for Ad Spend, they'} are paid by the Client in advance, either to the supplier or to Muvance.`
+        }`,
+      ],
+    },
     {
       title: 'Ad accounts and Ad Spend',
       parts: [
         "The Client owns its ad accounts, pages, pixels, website, domain and customer data. It will give Muvance access through each Platform's partner or team access, and not by sharing personal passwords.",
-        `Ad Spend is paid by the Client and is separate from Muvance's fee.${
-          toNumber(d.adBudget)
-            ? ` The planned budget is ${strong(`${bdt(d.adBudget)} a month`)}.`
-            : ''
-        } Muvance will not go above the budget the Client has approved without written permission.`,
-        'If Muvance arranges Ad Spend or ad credit for the Client, the Client pays for it in advance, at the rate agreed at the time.',
+        `${adText}${
+          adBudget ? ` The planned budget is ${strong(`${bdt(adBudget)} a month`)}.` : ''
+        } Muvance will not go above the approved budget without the Client's written permission.`,
+        ...(adPayer === 'client'
+          ? [
+              'If Muvance arranges Ad Spend or ad credit for the Client, the Client pays for it in advance, at the rate agreed at the time.',
+            ]
+          : []),
         "Platforms set their own rules. Muvance will follow them with care, but it does not control and is not responsible for a Platform's decisions, including rejected advertisements, restricted accounts, outages, or changes in prices or policies. It will help the Client to appeal or recover where possible.",
       ],
     },
@@ -280,7 +463,6 @@ export function renderContract(d: ContractData, signatureUrl: string) {
         'The parties will use one agreed channel for day-to-day communication. Muvance replies during its working hours, Saturday to Thursday, 11:00 AM to 7:00 PM, excluding public holidays.',
       ],
     },
-    { title: 'Fees and payment', parts: fees },
     {
       title: 'Results',
       parts: [
@@ -322,26 +504,18 @@ export function renderContract(d: ContractData, signatureUrl: string) {
       parts: [
         'Each party will compensate the other for reasonable losses from a claim by a third party that is caused by breaking its assurances above. The party receiving the claim will tell the other promptly and give it a fair chance to respond.',
         'Neither party is liable to the other for indirect losses, or for loss of profit, sales, data or goodwill. This does not reduce the fees payable under this agreement.',
-        `Muvance's total liability under this agreement is limited to the fees the Client paid to Muvance ${
-          project
-            ? 'for the project'
-            : 'in the 3 months before the event that gave rise to the claim'
-        }.`,
+        `Muvance's total liability under this agreement is limited to the fees Muvance received in the 3 months before the event that gave rise to the claim.`,
         'Nothing in this agreement limits liability for fraud, wilful misconduct, or anything that cannot be limited by law.',
       ],
     },
     {
       title: 'Term and ending the agreement',
       parts: [
-        project
-          ? `This agreement starts on ${strong(start)} and continues until the project is complete and paid for in full.`
-          : term
-            ? `This agreement starts on ${strong(start)} and runs for an initial term of ${strong(count(d.termMonths, 'month'))}. After that it continues from month to month until either party ends it.`
-            : `This agreement starts on ${strong(start)} and continues from month to month until either party ends it.`,
-        `Either party may end this agreement by giving the other ${strong(`${notice}' written notice`.replace("day' ", "day's "))}${
-          !project && term
-            ? ', to take effect at the end of the initial term or any time after it'
-            : ''
+        term
+          ? `This agreement starts on ${strong(start)} and runs for an initial term of ${strong(count(d.termMonths, 'month'))}. After that it continues from month to month until either party ends it.`
+          : `This agreement starts on ${strong(start)} and continues from month to month until either party ends it.`,
+        `${trial ? 'After the trial, either' : 'Either'} party may end this agreement by giving the other ${strong(`${notice}${toNumber(d.noticeDays) === 1 ? "'s" : "'"} written notice`)}${
+          term ? ', to take effect at the end of the initial term or any time after it' : ''
         }.`,
         'Either party may end it immediately in writing if the other seriously breaks its terms and does not put this right within 14 days of being asked to in writing, or if the other becomes insolvent or stops doing business.',
         'Muvance may refuse or stop work that it reasonably believes is unlawful, misleading or against the rules of a Platform.',
@@ -350,7 +524,7 @@ export function renderContract(d: ContractData, signatureUrl: string) {
     {
       title: 'When the agreement ends',
       parts: [
-        `The Client will pay for all Services provided${commission ? ', and the share of Delivered Sales due,' : ''} up to the end date, together with any costs Muvance has already committed to with the Client's approval.`,
+        `The Client will pay for all Services provided up to the end date${service ? '' : `, and the parties will settle ${base} up to that date`}, together with any costs Muvance has already committed to with the Client's approval.`,
         "Within 7 working days of the end date and payment of all amounts due, Muvance will hand over the final Deliverables, and any of the Client's material it holds. It will remove its own access to the Client's accounts, or the Client may do so.",
         'The sections on fees, ownership, confidentiality, liability, and disputes continue after this agreement ends.',
       ],

@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { feeSummary, renderContract, type ContractData } from './contract-template';
+import {
+  adCostSummary,
+  collectors,
+  feeSummary,
+  renderContract,
+  trialOf,
+  type ContractData,
+} from './contract-template';
 
 const base: ContractData = {
+  type: 'service',
   agreementNo: 'MD/SA/2026-12-30',
   agreementDate: '2026-12-30',
   startDate: '2027-01-01',
@@ -12,59 +20,78 @@ const base: ContractData = {
   clientDesignation: 'Owner',
   clientEmail: 'a@example.com',
   clientPhone: '',
-  services: 'Ads\nVideos',
-  deliverables: '',
-  exclusions: '',
-  feeModel: 'commission',
+  services: 'Media buying\nGraphic design',
+  weeklyTests: '8',
+  externalCharges: [{ name: 'Video editing', rate: 'BDT 1,000 a video' }],
   monthlyFee: '30,000',
-  commissionPercent: '5',
-  salesTarget: '1000000',
-  projectFee: '50000',
-  projectSchedule: 'Half now, half later.',
-  setupFee: '',
+  trialDays: '7',
+  trialFee: '2,500',
+  sharePercent: '5',
+  salesTarget: '',
+  profitCosts: 'Cost of the products sold',
+  carryLosses: false,
+  collector: 'client',
+  accountDetails: '',
+  adPayer: 'agency',
+  adAgencyPercent: '40',
+  adBudget: '',
   paymentDays: '7',
   lateFeePercent: '',
-  adBudget: '',
   termMonths: '3',
   noticeDays: '30',
   revisionRounds: '2',
   approvalDays: '1',
-  reporting: 'Every month',
+  reporting: 'Every week',
   nonSolicitMonths: '0',
   portfolio: true,
   noticeEmail: '',
   additionalTerms: '',
   signed: false,
 };
+const render = (d: Partial<ContractData>) => renderContract({ ...base, ...d }, 'sig.png');
 
 describe('client contract', () => {
-  it('states the fee for each way of paying', () => {
-    expect(feeSummary(base)).toBe('5% of Delivered Sales, in months when they reach BDT 1,000,000');
-    expect(feeSummary({ ...base, feeModel: 'fixed' })).toBe('BDT 30,000 a month');
-    expect(feeSummary({ ...base, feeModel: 'fixed_commission', salesTarget: '' })).toBe(
-      'BDT 30,000 a month, plus 5% of Delivered Sales',
-    );
-    expect(feeSummary({ ...base, feeModel: 'project' })).toBe('BDT 50,000 for the project');
+  it('service charge: a trial whose fee counts towards the first month', () => {
+    expect(trialOf(base)).toEqual({ days: 7, fee: 2500, rest: 27500 });
+    expect(feeSummary(base)).toBe('BDT 30,000 a month');
+    const html = render({});
+    expect(html).toContain('non-refundable');
+    expect(html).toContain('BDT 27,500');
+    expect(html).toContain('8 Creatives every week');
+    expect(html).toContain('BDT 1,000 a video');
+    // Ads are always the client's cost here, and there is no money to collect or share.
+    expect(adCostSummary(base)).toBe('Paid by the Client');
+    expect(html).not.toContain('Net Profit');
+    expect(html).not.toContain('joint bank account');
+    expect(render({ trialDays: '0' })).not.toContain('Trial period');
   });
 
-  it('only includes the terms that apply', () => {
-    const fixed = renderContract({ ...base, feeModel: 'fixed' }, 'sig.png');
-    expect(fixed).not.toContain('Delivered Sales');
-    expect(fixed).not.toContain('late charge');
-    const project = renderContract({ ...base, feeModel: 'project' }, 'sig.png');
-    expect(project).toContain('Half now, half later.');
-    expect(project).not.toContain('initial term');
-    expect(renderContract({ ...base, lateFeePercent: '2' }, 'sig.png')).toContain(
-      'late charge of 2% a month',
+  it('sales percentage: says who collects the money and who pays for ads', () => {
+    expect(feeSummary({ ...base, type: 'sales' })).toBe("5% of each month's Sales");
+    const pages = collectors.map((collector) => render({ type: 'sales', collector }));
+    expect(new Set(pages).size).toBe(3);
+    expect(pages[2]).toContain('a joint bank account');
+    expect(pages[0]).toContain('Paid by Muvance');
+    expect(pages[0]).not.toContain('Trial period');
+    expect(pages[0]).not.toContain('Net Profit');
+    expect(adCostSummary({ ...base, type: 'sales', adPayer: 'shared' })).toBe(
+      'Shared: Muvance 40%, the Client 60%',
     );
+  });
+
+  it('profit sharing: lists the costs and what happens to a loss', () => {
+    const html = render({ type: 'profit', sharePercent: '30' });
+    expect(html).toContain('30% of Net Profit');
+    expect(html).toContain('Cost of the products sold');
+    expect(html).toContain('The loss is not carried forward');
+    expect(render({ type: 'profit', carryLosses: true })).toContain('until it is recovered');
   });
 
   it('escapes what is typed, and is signed only when asked', () => {
-    const html = renderContract(base, 'sig.png');
+    const html = render({});
     expect(html).not.toContain('<b>&');
     expect(html).toContain('Acme &lt;b&gt;&amp; Sons');
     expect(html).not.toContain('sig.png');
-    expect(renderContract({ ...base, signed: true }, 'sig.png')).toContain('sig.png');
-    expect(html).toContain('1 working day<');
+    expect(render({ signed: true })).toContain('sig.png');
   });
 });
