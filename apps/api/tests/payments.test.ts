@@ -267,6 +267,36 @@ describe('payments', () => {
     expect((await owner.patch(path).send({ grants: ['settings:manage'] })).status).toBe(400);
   });
 
+  it('documents can be switched for admins too, but not for owners', async () => {
+    const { agent: owner, user: ownerUser } = await signedIn('owner');
+    const { agent: admin, user: adminUser } = await signedIn('admin');
+    const { agent: admin2, user: admin2User } = await signedIn('admin');
+    const path = (u: { _id: { toHexString(): string } }) => `/api/team/${u._id.toHexString()}`;
+    const docs = async (a: typeof admin) =>
+      ((await a.get('/api/auth/me')).body.permissions as string[]).filter((p) =>
+        p.startsWith('documents:'),
+      );
+    expect(await docs(admin)).toHaveLength(4);
+
+    const off = await owner.patch(path(adminUser)).send({ grants: ['documents:invoice'] });
+    expect(off.body.grants).toEqual(['documents:invoice']);
+    expect(await docs(admin)).toEqual(['documents:invoice']);
+
+    // An admin can switch another admin's documents, but not their role, their own, or an owner's.
+    const all = [...(await docs(admin2))];
+    expect((await admin2.patch(path(adminUser)).send({ grants: all })).status).toBe(200);
+    expect(await docs(admin)).toEqual(all);
+    expect((await admin2.patch(path(adminUser)).send({ grants: [], role: 'viewer' })).status).toBe(
+      403,
+    );
+    expect((await admin2.patch(path(admin2User)).send({ grants: [] })).status).toBe(400);
+    expect((await admin2.patch(path(ownerUser)).send({ grants: [] })).status).toBe(403);
+
+    // Made a member, an admin doesn't keep the documents that came with the role.
+    await owner.patch(path(adminUser)).send({ role: 'member' });
+    expect(await docs(admin)).toEqual([]);
+  });
+
   it('bKash and Nagad: shown when switched on, and only methods that are on can be used', async () => {
     const { agent: owner } = await signedIn('owner');
     const base = {

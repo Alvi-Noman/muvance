@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { ObjectId } from 'mongodb';
-import { mailLocalPartSchema, usernameKey } from '@muvance/shared';
+import { can, grantablePermissions, mailLocalPartSchema, usernameKey } from '@muvance/shared';
 import type {
   AppAccess,
   CreateUserInput,
@@ -201,14 +201,28 @@ export const teamService = {
     if (self && (input.role || input.status || input.apps || input.grants)) {
       throw HttpError.badRequest("You can't change your own role or access.");
     }
-    if (!self && !canManageRole(actor, target.role)) throw HttpError.forbidden();
+    // Admins can switch documents for other admins too, but nothing else about them.
+    const documentsOnly = Object.keys(input).every((key) => key === 'grants');
+    const allowed = canManageRole(actor, target.role) || (documentsOnly && target.role !== 'owner');
+    if (!self && !allowed) throw HttpError.forbidden();
     if (input.role && !canManageRole(actor, input.role)) throw HttpError.forbidden();
 
     const set: Partial<UserDoc> = { updatedAt: new Date() };
     if (input.name) set.name = input.name;
-    if (input.role) set.role = input.role;
+    if (input.role && input.role !== target.role) {
+      set.role = input.role;
+      // The new role's documents apply. Someone who had them as an admin doesn't keep them.
+      set.revoked = [];
+      if (grantablePermissions.some((g) => can(target.role, g) && !can(input.role!, g))) {
+        set.grants = [];
+      }
+    }
     if (input.status) set.status = input.status;
-    if (input.grants) set.grants = [...new Set(input.grants)];
+    if (input.grants) {
+      const on = input.grants;
+      set.grants = grantablePermissions.filter((g) => on.includes(g));
+      set.revoked = grantablePermissions.filter((g) => !on.includes(g));
+    }
     if (input.apps) {
       set.apps = input.apps;
       await this.applyMail(actor, target, input.apps);

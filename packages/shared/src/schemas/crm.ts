@@ -26,7 +26,7 @@ export const permissions = [
    * made, not Accounts.
    */
   'payments:link',
-  /** Make each company document. Owners and admins have them; others get them one by one (see grants). */
+  /** Make each company document. Owners and admins start with them; anyone's can be switched (see grants). */
   'documents:invoice',
   'documents:offer',
   'documents:appointment',
@@ -64,7 +64,7 @@ export function can(role: Role, permission: Permission) {
   return rolePermissions[role].includes(permission);
 }
 
-/** Extra access an owner or admin can switch on for one person, whatever their role. */
+/** Access an owner or admin can switch on or off for one person, whatever their role. */
 export const grantablePermissions = [
   'documents:invoice',
   'documents:offer',
@@ -87,22 +87,25 @@ export const grantDescriptions: Record<GrantablePermission, string> = {
   'documents:contract': 'Can make client contracts, with the CEO signature on them.',
 };
 
-/** What this person may do: their role's permissions plus anything given to them alone. */
-export function userCan(
-  user: { role: Role; grants?: readonly GrantablePermission[] | null },
-  permission: Permission,
-) {
-  return (
-    can(user.role, permission) ||
-    (user.grants ?? []).some((grant: Permission) => grant === permission)
-  );
+/** Someone's role, and the access switched on or off for them alone. */
+export type AccessHolder = {
+  role: Role;
+  grants?: readonly GrantablePermission[] | null;
+  /** Switched off for them although their role has it. Never applies to owners. */
+  revoked?: readonly GrantablePermission[] | null;
+};
+
+/** What this person may do: what their role allows, with anything switched on or off for them. */
+export function userCan(user: AccessHolder, permission: Permission) {
+  const has = (list?: readonly Permission[] | null) => (list ?? []).includes(permission);
+  if (user.role === 'owner') return can(user.role, permission);
+  if (has(user.revoked)) return false;
+  return can(user.role, permission) || has(user.grants);
 }
 
 /** Every permission this person has. */
-export const permissionsOf = (user: {
-  role: Role;
-  grants?: readonly GrantablePermission[] | null;
-}): Permission[] => permissions.filter((p) => userCan(user, p));
+export const permissionsOf = (user: AccessHolder): Permission[] =>
+  permissions.filter((p) => userCan(user, p));
 
 /* ------------------------------------------------------------------ */
 /* Muvance accounts: one sign-in for every app                         */
@@ -554,7 +557,7 @@ export const updateUserSchema = z
     role: z.enum(roles),
     status: z.enum(['active', 'disabled']),
     apps: appAccessSchema,
-    /** Extra access for this person alone, e.g. making invoices for a member. */
+    /** All the documents this person can create; the rest are switched off, whatever their role. */
     grants: z.array(z.enum(grantablePermissions)).max(grantablePermissions.length),
   })
   .partial()
@@ -953,7 +956,7 @@ export interface UserDto {
   address: string | null;
   /** The apps they may use. */
   apps: AppAccess;
-  /** Extra access given to them alone, beyond their role. */
+  /** The documents they can create, from their role or switched on for them. */
   grants: GrantablePermission[];
   /** Their mailbox's picture, if any. */
   avatarUrl: string | null;

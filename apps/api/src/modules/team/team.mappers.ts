@@ -1,6 +1,7 @@
 import {
   grantablePermissions,
   permissionsOf,
+  userCan,
   type InviteDto,
   type MeDto,
   type UserDto,
@@ -25,8 +26,7 @@ export function toUserDto(
     lastLoginAt: iso(user.lastLoginAt),
     address: addressOf(user),
     apps: appsOf(user),
-    // Leaves out grants that no longer exist (payment links, which everyone now has).
-    grants: grantablePermissions.filter((g) => user.grants?.includes(g)),
+    grants: grantablePermissions.filter((g) => userCan(user, g)),
     avatarUrl: avatarUrlOf(user, mailbox),
   };
 }

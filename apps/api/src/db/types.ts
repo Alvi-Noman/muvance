@@ -70,6 +70,8 @@ export interface UserDoc {
   apps?: AppAccess;
   /** Extra access for them alone, beyond their role (e.g. making invoices). */
   grants?: GrantablePermission[];
+  /** Switched off for them alone, although their role has it. */
+  revoked?: GrantablePermission[];
   /** The email they used before getting a Muvance address; still accepted at sign-in. */
   contactEmail?: string | null;
   /** Digital Marketer or BDE, chosen in To-do on first use. */

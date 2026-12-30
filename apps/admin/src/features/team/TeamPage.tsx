@@ -19,7 +19,6 @@ import {
   createUserSchema,
   muvanceApps,
   roleDescriptions,
-  can,
   grantDescriptions,
   grantLabels,
   grantablePermissions,
@@ -107,9 +106,19 @@ export function TeamPage() {
 
   const toggleGrant = (user: UserDto, grant: GrantablePermission) => {
     const on = !user.grants.includes(grant);
+    // Documents are made in the Admin CRM, so they need it to use this.
+    const needsAdmin = on && !user.apps.admin;
+    if (
+      needsAdmin &&
+      !confirm(
+        `${user.name} needs the Admin CRM for this. Switch it on too? They will be a ${roleLabels[user.role]}: ${roleDescriptions[user.role]}`,
+      )
+    )
+      return;
     updateUser.mutate(
       {
         id: user.id,
+        ...(needsAdmin && { apps: { ...user.apps, admin: true } }),
         grants: on ? [...user.grants, grant] : user.grants.filter((g) => g !== grant),
       },
       {
@@ -321,46 +330,50 @@ export function TeamPage() {
                     )}
                   </div>
                 </div>
-                {user.apps.admin && (
-                  <div
-                    className="flex flex-wrap items-center gap-1.5 xl:pl-12"
-                    role="group"
-                    aria-label={`Documents ${user.name} can create`}
-                  >
-                    {grantablePermissions.map((grant) => {
-                      // Admins and owners have them all with their role.
-                      const fromRole = can(user.role, grant);
-                      const on = fromRole || user.grants.includes(grant);
-                      const disabled = !manageable || fromRole || user.status !== 'active';
-                      return (
-                        <button
-                          key={grant}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => toggleGrant(user, grant)}
-                          title={
-                            fromRole
-                              ? `Comes with the ${roleLabels[user.role]} role`
+                <div
+                  className="flex flex-wrap items-center gap-1.5 xl:pl-12"
+                  role="group"
+                  aria-label={`Documents ${user.name} can create`}
+                >
+                  {grantablePermissions.map((grant) => {
+                    const owner = user.role === 'owner';
+                    const on = user.grants.includes(grant);
+                    // Anyone's can be switched, admins included. Owners always have them all.
+                    const disabled =
+                      isMe ||
+                      owner ||
+                      user.status !== 'active' ||
+                      (!user.apps.admin && !manageable);
+                    return (
+                      <button
+                        key={grant}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => toggleGrant(user, grant)}
+                        title={
+                          owner
+                            ? 'Owners can always create every document'
+                            : isMe
+                              ? "You can't change your own access"
                               : grantDescriptions[grant]
-                          }
-                          aria-pressed={on}
-                          className={cn(
-                            'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition',
-                            on
-                              ? 'border-emerald-700 bg-emerald-700 text-white'
-                              : 'border-black/10 text-neutral-500',
-                            !disabled && 'hover:border-black/40',
-                            disabled && 'cursor-default',
-                            fromRole && 'opacity-70',
-                          )}
-                        >
-                          {on && <Check className="size-3" aria-hidden />}
-                          {grantLabels[grant]}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                        }
+                        aria-pressed={on}
+                        className={cn(
+                          'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition',
+                          on
+                            ? 'border-emerald-700 bg-emerald-700 text-white'
+                            : 'border-black/10 text-neutral-500',
+                          !disabled && 'hover:border-black/40',
+                          disabled && 'cursor-default',
+                          owner && 'opacity-70',
+                        )}
+                      >
+                        {on && <Check className="size-3" aria-hidden />}
+                        {grantLabels[grant]}
+                      </button>
+                    );
+                  })}
+                </div>
               </li>
             );
           })}
