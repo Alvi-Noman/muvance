@@ -76,4 +76,5 @@ apiRouter.use('/unfinished-bookings', admin, unfinishedRouter);
 apiRouter.use('/admin/applications', admin, applicationsRouter);
 apiRouter.use('/team', admin, teamRouter);
 apiRouter.use('/settings', admin, settingsRouter);
-apiRouter.use('/accounts', admin, accountsRouter);
+// Everyone can make payment links; the rest of Accounts needs the Admin CRM (see the router).
+apiRouter.use('/accounts', requireAuth, accountsRouter);

@@ -23,6 +23,7 @@ import {
   type UpdatePaymentData,
 } from '@muvance/shared';
 import { env } from '@/config/env';
+import { appsOf } from '@/modules/auth/account';
 import { collections } from '@/db/client';
 import type {
   LeadDoc,
@@ -574,9 +575,16 @@ export const paymentsService = {
 
   async createLink(input: CreatePaymentLinkData, actor: UserDoc) {
     const now = new Date();
+    // Without the Admin CRM they type the client themselves, and learn nothing from the leads.
+    const seesLeads = appsOf(actor).admin;
+    if (input.leadId && !seesLeads) {
+      throw HttpError.forbidden("Type the client's name and number instead of picking a lead.");
+    }
+    const client = await resolveClient(input);
+    if (!seesLeads) client.businessName = input.client?.businessName ?? '';
     const doc = await insert({
       ...blankPayment(now),
-      ...(await resolveClient(input)),
+      ...client,
       direction: 'in',
       source: 'link',
       status: 'requested',

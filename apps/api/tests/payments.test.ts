@@ -297,6 +297,41 @@ describe('payments', () => {
     expect(await docs(admin)).toEqual([]);
   });
 
+  it('without the Admin CRM: documents and own payment links, and nothing about leads', async () => {
+    const { agent: owner } = await signedIn('owner');
+    const leadId = await makeLead(owner);
+    const { agent, user } = await signedIn('admin');
+    const apps = { admin: false, mail: false, chat: true, meet: true };
+    const path = `/api/team/${user._id.toHexString()}`;
+    await owner.patch(path).send({ apps });
+    const given = await owner.patch(path).send({ grants: ['documents:invoice'] });
+    expect(given.body).toMatchObject({ grants: ['documents:invoice'], apps: { admin: false } });
+    expect((await agent.get('/api/auth/me')).body.permissions).toContain('documents:invoice');
+
+    const link = { purpose: 'trial_fee', amount: 2500 };
+    const client = { name: 'Typed', phone: '01711-000111' };
+    const made = await agent.post('/api/accounts/links').send({ ...link, client });
+    expect(made.status).toBe(201);
+    // The number belongs to a lead, but the lead's details don't come back.
+    expect(made.body.client).toMatchObject({ name: 'Typed', businessName: '' });
+    expect((await agent.get('/api/accounts/my-links')).body.items).toHaveLength(1);
+    expect((await agent.post('/api/accounts/links').send({ ...link, leadId })).status).toBe(403);
+
+    // Even with an admin's role, everything else stays closed.
+    for (const url of [
+      '/api/accounts/payments',
+      '/api/accounts/settings',
+      '/api/accounts/links/',
+      '/api/leads',
+      '/api/team',
+    ]) {
+      expect((await agent.get(url)).status).toBe(403);
+    }
+    const id = made.body.id as string;
+    expect((await agent.patch(`/api/accounts/payments/${id}`).send({})).status).toBe(403);
+    expect((await agent.delete(`/api/accounts/payments/${id}`)).status).toBe(403);
+  });
+
   it('bKash and Nagad: shown when switched on, and only methods that are on can be used', async () => {
     const { agent: owner } = await signedIn('owner');
     const base = {

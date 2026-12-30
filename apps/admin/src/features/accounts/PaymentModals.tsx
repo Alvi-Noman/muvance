@@ -67,6 +67,7 @@ function ClientPicker({
   onChange: (client: ClientChoice | null) => void;
   optional?: boolean;
 }) {
+  const canSearch = useCan('leads:read');
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => {
@@ -77,7 +78,7 @@ function ClientPicker({
     queryKey: ['accounts', 'client-search', q],
     queryFn: () =>
       api.get<LeadListDto>(`/leads?q=${encodeURIComponent(q)}&pageSize=8&sort=-lastActivityAt`),
-    enabled: q.length >= 2,
+    enabled: canSearch && q.length >= 2,
   });
 
   if (value?.kind === 'lead') {
@@ -101,37 +102,42 @@ function ClientPicker({
     );
   }
 
-  if (value?.kind === 'new') {
+  if (value?.kind === 'new' || !canSearch) {
+    const typed = value ?? emptyNew;
     return (
       <div className="space-y-3 rounded-xl border border-black/10 p-3.5">
         <div className="flex items-center justify-between">
-          <p className="text-sm font-medium text-neutral-800">Not in the CRM</p>
-          <button
-            type="button"
-            onClick={() => onChange(null)}
-            className="text-xs text-hud hover:underline"
-          >
-            Search leads instead
-          </button>
+          <p className="text-sm font-medium text-neutral-800">
+            {canSearch ? 'Not in the CRM' : 'Client'}
+          </p>
+          {canSearch && (
+            <button
+              type="button"
+              onClick={() => onChange(null)}
+              className="text-xs text-hud hover:underline"
+            >
+              Search leads instead
+            </button>
+          )}
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <Input
             aria-label="Client name"
             placeholder="Name"
-            value={value.name}
-            onChange={(e) => onChange({ ...value, name: e.target.value })}
+            value={typed.name}
+            onChange={(e) => onChange({ ...typed, name: e.target.value })}
           />
           <Input
             aria-label="Phone"
             placeholder="Phone"
-            value={value.phone}
-            onChange={(e) => onChange({ ...value, phone: e.target.value })}
+            value={typed.phone}
+            onChange={(e) => onChange({ ...typed, phone: e.target.value })}
           />
           <Input
             aria-label="Business"
             placeholder="Business (optional)"
-            value={value.businessName}
-            onChange={(e) => onChange({ ...value, businessName: e.target.value })}
+            value={typed.businessName}
+            onChange={(e) => onChange({ ...typed, businessName: e.target.value })}
           />
         </div>
         <p className="text-xs text-neutral-500">

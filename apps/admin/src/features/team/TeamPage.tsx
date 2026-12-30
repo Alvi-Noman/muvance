@@ -106,19 +106,9 @@ export function TeamPage() {
 
   const toggleGrant = (user: UserDto, grant: GrantablePermission) => {
     const on = !user.grants.includes(grant);
-    // Documents are made in the Admin CRM, so they need it to use this.
-    const needsAdmin = on && !user.apps.admin;
-    if (
-      needsAdmin &&
-      !confirm(
-        `${user.name} needs the Admin CRM for this. Switch it on too? They will be a ${roleLabels[user.role]}: ${roleDescriptions[user.role]}`,
-      )
-    )
-      return;
     updateUser.mutate(
       {
         id: user.id,
-        ...(needsAdmin && { apps: { ...user.apps, admin: true } }),
         grants: on ? [...user.grants, grant] : user.grants.filter((g) => g !== grant),
       },
       {
@@ -338,12 +328,8 @@ export function TeamPage() {
                   {grantablePermissions.map((grant) => {
                     const owner = user.role === 'owner';
                     const on = user.grants.includes(grant);
-                    // Anyone's can be switched, admins included. Owners always have them all.
-                    const disabled =
-                      isMe ||
-                      owner ||
-                      user.status !== 'active' ||
-                      (!user.apps.admin && !manageable);
+                    // Anyone's can be switched, with or without the Admin CRM. Owners have them all.
+                    const disabled = isMe || owner || user.status !== 'active';
                     return (
                       <button
                         key={grant}

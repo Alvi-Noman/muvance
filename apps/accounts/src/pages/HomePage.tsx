@@ -10,7 +10,15 @@ import {
   MessageSquareText,
   Video,
 } from 'lucide-react';
-import { appLabels, muvanceApps, type MeDto, type MuvanceApp } from '@muvance/shared';
+import {
+  appLabels,
+  grantLabels,
+  grantablePermissions,
+  muvanceApps,
+  type MeDto,
+  type MuvanceApp,
+  type Permission,
+} from '@muvance/shared';
 import { api, errorMessage } from '@/lib/api';
 import { appUrl, useSetMe } from '@/lib/apps';
 import { squareAvatar } from '@/lib/avatar-image';
@@ -31,6 +39,19 @@ const APP_LOOK: Record<MuvanceApp, { icon: ReactNode; tone: string }> = {
   chat: { icon: <MessageSquareText />, tone: 'bg-[#2f5bff] text-white' },
   meet: { icon: <Video />, tone: 'bg-emerald-100 text-emerald-700' },
 };
+
+/** "Create invoice, contract and payment link", or null if they can't make any. */
+function documentsAbout(permissions: readonly Permission[]) {
+  const names = [
+    ...grantablePermissions
+      .filter((p) => permissions.includes(p))
+      .map((p) => grantLabels[p].replace('Create ', '')),
+    ...(permissions.includes('payments:link') ? ['payment link'] : []),
+  ];
+  const last = names.pop();
+  if (!last) return null;
+  return `Create ${names.length ? `${names.join(', ')} and ` : ''}${last}.`;
+}
 
 function initials(name: string) {
   return name
@@ -85,7 +106,10 @@ export function HomePage({ me }: { me: MeDto }) {
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
             {muvanceApps.map((app) => {
-              const on = me.apps[app];
+              // Without the CRM, the admin site still opens for their documents and payment links.
+              const documents =
+                app === 'admin' && !me.apps.admin ? documentsAbout(me.permissions) : null;
+              const on = me.apps[app] || Boolean(documents);
               const look = APP_LOOK[app];
               const body = (
                 <>
@@ -98,9 +122,11 @@ export function HomePage({ me }: { me: MeDto }) {
                     {look.icon}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">{appLabels[app]}</span>
+                    <span className="block font-semibold">
+                      {documents ? 'Documents and payments' : appLabels[app]}
+                    </span>
                     <span className="block text-sm text-muted">
-                      {on ? ABOUT[app] : 'Not part of your account. Ask an admin.'}
+                      {documents ?? (on ? ABOUT[app] : 'Not part of your account. Ask an admin.')}
                     </span>
                   </span>
                 </>

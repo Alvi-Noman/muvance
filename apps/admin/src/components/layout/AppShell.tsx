@@ -89,7 +89,8 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const logout = useLogout();
   const items = nav.filter(
     (item) =>
-      (!item.permission || me?.permissions.includes(item.permission)) &&
+      // Pages open to every role still need the Admin CRM.
+      (item.permission ? me?.permissions.includes(item.permission) : me?.apps.admin) &&
       !(item.hideWith && me?.permissions.includes(item.hideWith)),
   );
 
@@ -136,7 +137,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-neutral-950">{me.name}</p>
               <p className="hud-label truncate text-[10px] text-neutral-400">
-                {roleLabels[me.role]}
+                {me.apps.admin ? roleLabels[me.role] : 'Documents'}
               </p>
             </div>
             <button
@@ -158,7 +159,8 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 export function AppShell() {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
-  usePushNotifications();
+  const { data: me } = useMe();
+  usePushNotifications(!!me?.apps.admin);
   const section = nav.find((item) =>
     item.end ? pathname === item.to : pathname.startsWith(item.to),
   );

@@ -42,12 +42,12 @@ function playAlert(kind?: string) {
 }
 
 /** In the Android app: asks for permission, saves this phone, and handles incoming alerts. */
-export function usePushNotifications() {
+export function usePushNotifications(enabled: boolean) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (!isNativeApp()) return;
+    if (!enabled || !isNativeApp()) return;
     let cancelled = false;
     let cleanup: (() => void) | undefined;
 
@@ -136,5 +136,5 @@ export function usePushNotifications() {
       cancelled = true;
       cleanup?.();
     };
-  }, [navigate, queryClient]);
+  }, [enabled, navigate, queryClient]);
 }

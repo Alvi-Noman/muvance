@@ -4,7 +4,7 @@ import { Navigate, useLocation } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, PageLoader } from '@/components/ui/misc';
 import { accountsUrl } from '@/lib/accounts';
-import { useLogout, useMe } from './auth';
+import { limitedPages, useLogout, useMe } from './auth';
 import { SetPasswordPage } from './SetPasswordPage';
 
 /** Sends signed-out visitors to /login (and back here afterwards). */
@@ -27,7 +27,13 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
   }
   if (me.mustChangePassword) return <SetPasswordPage />;
-  if (!me.apps.admin) return <NoAdminAccess name={me.name} />;
+  if (!me.apps.admin) {
+    const pages = limitedPages.filter((page) => me.permissions.includes(page.permission));
+    if (!pages[0]) return <NoAdminAccess name={me.name} />;
+    if (!pages.some((page) => page.path === location.pathname)) {
+      return <Navigate to={pages[0].path} replace />;
+    }
+  }
   return children;
 }
 

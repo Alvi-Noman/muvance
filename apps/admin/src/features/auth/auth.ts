@@ -25,7 +25,26 @@ export function useMe() {
       }
     },
     staleTime: 5 * 60_000,
+    select: withinApps,
   });
+}
+
+/** Pages for someone without the Admin CRM: the documents they were given, and payment links. */
+export const limitedPages: { path: string; permission: Permission }[] = [
+  { path: '/invoice', permission: 'documents:invoice' },
+  { path: '/offer-letter', permission: 'documents:offer' },
+  { path: '/appointment-letter', permission: 'documents:appointment' },
+  { path: '/contract', permission: 'documents:contract' },
+  { path: '/payment-links', permission: 'payments:link' },
+];
+
+/** Without the Admin CRM, their role's other permissions (leads and so on) don't apply here. */
+function withinApps(me: MeDto | null): MeDto | null {
+  if (!me || me.apps.admin) return me;
+  return {
+    ...me,
+    permissions: me.permissions.filter((p) => limitedPages.some((page) => page.permission === p)),
+  };
 }
 
 /** The signed-in user. Only use inside routes guarded by RequireAuth. */

@@ -10,7 +10,7 @@ import {
   updatePaymentSchema,
 } from '@muvance/shared';
 import { isTest } from '@/config/env';
-import { currentUser, requirePermission } from '@/middlewares/auth';
+import { currentUser, requireApp, requirePermission } from '@/middlewares/auth';
 import { validateBody, validateQuery } from '@/middlewares/validate';
 import { HttpError } from '@/utils/http-error';
 import { paymentsService } from './payments.service';
@@ -62,6 +62,13 @@ payRouter.post('/:token/pay', payLimiter, validateBody(payLinkSchema), async (re
 
 /** Admin: Accounts. Mounted behind `requireAuth`. */
 export const accountsRouter = Router();
+
+/** The two link routes are open to every Muvance account. Everything else needs the Admin CRM. */
+const isLinkRoute = (method: string, path: string) =>
+  (method === 'POST' && path === '/links') || (method === 'GET' && path === '/my-links');
+accountsRouter.use((req, res, next) =>
+  isLinkRoute(req.method, req.path) ? next() : requireApp('admin')(req, res, next),
+);
 const canRead = requirePermission('accounts:read');
 const canWrite = requirePermission('accounts:write');
 
