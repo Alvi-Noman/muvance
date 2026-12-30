@@ -6,6 +6,30 @@
 
 export type InvoiceItem = { name: string; note: string; qty: string; unitPrice: string };
 
+/** Things Muvance bills for: the quick-add buttons and suggestions on the invoice form. */
+export const invoiceItemNames = [
+  'Monthly media buying',
+  'Trial fee',
+  'Content strategy and script writing',
+  'Graphic design',
+  'Video production',
+  'Video editing',
+  'Models and influencers',
+  'Voice-over',
+  'Product photography',
+  'Website or landing page work',
+  'Domain and hosting',
+  'Apps and paid tools',
+  'Stock footage, images and music',
+  'Advertising cost',
+  'Share of sales',
+  'Share of profit',
+] as const;
+
+/** Whether the invoice itself bills for ad spend. */
+const billsAds = (items: InvoiceItem[]) =>
+  items.some((item) => /\bad(s|vertising|vertisement)?\s+(cost|spend|budget)/i.test(item.name));
+
 export type DiscountType = 'percent' | 'amount';
 
 export type InvoiceData = {
@@ -295,7 +319,11 @@ export function renderInvoice(d: InvoiceData) {
         <span>Pay via</span><span>Bank transfer</span>
       </div>
       <div>
-        <p>Thank you for working with Muvance Digital. Please use invoice no. ${no} as the payment reference. Ad spend is paid separately through your ad account and is not included in this invoice.</p>
+        <p>Thank you for working with Muvance Digital. Please use invoice no. ${no} as the payment reference.${
+          billsAds(items)
+            ? ''
+            : ' Ad spend is paid separately through your ad account and is not included in this invoice.'
+        }</p>
       </div>
     </div>
   </div>

@@ -29,7 +29,6 @@ const base: ContractData = {
   sharePercent: '5',
   salesTarget: '',
   profitCosts: 'Cost of the products sold',
-  carryLosses: false,
   collector: 'client',
   accountDetails: '',
   adPayer: 'agency',
@@ -79,12 +78,24 @@ describe('client contract', () => {
     );
   });
 
-  it('profit sharing: lists the costs and what happens to a loss', () => {
+  it('profit sharing: lists the costs, and Muvance bears no loss', () => {
     const html = render({ type: 'profit', sharePercent: '30' });
     expect(html).toContain('30% of Net Profit');
     expect(html).toContain('Cost of the products sold');
-    expect(html).toContain('The loss is not carried forward');
-    expect(render({ type: 'profit', carryLosses: true })).toContain('until it is recovered');
+    expect(html).toContain('Muvance does not bear losses.');
+  });
+
+  it('video editing is either a service or an external charge', () => {
+    expect(render({})).toContain('Filming and video editing are not part of');
+    const included = render({ services: 'Media buying\nVideo editing', externalCharges: [] });
+    expect(included).toContain('Video editing is included in');
+    expect(included).toContain('Muvance edits the videos');
+  });
+
+  it('sales are orders delivered', () => {
+    const html = render({ type: 'sales' });
+    expect(html).toContain('orders delivered to customers in a calendar month');
+    expect(html).not.toContain('paid for by customers');
   });
 
   it('escapes what is typed, and is signed only when asked', () => {

@@ -12,6 +12,7 @@ import {
   billingPeriod,
   formatAmount,
   invoiceFileName,
+  invoiceItemNames,
   invoiceTotals,
   lineTotal,
   renderInvoice,
@@ -73,6 +74,17 @@ export function InvoicePage() {
       'items',
       invoice.items.map((item, i) => (i === index ? { ...item, ...patch } : item)),
     );
+
+  /** Fills the last item if it is still empty, otherwise adds a new one. */
+  const addItem = (name: string) => {
+    const last = invoice.items.at(-1);
+    const empty = last && !last.name.trim() && !last.unitPrice.trim();
+    const item = { name, note: '', qty: '1', unitPrice: '' };
+    update(
+      'items',
+      empty ? [...invoice.items.slice(0, -1), { ...last, name }] : [...invoice.items, item],
+    );
+  };
 
   const pickClient = (company: string) => {
     update('clientCompany', company);
@@ -282,6 +294,27 @@ export function InvoicePage() {
                 </Button>
               }
             />
+            <div className="border-b border-hud/15 px-5 py-4">
+              <p className="mb-2 text-xs text-neutral-500">Quick add</p>
+              <div className="flex flex-wrap gap-1.5">
+                {invoiceItemNames.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => addItem(name)}
+                    className="inline-flex h-7 items-center gap-1 rounded-full border border-hud/20 px-2.5 text-xs font-medium text-neutral-600 transition hover:border-hud hover:text-neutral-950"
+                  >
+                    <Plus className="size-3" aria-hidden />
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <datalist id="invoice-items">
+                {invoiceItemNames.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+            </div>
             <div className="divide-y divide-hud/10">
               {invoice.items.map((item, i) => (
                 <div key={i} className="grid gap-3 p-5 sm:grid-cols-6">
@@ -289,6 +322,8 @@ export function InvoicePage() {
                     {(p) => (
                       <Input
                         {...p}
+                        list="invoice-items"
+                        autoComplete="off"
                         value={item.name}
                         onChange={(e) => setItem(i, { name: e.target.value })}
                       />

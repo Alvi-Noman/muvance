@@ -13,6 +13,8 @@ import {
   contractFileName,
   contractTypeLabels,
   contractTypes,
+  includesVideoEditing,
+  isVideoEditing,
   renderContract,
   trialOf,
   type AdPayer,
@@ -74,7 +76,6 @@ function newContract(): ContractData {
       'Payment gateway and cash on delivery charges',
       'External Charges approved by the Client',
     ].join('\n'),
-    carryLosses: false,
     collector: 'client',
     accountDetails: '',
     adPayer: 'client',
@@ -141,6 +142,20 @@ export function ContractPage() {
             ? ''
             : current.weeklyTests,
     }));
+
+  /** Moves video editing between the services and the external charges. */
+  const changeVideoEditing = (included: boolean) =>
+    setContract((current) => {
+      const services = current.services.split('\n').filter((s) => !isVideoEditing(s));
+      const charges = current.externalCharges.filter((c) => !isVideoEditing(c.name));
+      return {
+        ...current,
+        services: [...services, ...(included ? ['Video editing'] : [])].join('\n'),
+        externalCharges: included
+          ? charges
+          : [...charges, { name: 'Video editing', rate: 'Quoted in advance' }],
+      };
+    });
 
   const setCharge = (index: number, patch: Partial<ExternalCharge>) =>
     update(
@@ -275,7 +290,7 @@ export function ContractPage() {
     </Field>
   );
 
-  const check = (field: 'portfolio' | 'signed' | 'carryLosses', label: string) => (
+  const check = (field: 'portfolio' | 'signed', label: string) => (
     <label className="flex cursor-pointer items-start gap-2.5 text-sm text-neutral-800 sm:col-span-2">
       <input
         type="checkbox"
@@ -474,7 +489,6 @@ export function ContractPage() {
                       undefined,
                       5,
                     )}
-                  {profit && check('carryLosses', 'Carry a loss forward to the next months')}
                 </>
               )}
               {number('adBudget', 'Planned ad budget a month (BDT, optional)', '1,00,000')}
@@ -498,6 +512,18 @@ export function ContractPage() {
             <CardHeader title="Services" />
             <div className="grid gap-4 p-5 sm:grid-cols-2">
               {list('services', 'What Muvance will do', 'One per line.', undefined, 4)}
+              <Field label="Video editing">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={includesVideoEditing(contract.services) ? 'included' : 'external'}
+                    onChange={(e) => changeVideoEditing(e.target.value === 'included')}
+                  >
+                    <option value="external">External charge</option>
+                    <option value="included">Included in our service</option>
+                  </Select>
+                )}
+              </Field>
               {number(
                 'weeklyTests',
                 'Minimum creative tests a week',

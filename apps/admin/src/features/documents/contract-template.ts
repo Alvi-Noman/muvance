@@ -59,7 +59,6 @@ export type ContractData = {
   sharePercent: string;
   salesTarget: string; // sales percentage only, optional
   profitCosts: string; // profit sharing only, one per line
-  carryLosses: boolean; // profit sharing only
   collector: Collector;
   accountDetails: string; // one per line
   adPayer: AdPayer;
@@ -94,6 +93,10 @@ export function trialOf(d: Pick<ContractData, 'type' | 'trialDays' | 'trialFee' 
   const fee = toNumber(d.trialFee);
   return { days, fee, rest: Math.max(0, toNumber(d.monthlyFee) - fee) };
 }
+
+/** Video editing is either one of the services or an external charge. */
+export const isVideoEditing = (s: string) => /video\s+edit/i.test(s);
+export const includesVideoEditing = (services: string) => lines(services).some(isVideoEditing);
 
 /** The fee in one line, for the key terms. */
 export function feeSummary(d: ContractData) {
@@ -133,6 +136,7 @@ export function renderContract(d: ContractData, signatureUrl: string) {
   const rounds = toNumber(d.revisionRounds);
   const nonSolicit = toNumber(d.nonSolicitMonths);
   const services = lines(d.services).map(esc);
+  const editing = includesVideoEditing(d.services);
   const extra = lines(d.additionalTerms).map(esc);
   const contact = [d.clientEmail, d.clientPhone].filter(filled).map((s) => esc(s.trim()));
 
@@ -244,7 +248,7 @@ export function renderContract(d: ContractData, signatureUrl: string) {
     ...(service
       ? []
       : [
-          `${strong('Sales')} means the total value of the Client's orders delivered to and paid for by customers in a calendar month, from every channel covered by the Services, after discounts and excluding delivery charges, cancelled orders and returned orders.`,
+          `${strong('Sales')} means the total value of the Client's orders delivered to customers in a calendar month, from every channel covered by the Services, after discounts and excluding delivery charges, cancelled orders and returned orders.`,
         ]),
     ...(profit
       ? [
@@ -313,11 +317,9 @@ export function renderContract(d: ContractData, signatureUrl: string) {
                   'Net Profit is Sales less these Agreed Costs, each supported by a bill, receipt or record:',
                   { bullets: ['Ad Spend', ...lines(d.profitCosts).map(esc)] },
                   'Any other cost, such as rent, salaries, loans or equipment, is not deducted unless both parties agree in writing.',
-                  d.carryLosses
-                    ? 'If the Agreed Costs of a month are higher than its Sales, no share is due for that month, and the loss is deducted from the Net Profit of the following months until it is recovered.'
-                    : 'If the Agreed Costs of a month are higher than its Sales, no share is due for that month. The loss is not carried forward, and Muvance is not responsible for it.',
+                  `${strong('Muvance does not bear losses.')} If the Agreed Costs of a month are higher than its Sales, the loss is the Client's alone. It is not carried forward or deducted from Muvance's share of any other month, and the Client will still refund any Agreed Costs Muvance has paid, within ${payWithin} of the end of that month.`,
                 ]
-              : []),
+              : ["Muvance does not bear any loss made by the Client's business."]),
             `Within 5 days of the end of each month, the parties will share complete and accurate records of that month's orders, deliveries, returns${
               profit ? ', payments and costs' : ' and payments'
             }. Orders placed during the term but delivered within 30 days after it ends count as Sales.`,
@@ -385,10 +387,13 @@ export function renderContract(d: ContractData, signatureUrl: string) {
                   `${strong('Report.')} Muvance sends the Client a report showing which Creatives are performing and which are not.`,
                   `${strong('Script.')} Muvance writes video scripts based on what is working.`,
                   `${strong('Film.')} The Client makes the videos from these scripts and sends them to Muvance.`,
+                  ...(editing ? [`${strong('Edit.')} Muvance edits the videos.`] : []),
                   `${strong('Run.')} Muvance runs the videos as advertisements, and the results guide the next week.`,
                 ],
               },
-              "Filming and video editing are not part of Muvance's fee. Muvance can arrange them as an External Charge.",
+              editing
+                ? "Video editing is included in Muvance's fee. Filming is not, and Muvance can arrange it as an External Charge."
+                : "Filming and video editing are not part of Muvance's fee. Muvance can arrange them as an External Charge.",
               'If approvals, videos, access or Ad Spend are late, the number of tests for that week may be lower.',
             ],
           },

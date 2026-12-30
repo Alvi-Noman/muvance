@@ -39,3 +39,13 @@ describe('invoice discount', () => {
     expect(invoiceTotals({ ...base, discount: '101' }).tooBig).toBe(true);
   });
 });
+
+describe('invoice memo', () => {
+  it('says ad spend is separate, unless the invoice bills for it', () => {
+    expect(renderInvoice(base)).toContain('Ad spend is paid separately');
+    const ads = { name: 'Advertising cost', note: '', qty: '1', unitPrice: '5000' };
+    expect(renderInvoice({ ...base, items: [...base.items, ads] })).not.toContain(
+      'Ad spend is paid separately',
+    );
+  });
+});
