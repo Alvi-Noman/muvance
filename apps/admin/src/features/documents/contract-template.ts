@@ -69,10 +69,6 @@ export type ContractData = {
   lateFeePercent: string;
   termMonths: string;
   noticeDays: string;
-  revisionRounds: string;
-  approvalDays: string;
-  reporting: string;
-  nonSolicitMonths: string;
   portfolio: boolean;
   noticeEmail: string;
   additionalTerms: string; // one per line
@@ -136,8 +132,6 @@ export function renderContract(d: ContractData, signatureUrl: string) {
   const notice = count(d.noticeDays, 'day');
   const payWithin = count(d.paymentDays, 'day');
   const lateFee = toNumber(d.lateFeePercent);
-  const rounds = toNumber(d.revisionRounds);
-  const nonSolicit = toNumber(d.nonSolicitMonths);
   const services = lines(d.services).map(esc);
   const editing = includesVideoEditing(d.services);
   const extra = lines(d.additionalTerms).map(esc);
@@ -429,14 +423,9 @@ export function renderContract(d: ContractData, signatureUrl: string) {
       ],
     },
     {
-      title: 'Approvals and revisions',
+      title: 'Approvals',
       parts: [
-        `Muvance will share Deliverables with the Client for approval before they are published. The Client will approve them or ask for changes within ${strong(count(d.approvalDays, 'working day'))}.`,
-        ...(rounds
-          ? [
-              `Each Deliverable includes up to ${strong(`${count(d.revisionRounds, 'round')} of revisions`)}. Further rounds, or changes to work already approved, may be charged separately after Muvance has told the Client the cost.`,
-            ]
-          : []),
+        'Muvance will share Deliverables with the Client for approval before they are published. The Client will approve them or ask for changes promptly.',
         'Approval by email or in the agreed chat group counts as written approval. The Client is responsible for checking that product claims, prices and offers in approved work are correct.',
         'Muvance may adjust budgets, audiences, bids and the variations of approved advertisements without separate approval, as part of managing campaigns day to day.',
       ],
@@ -473,7 +462,7 @@ export function renderContract(d: ContractData, signatureUrl: string) {
     {
       title: 'Reporting and communication',
       parts: [
-        `Muvance will report on the performance of the Services ${strong(esc(d.reporting.trim().toLowerCase() || 'monthly'))}, covering the main results, what was done and what comes next.`,
+        'Muvance will report regularly on the performance of the Services, covering the main results, what was done and what comes next.',
         'The parties will use one agreed channel for day-to-day communication. Muvance replies during its working hours, Saturday to Thursday, 11:00 AM to 7:00 PM, excluding public holidays.',
       ],
     },
@@ -543,16 +532,6 @@ export function renderContract(d: ContractData, signatureUrl: string) {
         'The sections on fees, ownership, confidentiality, liability, and disputes continue after this agreement ends.',
       ],
     },
-    ...(nonSolicit
-      ? [
-          {
-            title: "Each other's people",
-            parts: [
-              `During this agreement and for ${strong(count(d.nonSolicitMonths, 'month'))} after it ends, neither party will directly approach an employee or regular freelancer of the other who worked on the Services to hire them, without written permission. General job advertisements are not affected.`,
-            ],
-          },
-        ]
-      : []),
     {
       title: "Events outside a party's control",
       parts: [

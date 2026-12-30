@@ -93,10 +93,6 @@ function newContract(): ContractData {
     lateFeePercent: '',
     termMonths: '3',
     noticeDays: '30',
-    revisionRounds: '2',
-    approvalDays: '2',
-    reporting: 'Every week',
-    nonSolicitMonths: '12',
     portfolio: true,
     noticeEmail: '',
     additionalTerms: '',
@@ -195,7 +191,6 @@ export function ContractPage() {
       (adShare <= 0 || adShare >= 100) &&
       "Muvance's part of the ad cost, between 0 and 100%",
     toNumber(contract.paymentDays) <= 0 && 'the days to pay',
-    toNumber(contract.approvalDays) <= 0 && 'the days to approve',
     toNumber(contract.noticeDays) <= 0 && 'the notice period',
   ].filter(Boolean);
 
@@ -577,27 +572,6 @@ export function ContractPage() {
             <div className="grid gap-4 p-5 sm:grid-cols-2">
               {number('termMonths', 'Initial term (months)', '3', '0 makes it month to month.')}
               {number('noticeDays', 'Notice to end (days)', '30')}
-              {number('approvalDays', 'Client approves within (working days)', '2')}
-              {number('revisionRounds', 'Revision rounds', '2', '0 leaves the limit out.')}
-              <Field label="Reports">
-                {(p) => (
-                  <Select
-                    {...p}
-                    value={contract.reporting}
-                    onChange={(e) => update('reporting', e.target.value)}
-                  >
-                    <option>Every week</option>
-                    <option>Every two weeks</option>
-                    <option>Every month</option>
-                  </Select>
-                )}
-              </Field>
-              {number(
-                'nonSolicitMonths',
-                'No hiring each other’s staff (months)',
-                '12',
-                'After the contract ends. 0 leaves it out.',
-              )}
               {text(
                 'noticeEmail',
                 'Muvance email for notices (optional)',
