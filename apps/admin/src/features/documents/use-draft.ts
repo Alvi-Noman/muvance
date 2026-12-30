@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react';
+import type { InvoiceData } from './templates';
 
 /** The appointment letter can copy its details from the offer letter's draft. */
 export const OFFER_DRAFT_KEY = 'muvance.documents.offer';
+
+/** Clients invoiced from this browser, newest first. The contract can start from one. */
+export const INVOICE_CLIENTS_KEY = 'muvance.documents.clients';
+export type SavedClient = Pick<
+  InvoiceData,
+  'clientCompany' | 'clientContact' | 'clientEmail' | 'clientAddress'
+>;
 
 export function readStored<T>(key: string, fallback: T): T {
   try {

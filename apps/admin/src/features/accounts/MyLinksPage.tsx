@@ -10,7 +10,7 @@ import { NewLinkModal } from './PaymentModals';
 import { PaymentStatusBadge } from './PaymentStatusBadge';
 
 /**
- * For people given payment links without Accounts: make a link, and follow the ones you made.
+ * For people without Accounts: make a link, and follow the ones you made.
  * Confirming payments stays in Accounts.
  */
 export function MyLinksPage() {

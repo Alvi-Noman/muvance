@@ -138,7 +138,7 @@ export const router = createBrowserRouter([
         lazy: () =>
           import('@/features/documents/InvoicePage').then((m) => ({
             Component: () => (
-              <RequirePermission permission="settings:manage">
+              <RequirePermission permission="documents:invoice">
                 <m.InvoicePage />
               </RequirePermission>
             ),
@@ -149,7 +149,7 @@ export const router = createBrowserRouter([
         lazy: () =>
           import('@/features/documents/OfferLetterPage').then((m) => ({
             Component: () => (
-              <RequirePermission permission="settings:manage">
+              <RequirePermission permission="documents:offer">
                 <m.OfferLetterPage />
               </RequirePermission>
             ),
@@ -160,8 +160,19 @@ export const router = createBrowserRouter([
         lazy: () =>
           import('@/features/documents/AppointmentLetterPage').then((m) => ({
             Component: () => (
-              <RequirePermission permission="settings:manage">
+              <RequirePermission permission="documents:appointment">
                 <m.AppointmentLetterPage />
+              </RequirePermission>
+            ),
+          })),
+      },
+      {
+        path: 'contract',
+        lazy: () =>
+          import('@/features/documents/ContractPage').then((m) => ({
+            Component: () => (
+              <RequirePermission permission="documents:contract">
+                <m.ContractPage />
               </RequirePermission>
             ),
           })),

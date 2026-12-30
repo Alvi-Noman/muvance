@@ -20,18 +20,18 @@ import {
   type InvoiceData,
   type InvoiceItem,
 } from './templates';
-import { readStored, useDraft, writeStored } from './use-draft';
+import {
+  INVOICE_CLIENTS_KEY,
+  readStored,
+  useDraft,
+  writeStored,
+  type SavedClient,
+} from './use-draft';
 
 const DRAFT_KEY = 'muvance.documents.invoice';
 const NEXT_NO_KEY = 'muvance.documents.nextInvoiceNo';
-const CLIENTS_KEY = 'muvance.documents.clients';
 /** MVNC-271 was the last invoice made by hand, before this generator. */
 const FIRST_NO = 272;
-
-type SavedClient = Pick<
-  InvoiceData,
-  'clientCompany' | 'clientContact' | 'clientEmail' | 'clientAddress'
->;
 
 const nextInvoiceNo = () => `MVNC-${readStored(NEXT_NO_KEY, FIRST_NO)}`;
 
@@ -62,7 +62,7 @@ function newInvoice(): InvoiceData {
 
 export function InvoicePage() {
   const [invoice, setInvoice, update] = useDraft(DRAFT_KEY, newInvoice);
-  const [clients, setClients] = useState(() => readStored<SavedClient[]>(CLIENTS_KEY, []));
+  const [clients, setClients] = useState(() => readStored<SavedClient[]>(INVOICE_CLIENTS_KEY, []));
   const [printing, setPrinting] = useState(false);
 
   const html = useMemo(() => renderInvoice(invoice), [invoice]);
@@ -129,7 +129,7 @@ export function InvoicePage() {
         ),
       ];
       setClients(nextClients);
-      writeStored(CLIENTS_KEY, nextClients);
+      writeStored(INVOICE_CLIENTS_KEY, nextClients);
 
       // Move the counter past this number.
       const used = Number(/(\d+)\s*$/.exec(invoice.invoiceNo)?.[1]);

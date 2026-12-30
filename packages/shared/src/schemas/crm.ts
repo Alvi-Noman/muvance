@@ -22,10 +22,15 @@ export const permissions = [
   /** Make payment links, confirm payments, add transactions. */
   'accounts:write',
   /**
-   * Make Muvance Pay links. Without accounts:read they see only the links they made, not
-   * Accounts. Comes with accounts:write roles, and can be given to anyone (see grants).
+   * Make Muvance Pay links. Everyone has it. Without accounts:read they see only the links they
+   * made, not Accounts.
    */
   'payments:link',
+  /** Make each company document. Owners and admins have them; others get them one by one (see grants). */
+  'documents:invoice',
+  'documents:offer',
+  'documents:appointment',
+  'documents:contract',
 ] as const;
 export type Permission = (typeof permissions)[number];
 
@@ -33,9 +38,9 @@ export type Permission = (typeof permissions)[number];
 export const rolePermissions: Record<Role, readonly Permission[]> = {
   owner: permissions,
   admin: permissions,
-  member: ['leads:read', 'leads:write'],
+  member: ['leads:read', 'leads:write', 'payments:link'],
   accountant: ['leads:read', 'accounts:read', 'accounts:write', 'payments:link'],
-  viewer: ['leads:read'],
+  viewer: ['leads:read', 'payments:link'],
 };
 
 export const roleLabels: Record<Role, string> = {
@@ -49,10 +54,10 @@ export const roleLabels: Record<Role, string> = {
 export const roleDescriptions: Record<Role, string> = {
   owner: 'Full access, including managing admins.',
   admin: 'Full access. Can manage members, accountants and viewers.',
-  member: 'Can view and work leads. No deleting, exports or settings.',
+  member: 'Can view and work leads, and make payment links. No deleting, exports or settings.',
   accountant:
     'Accounts: payment links, confirming payments and transactions. Can view leads but not change them.',
-  viewer: 'Read-only access to leads.',
+  viewer: 'Read-only access to leads. Can make payment links.',
 };
 
 export function can(role: Role, permission: Permission) {
@@ -60,15 +65,26 @@ export function can(role: Role, permission: Permission) {
 }
 
 /** Extra access an owner or admin can switch on for one person, whatever their role. */
-export const grantablePermissions = ['payments:link'] as const;
+export const grantablePermissions = [
+  'documents:invoice',
+  'documents:offer',
+  'documents:appointment',
+  'documents:contract',
+] as const;
 export type GrantablePermission = (typeof grantablePermissions)[number];
 
 export const grantLabels: Record<GrantablePermission, string> = {
-  'payments:link': 'Payment links',
+  'documents:invoice': 'Create invoice',
+  'documents:offer': 'Create offer letter',
+  'documents:appointment': 'Create appointment letter',
+  'documents:contract': 'Create contract',
 };
 
 export const grantDescriptions: Record<GrantablePermission, string> = {
-  'payments:link': 'Can make Muvance Pay links for clients, and sees the links they made.',
+  'documents:invoice': 'Can make client invoices.',
+  'documents:offer': 'Can make offer letters.',
+  'documents:appointment': 'Can make appointment letters, with the CEO signature on them.',
+  'documents:contract': 'Can make client contracts, with the CEO signature on them.',
 };
 
 /** What this person may do: their role's permissions plus anything given to them alone. */
@@ -538,7 +554,7 @@ export const updateUserSchema = z
     role: z.enum(roles),
     status: z.enum(['active', 'disabled']),
     apps: appAccessSchema,
-    /** Extra access for this person alone, e.g. payment links for a member. */
+    /** Extra access for this person alone, e.g. making invoices for a member. */
     grants: z.array(z.enum(grantablePermissions)).max(grantablePermissions.length),
   })
   .partial()

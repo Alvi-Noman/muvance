@@ -68,7 +68,7 @@ export interface UserDoc {
   mailAccountId?: ObjectId | null;
   /** The apps they may use. Older accounts without it: see `appsOf`. */
   apps?: AppAccess;
-  /** Extra access for them alone, beyond their role (e.g. payment links). */
+  /** Extra access for them alone, beyond their role (e.g. making invoices). */
   grants?: GrantablePermission[];
   /** The email they used before getting a Muvance address; still accepted at sign-in. */
   contactEmail?: string | null;

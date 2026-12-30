@@ -1,4 +1,10 @@
-import { permissionsOf, type InviteDto, type MeDto, type UserDto } from '@muvance/shared';
+import {
+  grantablePermissions,
+  permissionsOf,
+  type InviteDto,
+  type MeDto,
+  type UserDto,
+} from '@muvance/shared';
 import type { InviteDoc, MailAccountDoc, UserDoc } from '@/db/types';
 import { iso } from '@/lib/object-id';
 import { addressOf, appsOf, avatarUrlOf } from '@/modules/auth/account';
@@ -19,7 +25,8 @@ export function toUserDto(
     lastLoginAt: iso(user.lastLoginAt),
     address: addressOf(user),
     apps: appsOf(user),
-    grants: user.grants ?? [],
+    // Leaves out grants that no longer exist (payment links, which everyone now has).
+    grants: grantablePermissions.filter((g) => user.grants?.includes(g)),
     avatarUrl: avatarUrlOf(user, mailbox),
   };
 }

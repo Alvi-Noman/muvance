@@ -169,106 +169,166 @@ export function TeamPage() {
             return (
               <li
                 key={user.id}
-                className={cn(
-                  'flex flex-col gap-3 px-5 py-4 xl:flex-row xl:items-center',
-                  user.status === 'disabled' && 'opacity-60',
-                )}
+                className={cn('space-y-3 px-5 py-4', user.status === 'disabled' && 'opacity-60')}
               >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <PersonAvatar user={user} />
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">
-                      {user.name} {isMe && <span className="text-neutral-400">(you)</span>}
-                    </p>
-                    {user.address ? (
-                      <p className="truncate text-sm text-neutral-500">{user.address}</p>
-                    ) : (
-                      <p className="truncate text-sm text-amber-700">
-                        No Muvance address yet{user.email ? ` · signs in with ${user.email}` : ''}
+                <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <PersonAvatar user={user} />
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">
+                        {user.name} {isMe && <span className="text-neutral-400">(you)</span>}
                       </p>
-                    )}
-                    <p className="text-xs text-neutral-400">
-                      {user.lastLoginAt
-                        ? `Active ${formatRelative(user.lastLoginAt)}`
-                        : 'Never signed in'}
-                    </p>
+                      {user.address ? (
+                        <p className="truncate text-sm text-neutral-500">{user.address}</p>
+                      ) : (
+                        <p className="truncate text-sm text-amber-700">
+                          No Muvance address yet{user.email ? ` · signs in with ${user.email}` : ''}
+                        </p>
+                      )}
+                      <p className="text-xs text-neutral-400">
+                        {user.lastLoginAt
+                          ? `Active ${formatRelative(user.lastLoginAt)}`
+                          : 'Never signed in'}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-1.5" aria-label="Apps">
-                  {muvanceApps.map((app) => {
-                    const on = user.apps[app];
-                    const disabled =
-                      !manageable || user.status !== 'active' || (app === 'mail' && !user.address);
-                    return (
-                      <button
-                        key={app}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => toggleApp(user, app)}
-                        title={
-                          app === 'mail' && !user.address
-                            ? 'Give them a Muvance address first'
-                            : `${appLabels[app]}: ${on ? 'on' : 'off'}`
+                  <div className="flex flex-wrap items-center gap-1.5" aria-label="Apps">
+                    {muvanceApps.map((app) => {
+                      const on = user.apps[app];
+                      const disabled =
+                        !manageable ||
+                        user.status !== 'active' ||
+                        (app === 'mail' && !user.address);
+                      return (
+                        <button
+                          key={app}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => toggleApp(user, app)}
+                          title={
+                            app === 'mail' && !user.address
+                              ? 'Give them a Muvance address first'
+                              : `${appLabels[app]}: ${on ? 'on' : 'off'}`
+                          }
+                          aria-pressed={on}
+                          className={cn(
+                            'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition',
+                            on
+                              ? 'border-neutral-950 bg-neutral-950 text-white'
+                              : 'border-black/10 text-neutral-400',
+                            !disabled && 'hover:border-black/40',
+                            disabled && 'cursor-default',
+                          )}
+                        >
+                          {on && <Check className="size-3" aria-hidden />}
+                          {appLabels[app].replace(' CRM', '')}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {user.status === 'disabled' && (
+                      <Badge className="bg-red-50 text-red-700">Disabled</Badge>
+                    )}
+                    {user.mustChangePassword && user.status === 'active' && (
+                      <Badge className="bg-amber-50 text-amber-700">Starting password</Badge>
+                    )}
+                    {user.apps.admin &&
+                      (manageable ? (
+                        <Select
+                          aria-label={`Admin role for ${user.name}`}
+                          className="w-28"
+                          value={user.role}
+                          onChange={(e) =>
+                            updateUser.mutate(
+                              { id: user.id, role: e.target.value as Role },
+                              {
+                                onSuccess: () =>
+                                  toast.success(
+                                    `${user.name} is now ${roleLabels[e.target.value as Role]}`,
+                                  ),
+                              },
+                            )
+                          }
+                        >
+                          {roles
+                            .filter((r) => canManageRole(me.role, r))
+                            .map((r) => (
+                              <option key={r} value={r}>
+                                {roleLabels[r]}
+                              </option>
+                            ))}
+                        </Select>
+                      ) : (
+                        <Badge className="bg-neutral-100 text-neutral-700">
+                          {roleLabels[user.role]}
+                        </Badge>
+                      ))}
+                    {!user.address && (manageable || isMe) && (
+                      <Button size="sm" variant="secondary" onClick={() => setGiving(user)}>
+                        <AtSign className="size-3.5" aria-hidden />
+                        Give address
+                      </Button>
+                    )}
+                    {(manageable || isMe) && user.status === 'active' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        title="A link to choose a new password"
+                        onClick={() =>
+                          resetLink.mutate(user.id, {
+                            onSuccess: (l) =>
+                              setLink({
+                                title: 'Password link',
+                                email: user.address ?? user.email ?? user.name,
+                                link: l,
+                              }),
+                          })
                         }
-                        aria-pressed={on}
-                        className={cn(
-                          'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition',
-                          on
-                            ? 'border-neutral-950 bg-neutral-950 text-white'
-                            : 'border-black/10 text-neutral-400',
-                          !disabled && 'hover:border-black/40',
-                          disabled && 'cursor-default',
-                        )}
                       >
-                        {on && <Check className="size-3" aria-hidden />}
-                        {appLabels[app].replace(' CRM', '')}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {user.status === 'disabled' && (
-                    <Badge className="bg-red-50 text-red-700">Disabled</Badge>
-                  )}
-                  {user.mustChangePassword && user.status === 'active' && (
-                    <Badge className="bg-amber-50 text-amber-700">Starting password</Badge>
-                  )}
-                  {user.apps.admin &&
-                    (manageable ? (
-                      <Select
-                        aria-label={`Admin role for ${user.name}`}
-                        className="w-28"
-                        value={user.role}
-                        onChange={(e) =>
+                        <KeyRound className="size-3.5" aria-hidden />
+                        Password link
+                      </Button>
+                    )}
+                    {manageable && (
+                      <Button
+                        size="sm"
+                        variant={user.status === 'active' ? 'danger-ghost' : 'secondary'}
+                        onClick={() => {
+                          const status = user.status === 'active' ? 'disabled' : 'active';
+                          if (
+                            status === 'disabled' &&
+                            !confirm(
+                              `Disable ${user.name}? They're signed out of every Muvance app right away, mail included.`,
+                            )
+                          )
+                            return;
                           updateUser.mutate(
-                            { id: user.id, role: e.target.value as Role },
+                            { id: user.id, status },
                             {
                               onSuccess: () =>
                                 toast.success(
-                                  `${user.name} is now ${roleLabels[e.target.value as Role]}`,
+                                  status === 'active' ? 'Access restored' : 'Access disabled',
                                 ),
                             },
-                          )
-                        }
+                          );
+                        }}
                       >
-                        {roles
-                          .filter((r) => canManageRole(me.role, r))
-                          .map((r) => (
-                            <option key={r} value={r}>
-                              {roleLabels[r]}
-                            </option>
-                          ))}
-                      </Select>
-                    ) : (
-                      <Badge className="bg-neutral-100 text-neutral-700">
-                        {roleLabels[user.role]}
-                      </Badge>
-                    ))}
-                  {user.apps.admin &&
-                    grantablePermissions.map((grant) => {
-                      // Accountants, admins and owners have it with their role.
+                        {user.status === 'active' ? 'Disable' : 'Enable'}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {user.apps.admin && (
+                  <div
+                    className="flex flex-wrap items-center gap-1.5 xl:pl-12"
+                    role="group"
+                    aria-label={`Documents ${user.name} can create`}
+                  >
+                    {grantablePermissions.map((grant) => {
+                      // Admins and owners have them all with their role.
                       const fromRole = can(user.role, grant);
                       const on = fromRole || user.grants.includes(grant);
                       const disabled = !manageable || fromRole || user.status !== 'active';
@@ -299,60 +359,8 @@ export function TeamPage() {
                         </button>
                       );
                     })}
-                  {!user.address && (manageable || isMe) && (
-                    <Button size="sm" variant="secondary" onClick={() => setGiving(user)}>
-                      <AtSign className="size-3.5" aria-hidden />
-                      Give address
-                    </Button>
-                  )}
-                  {(manageable || isMe) && user.status === 'active' && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      title="A link to choose a new password"
-                      onClick={() =>
-                        resetLink.mutate(user.id, {
-                          onSuccess: (l) =>
-                            setLink({
-                              title: 'Password link',
-                              email: user.address ?? user.email ?? user.name,
-                              link: l,
-                            }),
-                        })
-                      }
-                    >
-                      <KeyRound className="size-3.5" aria-hidden />
-                      Password link
-                    </Button>
-                  )}
-                  {manageable && (
-                    <Button
-                      size="sm"
-                      variant={user.status === 'active' ? 'danger-ghost' : 'secondary'}
-                      onClick={() => {
-                        const status = user.status === 'active' ? 'disabled' : 'active';
-                        if (
-                          status === 'disabled' &&
-                          !confirm(
-                            `Disable ${user.name}? They're signed out of every Muvance app right away, mail included.`,
-                          )
-                        )
-                          return;
-                        updateUser.mutate(
-                          { id: user.id, status },
-                          {
-                            onSuccess: () =>
-                              toast.success(
-                                status === 'active' ? 'Access restored' : 'Access disabled',
-                              ),
-                          },
-                        );
-                      }}
-                    >
-                      {user.status === 'active' ? 'Disable' : 'Enable'}
-                    </Button>
-                  )}
-                </div>
+                  </div>
+                )}
               </li>
             );
           })}

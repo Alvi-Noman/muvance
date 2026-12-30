@@ -215,43 +215,56 @@ describe('payments', () => {
     expect((await owner.delete(`/api/accounts/payments/${paid.body.id}`)).status).toBe(204);
   });
 
-  it('payment links can be given to one person: they make links and see only their own', async () => {
+  it('everyone can make payment links, and sees only their own without Accounts', async () => {
     const { agent: owner } = await signedIn('owner');
     const leadId = await makeLead(owner);
-    const { agent: member, user } = await signedIn('member');
     const link = { leadId, purpose: 'trial_fee', amount: 2500 };
-    expect((await member.post('/api/accounts/links').send(link)).status).toBe(403);
-    expect((await member.get('/api/accounts/my-links')).status).toBe(403);
-
-    // Members can't hand it out, or give it to themselves.
-    expect(
-      (
-        await member
-          .patch(`/api/team/${user._id.toHexString()}`)
-          .send({ grants: ['payments:link'] })
-      ).status,
-    ).toBe(403);
-    const given = await owner
-      .patch(`/api/team/${user._id.toHexString()}`)
-      .send({ grants: ['payments:link'] });
-    expect(given.status).toBe(200);
-    expect(given.body.grants).toEqual(['payments:link']);
-    expect((await member.get('/api/auth/me')).body.permissions).toContain('payments:link');
-
-    const made = await member.post('/api/accounts/links').send(link);
-    expect(made.status).toBe(201);
     await owner.post('/api/accounts/links').send({ ...link, amount: 9000 });
-    const mine = await member.get(`/api/accounts/my-links?leadId=${leadId}`);
-    expect(mine.body.items.map((p: { id: string }) => p.id)).toEqual([made.body.id]);
-    // Still no Accounts, confirming or transactions.
-    expect((await member.get('/api/accounts/payments')).status).toBe(403);
-    expect(
-      (await member.patch(`/api/accounts/payments/${made.body.id}`).send({ status: 'paid' }))
-        .status,
-    ).toBe(403);
 
-    await owner.patch(`/api/team/${user._id.toHexString()}`).send({ grants: [] });
-    expect((await member.post('/api/accounts/links').send(link)).status).toBe(403);
+    for (const role of ['member', 'viewer'] as const) {
+      const { agent } = await signedIn(role);
+      const made = await agent.post('/api/accounts/links').send(link);
+      expect(made.status).toBe(201);
+      const mine = await agent.get(`/api/accounts/my-links?leadId=${leadId}`);
+      expect(mine.body.items.map((p: { id: string }) => p.id)).toEqual([made.body.id]);
+      // Still no Accounts, confirming or transactions.
+      expect((await agent.get('/api/accounts/payments')).status).toBe(403);
+      expect(
+        (await agent.patch(`/api/accounts/payments/${made.body.id}`).send({ status: 'paid' }))
+          .status,
+      ).toBe(403);
+    }
+  });
+
+  it('each document can be given to one person, by owners and admins only', async () => {
+    const { agent: owner } = await signedIn('owner');
+    const { agent: member, user } = await signedIn('member');
+    const path = `/api/team/${user._id.toHexString()}`;
+    const mine = async () => (await member.get('/api/auth/me')).body.permissions as string[];
+    expect((await mine()).filter((p) => p.startsWith('documents:'))).toEqual([]);
+
+    // Members can't give it to themselves.
+    expect((await member.patch(path).send({ grants: ['documents:invoice'] })).status).toBe(403);
+    // Someone who was given payment links before everyone had them can still be changed.
+    await collections
+      .users()
+      .updateOne({ _id: user._id }, { $set: { grants: ['payments:link'] as never } });
+    expect((await member.get('/api/auth/me')).body.grants).toEqual([]);
+
+    const given = await owner
+      .patch(path)
+      .send({ grants: ['documents:invoice', 'documents:contract'] });
+    expect(given.status).toBe(200);
+    expect(given.body.grants).toEqual(['documents:invoice', 'documents:contract']);
+    expect((await mine()).filter((p) => p.startsWith('documents:'))).toEqual([
+      'documents:invoice',
+      'documents:contract',
+    ]);
+
+    await owner.patch(path).send({ grants: [] });
+    expect((await mine()).filter((p) => p.startsWith('documents:'))).toEqual([]);
+    // Nothing that opens settings or accounts can be handed out this way.
+    expect((await owner.patch(path).send({ grants: ['settings:manage'] })).status).toBe(400);
   });
 
   it('bKash and Nagad: shown when switched on, and only methods that are on can be used', async () => {

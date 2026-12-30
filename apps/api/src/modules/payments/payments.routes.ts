@@ -92,7 +92,7 @@ accountsRouter.get('/payments/:id/duplicates', canRead, async (req, res) => {
   res.json(await paymentsService.duplicates(String(req.params.id)));
 });
 
-/** Accounts roles, and people given payment links on the People page. */
+/** Every role has this; what they see without accounts:read is only their own links. */
 const canLink = requirePermission('payments:link');
 
 accountsRouter.post('/links', canLink, validateBody(createPaymentLinkSchema), async (req, res) => {
