@@ -13,10 +13,14 @@ import {
   contractFileName,
   contractTypeLabels,
   contractTypes,
+  defaultCharges,
   includesVideoEditing,
   isVideoEditing,
   renderContract,
   trialOf,
+  upgradeCharges,
+  VIDEO_EDITING_CHARGE,
+  withoutVideoEditing,
   type AdPayer,
   type Collector,
   type ContractData,
@@ -29,7 +33,9 @@ import signatureUrl from './signature.png';
 import { formatAmount, toIsoDate, toNumber } from './templates';
 import { INVOICE_CLIENTS_KEY, readStored, useDraft, type SavedClient } from './use-draft';
 
-const DRAFT_KEY = 'muvance.documents.contract.v3';
+const DRAFT_KEY = 'muvance.documents.contract.v4';
+/** The same form with the earlier external charges. */
+const V3_DRAFT_KEY = 'muvance.documents.contract.v3';
 const OLD_DRAFT_KEY = 'muvance.documents.contract.v2';
 
 const SERVICES = [
@@ -63,15 +69,7 @@ function newContract(): ContractData {
     clientPhone: '',
     services: SERVICES.join('\n'),
     weekly: true,
-    externalCharges: [
-      { name: 'Video production (filming)', rate: 'Quoted in advance' },
-      { name: 'Video editing', rate: 'Quoted in advance' },
-      { name: 'Models, influencers and voice-over artists', rate: 'Quoted in advance' },
-      { name: 'Product photography', rate: 'Quoted in advance' },
-      { name: 'Website or landing page work', rate: 'Quoted in advance' },
-      { name: 'Domain, hosting, apps and paid tools', rate: 'At actual cost' },
-      { name: 'Stock footage, images and music', rate: 'At actual cost' },
-    ],
+    externalCharges: defaultCharges,
     monthlyFee: '',
     trialDays: '7',
     trialFee: '2,500',
@@ -100,8 +98,19 @@ function newContract(): ContractData {
   };
 }
 
-/** A draft from the previous version of this form is carried over, with the current services. */
+/** A draft from an earlier version of this form is carried over, with the current charges. */
 function initialContract(): ContractData {
+  const draft = earlierDraft();
+  return {
+    ...draft,
+    externalCharges: upgradeCharges(draft.externalCharges, draft.services),
+  };
+}
+
+function earlierDraft(): ContractData {
+  const v3 = readStored<Partial<ContractData> | null>(V3_DRAFT_KEY, null);
+  if (v3) return { ...newContract(), ...v3 };
+  // Older than that: with the current services too.
   const old = readStored<Partial<ContractData>>(OLD_DRAFT_KEY, {});
   const blank = newContract();
   const added = (old.services ?? '')
@@ -128,17 +137,23 @@ export function ContractPage() {
   const profit = contract.type === 'profit';
   const trial = trialOf(contract);
 
-  /** Moves video editing between the services and the external charges. */
+  const editingIncluded = includesVideoEditing(contract.services);
+
+  /** Adds video editing to the services or takes it out. The contract lists its charge to match. */
   const changeVideoEditing = (included: boolean) =>
     setContract((current) => {
-      const services = current.services.split('\n').filter((s) => !isVideoEditing(s));
-      const charges = current.externalCharges.filter((c) => !isVideoEditing(c.name));
+      const services = current.services
+        .split('\n')
+        .map(withoutVideoEditing)
+        .filter((s) => s.trim());
+      const charges = current.externalCharges;
       return {
         ...current,
         services: [...services, ...(included ? ['Video editing'] : [])].join('\n'),
-        externalCharges: included
-          ? charges
-          : [...charges, { name: 'Video editing', rate: 'Quoted in advance' }],
+        externalCharges:
+          included || charges.some((c) => isVideoEditing(c.name))
+            ? charges
+            : [...charges, VIDEO_EDITING_CHARGE],
       };
     });
 
@@ -501,7 +516,7 @@ export function ContractPage() {
                 {(p) => (
                   <Select
                     {...p}
-                    value={includesVideoEditing(contract.services) ? 'included' : 'external'}
+                    value={editingIncluded ? 'included' : 'external'}
                     onChange={(e) => changeVideoEditing(e.target.value === 'included')}
                   >
                     <option value="external">External charge</option>
@@ -516,7 +531,7 @@ export function ContractPage() {
           <Card>
             <CardHeader
               title="External charges"
-              description="Costs outside your fee. Advertising cost is always listed first."
+              description="Costs outside your fee. Advertising cost is always listed first, and video editing is left out when it's one of the services."
               action={
                 <Button
                   variant="secondary"
@@ -535,7 +550,16 @@ export function ContractPage() {
             />
             <ul className="space-y-2 p-5">
               {contract.externalCharges.map((charge, i) => (
-                <li key={i} className="flex items-center gap-2">
+                <li
+                  key={i}
+                  // Editing that is one of the services isn't charged for, so it isn't shown here.
+                  hidden={
+                    editingIncluded &&
+                    isVideoEditing(charge.name) &&
+                    !withoutVideoEditing(charge.name)
+                  }
+                  className="flex items-center gap-2 [&[hidden]]:hidden"
+                >
                   <Input
                     aria-label="Charge"
                     placeholder="Video editing"
@@ -544,7 +568,7 @@ export function ContractPage() {
                   />
                   <Input
                     aria-label="Price"
-                    placeholder="BDT 1,000 a video"
+                    placeholder="BDT 500 per video"
                     value={charge.rate}
                     onChange={(e) => setCharge(i, { rate: e.target.value })}
                   />

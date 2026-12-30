@@ -90,9 +90,84 @@ export function trialOf(d: Pick<ContractData, 'type' | 'trialDays' | 'trialFee' 
   return { days, fee, rest: Math.max(0, toNumber(d.monthlyFee) - fee) };
 }
 
-/** Video editing is either one of the services or an external charge. */
-export const isVideoEditing = (s: string) => /video\s+edit/i.test(s);
-export const includesVideoEditing = (services: string) => lines(services).some(isVideoEditing);
+/** Whether a line mentions editing videos, in any wording: "Video editing", "Reels edit", "Filming and editing". */
+export const isVideoEditing = (s: string) =>
+  /\bedit(s|ing|or|ors)?\b/i.test(s) && /\b(videos?|reels?|footage|clips?|film(s|ing)?)\b/i.test(s);
+
+/** Video editing is either one of the services or an external charge, never both. */
+export const includesVideoEditing = (services: string) =>
+  lines(services).some(
+    (s) => isVideoEditing(s) && !/\b(not|no|without|except|exclud\w*)\b/i.test(s),
+  );
+
+/** The line without its video editing: "Video production and editing" → "Video production". */
+export function withoutVideoEditing(line: string) {
+  if (!isVideoEditing(line)) return line;
+  const rest = line
+    .replace(/\b((videos?|reels?)\s+)?edit(s|ing|or|ors)?\b/i, '')
+    .replace(/\s*(,|&|\+|\/|\band\b)\s*(?=(,|&|\+|\/|\band\b|$))/gi, '')
+    .replace(/^\s*(,|&|\+|\/|and\b)\s*/i, '')
+    .trim();
+  // Only a bare "reels", "of videos" or "(500 a video)" left: the line was about editing.
+  const about = rest.replace(
+    /\b(of|for|the|all|a|per|short|videos?|reels?|footage|clips?)\b/gi,
+    '',
+  );
+  if (!/[a-z]{3}/i.test(about) || isVideoEditing(rest)) return '';
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+export const VIDEO_EDITING_CHARGE: ExternalCharge = {
+  name: 'Video editing',
+  rate: 'BDT 500 per video',
+};
+
+/** The external charges a new contract starts with, after the advertising cost. */
+export const defaultCharges: ExternalCharge[] = [
+  { name: 'Video production', rate: 'Starts from BDT 1,000 per video' },
+  VIDEO_EDITING_CHARGE,
+  { name: 'Models and influencers', rate: "At the artist's own rate" },
+  { name: 'Product photography', rate: 'Quoted in advance' },
+  { name: 'Separate videography', rate: 'Quoted in advance' },
+  { name: 'Website or landing page', rate: 'Free of charge' },
+  { name: 'Domain and hosting', rate: 'At actual cost' },
+];
+
+/** The charges the form started with before, and what replaces each one. */
+const OLD_CHARGES: Record<string, { rate: string; now: string[] }> = {
+  'Video production (filming)': {
+    rate: 'Quoted in advance',
+    now: ['Video production', 'Separate videography'],
+  },
+  'Video editing': { rate: 'Quoted in advance', now: ['Video editing'] },
+  'Models, influencers and voice-over artists': {
+    rate: 'Quoted in advance',
+    now: ['Models and influencers'],
+  },
+  'Product photography': { rate: 'Quoted in advance', now: ['Product photography'] },
+  'Website or landing page work': { rate: 'Quoted in advance', now: ['Website or landing page'] },
+  'Domain, hosting, apps and paid tools': { rate: 'At actual cost', now: ['Domain and hosting'] },
+  'Stock footage, images and music': { rate: 'At actual cost', now: [] },
+};
+
+/** A saved draft's charges with today's defaults. Rows that were typed or changed stay as they are. */
+export function upgradeCharges(charges: ExternalCharge[], services: string): ExternalCharge[] {
+  const isOld = (c: ExternalCharge) => OLD_CHARGES[c.name]?.rate === c.rate;
+  const wanted = new Set(charges.filter(isOld).flatMap((c) => OLD_CHARGES[c.name]?.now ?? []));
+  // Choosing "included" used to delete this row. It is now only left out of the contract.
+  if (includesVideoEditing(services) && !charges.some((c) => isVideoEditing(c.name))) {
+    wanted.add(VIDEO_EDITING_CHARGE.name);
+  }
+  return [...defaultCharges.filter((c) => wanted.has(c.name)), ...charges.filter((c) => !isOld(c))];
+}
+
+/** The charges as the contract lists them: no video editing when it is one of the services. */
+export function listedCharges(d: Pick<ContractData, 'services' | 'externalCharges'>) {
+  if (!includesVideoEditing(d.services)) return d.externalCharges;
+  return d.externalCharges
+    .map((c) => ({ ...c, name: withoutVideoEditing(c.name) }))
+    .filter((c) => c.name.trim());
+}
 
 /** The fee in one line, for the key terms. */
 export function feeSummary(d: ContractData) {
@@ -351,7 +426,7 @@ export function renderContract(d: ContractData, signatureUrl: string) {
 
   const charges = [
     ['Advertising cost (Ad Spend)', adCostSummary(d)],
-    ...d.externalCharges
+    ...listedCharges(d)
       .filter((c) => filled(c.name))
       .map((c) => [c.name.trim(), c.rate.trim() || 'Quoted in advance']),
   ]

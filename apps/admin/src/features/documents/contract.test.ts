@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   adCostSummary,
   collectors,
+  defaultCharges,
   feeSummary,
+  includesVideoEditing,
   renderContract,
   trialOf,
+  upgradeCharges,
+  withoutVideoEditing,
   type ContractData,
 } from './contract-template';
 
@@ -99,6 +103,46 @@ describe('client contract', () => {
     const included = render({ services: 'Media buying\nVideo editing', externalCharges: [] });
     expect(included).toContain('Video editing is included in');
     expect(included).toContain('Muvance edits the videos');
+  });
+
+  it('leaves the video editing charge out when any wording of it is in the services', () => {
+    const row = '<td>Video editing</td>';
+    const rows = (services: string) => render({ services, externalCharges: defaultCharges });
+    expect(rows('Media buying')).toContain(row);
+    expect(rows('Media buying')).toContain('BDT 500 per video');
+    for (const line of ['Video editing', 'Editing of reels', 'Video production and editing']) {
+      expect(includesVideoEditing(line)).toBe(true);
+      expect(rows(`Media buying\n${line}`)).not.toContain(row);
+      expect(rows(`Media buying\n${line}`)).not.toContain('BDT 500 per video');
+    }
+    expect(includesVideoEditing('Photo editing')).toBe(false);
+    expect(includesVideoEditing('Scripts, without video editing')).toBe(false);
+    // A charge for more than the editing keeps the rest.
+    const both = render({
+      services: 'Video editing',
+      externalCharges: [{ name: 'Video production and editing', rate: 'BDT 1,500' }],
+    });
+    expect(both).toContain('<td>Video production</td>');
+    expect(withoutVideoEditing('Video editing and motion graphics')).toBe('Motion graphics');
+    expect(withoutVideoEditing('Editing of reels')).toBe('');
+  });
+
+  it('moves a saved draft to the new default charges, keeping what was typed', () => {
+    const old = [
+      { name: 'Video production (filming)', rate: 'Quoted in advance' },
+      { name: 'Video editing', rate: 'BDT 700' },
+      { name: 'Website or landing page work', rate: 'Quoted in advance' },
+      { name: 'Stock footage, images and music', rate: 'At actual cost' },
+      { name: 'Drone', rate: 'BDT 5,000' },
+    ];
+    expect(upgradeCharges(old, 'Media buying').map((c) => `${c.name}: ${c.rate}`)).toEqual([
+      'Video production: Starts from BDT 1,000 per video',
+      'Separate videography: Quoted in advance',
+      'Website or landing page: Free of charge',
+      'Video editing: BDT 700',
+      'Drone: BDT 5,000',
+    ]);
+    expect(upgradeCharges([], 'Video editing').map((c) => c.name)).toEqual(['Video editing']);
   });
 
   it('sales are orders delivered', () => {
