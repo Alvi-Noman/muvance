@@ -397,7 +397,7 @@ export function renderContract(d: ContractData, signatureUrl: string) {
               editing
                 ? "Video editing is included in Muvance's fee. Filming is not, and Muvance can arrange it as an External Charge."
                 : "Filming and video editing are not part of Muvance's fee. Muvance can arrange them as an External Charge.",
-              'If approvals, videos, access or Ad Spend are late, the work for that week may be delayed or reduced.',
+              'If videos, access or Ad Spend are late, the work for that week may be delayed or reduced.',
             ],
           },
         ]
@@ -414,20 +414,12 @@ export function renderContract(d: ContractData, signatureUrl: string) {
                   "make videos from Muvance's scripts and send them in good time for the week's advertisements;",
                 ]
               : []),
-            'name one contact person who can make decisions and give approvals;',
+            'name one contact person who can make decisions;',
             'confirm, pack and deliver customer orders and handle customer service, returns and refunds, unless these are part of the Services; and',
             'tell Muvance in good time about price changes, stock shortages, offers and anything else that affects the advertising.',
           ],
         },
-        'Muvance is not responsible for delays or results caused by late or incorrect information, approvals or access from the Client. Timelines are extended by the length of any such delay.',
-      ],
-    },
-    {
-      title: 'Approvals',
-      parts: [
-        'Muvance will share Deliverables with the Client for approval before they are published. The Client will approve them or ask for changes promptly.',
-        'Approval by email or in the agreed chat group counts as written approval. The Client is responsible for checking that product claims, prices and offers in approved work are correct.',
-        'Muvance may adjust budgets, audiences, bids and the variations of approved advertisements without separate approval, as part of managing campaigns day to day.',
+        'Muvance is not responsible for delays or results caused by late or incorrect information or access from the Client. Timelines are extended by the length of any such delay.',
       ],
     },
     ...trialClause,

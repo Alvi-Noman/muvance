@@ -53,6 +53,7 @@ describe('client contract', () => {
     expect(html).toContain('non-refundable');
     expect(html).toContain('BDT 27,500');
     expect(html).toContain('How we work each week');
+    expect(html).not.toMatch(/revision|for approval/i);
     expect(html).toContain('BDT 1,000 a video');
     // Ads are always the client's cost here, and there is no money to collect or share.
     expect(adCostSummary(base)).toBe('Paid by the Client');
