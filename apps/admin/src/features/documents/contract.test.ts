@@ -21,7 +21,7 @@ const base: ContractData = {
   clientEmail: 'a@example.com',
   clientPhone: '',
   services: 'Media buying\nGraphic design',
-  weeklyTests: '8',
+  weekly: true,
   externalCharges: [{ name: 'Video editing', rate: 'BDT 1,000 a video' }],
   monthlyFee: '30,000',
   trialDays: '7',
@@ -56,13 +56,25 @@ describe('client contract', () => {
     const html = render({});
     expect(html).toContain('non-refundable');
     expect(html).toContain('BDT 27,500');
-    expect(html).toContain('8 Creatives every week');
+    expect(html).toContain('How we work each week');
     expect(html).toContain('BDT 1,000 a video');
     // Ads are always the client's cost here, and there is no money to collect or share.
     expect(adCostSummary(base)).toBe('Paid by the Client');
     expect(html).not.toContain('Net Profit');
     expect(html).not.toContain('joint bank account');
     expect(render({ trialDays: '0' })).not.toContain('Trial period');
+  });
+
+  it('has no fixed quantities, only the sales target', () => {
+    const html = render({});
+    expect(html).toContain('Deliverables: no fixed quantities.');
+    expect(html).toContain('the sales target agreed between the parties');
+    const withTarget = render({ salesTarget: '10,00,000' });
+    expect(withTarget).toContain('BDT 1,000,000 in Sales a month');
+    expect(withTarget).toContain('orders delivered to customers');
+    // For a service charge the target is a goal, not a condition for the fee.
+    expect(feeSummary({ ...base, salesTarget: '10,00,000' })).toBe('BDT 30,000 a month');
+    expect(render({ weekly: false })).not.toContain('How we work each week');
   });
 
   it('sales percentage: says who collects the money and who pays for ads', () => {

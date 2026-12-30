@@ -48,8 +48,8 @@ export type ContractData = {
   clientEmail: string;
   clientPhone: string;
   services: string; // one per line
-  /** Creatives tested a week. Blank or 0 leaves the weekly process out. */
-  weeklyTests: string;
+  /** Whether to describe the weekly process of testing, reporting and scripts. */
+  weekly: boolean;
   externalCharges: ExternalCharge[];
   /* Service charge */
   monthlyFee: string;
@@ -57,7 +57,7 @@ export type ContractData = {
   trialFee: string;
   /* Sales percentage and profit sharing */
   sharePercent: string;
-  salesTarget: string; // sales percentage only, optional
+  salesTarget: string; // optional; with a sales percentage, nothing is charged below it
   profitCosts: string; // profit sharing only, one per line
   collector: Collector;
   accountDetails: string; // one per line
@@ -125,7 +125,10 @@ export function renderContract(d: ContractData, signatureUrl: string) {
   const share = `${money0.format(toNumber(d.sharePercent))}%`;
   const base = profit ? 'Net Profit' : 'Sales';
   const trial = trialOf(d);
-  const tests = toNumber(d.weeklyTests);
+  const goal = toNumber(d.salesTarget);
+  const goalText = goal
+    ? `the target of ${strong(`${bdt(goal)} in Sales a month`)}`
+    : 'the sales target agreed between the parties';
   const adBudget = toNumber(d.adBudget);
   const adPayer = service ? 'client' : d.adPayer;
   const start = longDate(d.startDate);
@@ -210,6 +213,11 @@ export function renderContract(d: ContractData, signatureUrl: string) {
     ['Type of contract', contractTypeLabels[d.type]],
     [service ? 'Service charge' : "Muvance's share", feeSummary(d)],
     [
+      'Deliverables',
+      'No fixed quantities. All necessary marketing efforts towards the sales target',
+    ],
+    ['Sales target', goal ? `${bdt(goal)} a month` : ''],
+    [
       'Trial',
       trial
         ? `${trial.days} days for ${bdt(trial.fee)}, non-refundable. ${bdt(trial.rest)} more to continue`
@@ -245,7 +253,7 @@ export function renderContract(d: ContractData, signatureUrl: string) {
     `${strong('Creative')} means one advertisement design, image or video that is tested or run.`,
     `${strong('Deliverables')} means the finished work Muvance hands over to the Client under this agreement, such as designs, scripts, copy and advertisements.`,
     `${strong('External Charges')} means costs that are not part of Muvance's fee, as listed in the “External Charges” section.`,
-    ...(service
+    ...(service && !goal
       ? []
       : [
           `${strong('Sales')} means the total value of the Client's orders delivered to customers in a calendar month, from every channel covered by the Services, after discounts and excluding delivery charges, cancelled orders and returned orders.`,
@@ -370,16 +378,17 @@ export function renderContract(d: ContractData, signatureUrl: string) {
       parts: [
         'Muvance will provide the following Services to the Client:',
         { bullets: services },
+        `${strong('Deliverables: no fixed quantities.')} Muvance will undertake all necessary marketing efforts to achieve ${goalText}. The number of designs, scripts, advertisements and campaigns is not fixed. Muvance decides it by what the sales need, and may change it at any time.`,
         'Muvance will provide the Services with reasonable skill and care, using suitably experienced people. It may use trusted freelancers or partners and remains responsible for their work.',
         'Work outside this scope is quoted separately and begins once the Client has approved the quote in writing.',
       ],
     },
-    ...(tests
+    ...(d.weekly
       ? [
           {
             title: 'How we work each week',
             parts: [
-              `Muvance will test at least ${strong(`${count(d.weeklyTests, 'Creative')} every week`)}. These are normally graphic designs, which Muvance makes at no extra charge.`,
+              'Muvance tests new Creatives regularly and puts the budget behind those that sell. These are normally graphic designs, which Muvance makes at no extra charge.',
               'Each week follows the same process:',
               {
                 bullets: [
@@ -394,7 +403,7 @@ export function renderContract(d: ContractData, signatureUrl: string) {
               editing
                 ? "Video editing is included in Muvance's fee. Filming is not, and Muvance can arrange it as an External Charge."
                 : "Filming and video editing are not part of Muvance's fee. Muvance can arrange them as an External Charge.",
-              'If approvals, videos, access or Ad Spend are late, the number of tests for that week may be lower.',
+              'If approvals, videos, access or Ad Spend are late, the work for that week may be delayed or reduced.',
             ],
           },
         ]
@@ -406,9 +415,9 @@ export function renderContract(d: ContractData, signatureUrl: string) {
         {
           bullets: [
             'give Muvance the product information, prices, stock updates, brand material and access it needs, promptly;',
-            ...(tests
+            ...(d.weekly
               ? [
-                  "make videos from Muvance's scripts and send them in good time for the week's tests;",
+                  "make videos from Muvance's scripts and send them in good time for the week's advertisements;",
                 ]
               : []),
             'name one contact person who can make decisions and give approvals;',

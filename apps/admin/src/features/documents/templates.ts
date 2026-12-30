@@ -8,9 +8,10 @@ export type InvoiceItem = { name: string; note: string; qty: string; unitPrice: 
 
 /** Things Muvance bills for: the quick-add buttons and suggestions on the invoice form. */
 export const invoiceItemNames = [
-  'Monthly media buying',
+  'Brand strategy and management',
+  'Media buying and paid advertising',
   'Trial fee',
-  'Content strategy and script writing',
+  'Content strategy and scriptwriting',
   'Graphic design',
   'Video production',
   'Video editing',

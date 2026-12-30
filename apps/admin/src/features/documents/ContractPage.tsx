@@ -29,9 +29,21 @@ import signatureUrl from './signature.png';
 import { formatAmount, toIsoDate, toNumber } from './templates';
 import { INVOICE_CLIENTS_KEY, readStored, useDraft, type SavedClient } from './use-draft';
 
-const DRAFT_KEY = 'muvance.documents.contract.v2';
-/** Creatives tested a week with a service charge. */
-const WEEKLY_TESTS = '8';
+const DRAFT_KEY = 'muvance.documents.contract.v3';
+const OLD_DRAFT_KEY = 'muvance.documents.contract.v2';
+
+const SERVICES = [
+  'Brand strategy and management',
+  'Media buying and paid advertising',
+  'Content strategy and scriptwriting',
+  'Graphic design, as needed for the campaigns',
+];
+/** The services the form started with before these. */
+const OLD_SERVICES = [
+  'Media buying and online advertisement management',
+  'Content strategy and script writing',
+  'Graphic design',
+];
 
 const agreementNoFor = (iso: string) => `MD/SA/${iso}`;
 
@@ -49,12 +61,8 @@ function newContract(): ContractData {
     clientDesignation: '',
     clientEmail: '',
     clientPhone: '',
-    services: [
-      'Media buying and online advertisement management',
-      'Content strategy and script writing',
-      'Graphic design',
-    ].join('\n'),
-    weeklyTests: WEEKLY_TESTS,
+    services: SERVICES.join('\n'),
+    weekly: true,
     externalCharges: [
       { name: 'Video production (filming)', rate: 'Quoted in advance' },
       { name: 'Video editing', rate: 'Quoted in advance' },
@@ -96,20 +104,14 @@ function newContract(): ContractData {
   };
 }
 
-/** Client details typed into the first version of this form are carried over. */
+/** A draft from the previous version of this form is carried over, with the current services. */
 function initialContract(): ContractData {
-  const old = readStored<Partial<ContractData>>('muvance.documents.contract', {});
+  const old = readStored<Partial<ContractData>>(OLD_DRAFT_KEY, {});
   const blank = newContract();
-  return {
-    ...blank,
-    clientCompany: old.clientCompany ?? '',
-    clientRegNo: old.clientRegNo ?? '',
-    clientAddress: old.clientAddress ?? '',
-    clientRep: old.clientRep ?? '',
-    clientDesignation: old.clientDesignation ?? '',
-    clientEmail: old.clientEmail ?? '',
-    clientPhone: old.clientPhone ?? '',
-  };
+  const added = (old.services ?? '')
+    .split('\n')
+    .filter((s) => s.trim() && !OLD_SERVICES.includes(s));
+  return { ...blank, ...old, services: [...SERVICES, ...added].join('\n'), weekly: true };
 }
 
 type TextKey = {
@@ -129,19 +131,6 @@ export function ContractPage() {
   const service = contract.type === 'service';
   const profit = contract.type === 'profit';
   const trial = trialOf(contract);
-
-  const changeType = (type: ContractType) =>
-    setContract((current) => ({
-      ...current,
-      type,
-      // The weekly process comes with a service charge; it can be added to the others.
-      weeklyTests:
-        type === 'service'
-          ? current.weeklyTests || WEEKLY_TESTS
-          : current.type === 'service' && current.weeklyTests === WEEKLY_TESTS
-            ? ''
-            : current.weeklyTests,
-    }));
 
   /** Moves video editing between the services and the external charges. */
   const changeVideoEditing = (included: boolean) =>
@@ -290,7 +279,7 @@ export function ContractPage() {
     </Field>
   );
 
-  const check = (field: 'portfolio' | 'signed', label: string) => (
+  const check = (field: 'portfolio' | 'signed' | 'weekly', label: string) => (
     <label className="flex cursor-pointer items-start gap-2.5 text-sm text-neutral-800 sm:col-span-2">
       <input
         type="checkbox"
@@ -331,7 +320,7 @@ export function ContractPage() {
                   <Select
                     {...p}
                     value={contract.type}
-                    onChange={(e) => changeType(e.target.value as ContractType)}
+                    onChange={(e) => update('type', e.target.value as ContractType)}
                   >
                     {contractTypes.map((type) => (
                       <option key={type} value={type}>
@@ -427,17 +416,7 @@ export function ContractPage() {
                     profit ? "Muvance's share of profit (%)" : 'Percentage of monthly sales (%)',
                     profit ? '30' : '5',
                   )}
-                  {!profit &&
-                    number(
-                      'salesTarget',
-                      'Monthly sales target (BDT, optional)',
-                      '10,00,000',
-                      'If filled in, nothing is charged in months below it.',
-                    )}
-                  <Field
-                    label="Customers' payments go to"
-                    className={profit ? undefined : 'sm:col-span-2'}
-                  >
+                  <Field label="Customers' payments go to" className="sm:col-span-2">
                     {(p) => (
                       <Select
                         {...p}
@@ -491,6 +470,14 @@ export function ContractPage() {
                     )}
                 </>
               )}
+              {number(
+                'salesTarget',
+                'Monthly sales target (BDT, optional)',
+                '10,00,000',
+                contract.type === 'sales'
+                  ? 'If filled in, nothing is charged in months below it.'
+                  : 'The sales you work towards. It does not change your fee.',
+              )}
               {number('adBudget', 'Planned ad budget a month (BDT, optional)', '1,00,000')}
               {number(
                 'paymentDays',
@@ -509,7 +496,10 @@ export function ContractPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Services" />
+            <CardHeader
+              title="Services"
+              description="The contract promises all necessary effort towards the sales target, with no fixed quantities."
+            />
             <div className="grid gap-4 p-5 sm:grid-cols-2">
               {list('services', 'What Muvance will do', 'One per line.', undefined, 4)}
               <Field label="Video editing">
@@ -524,12 +514,7 @@ export function ContractPage() {
                   </Select>
                 )}
               </Field>
-              {number(
-                'weeklyTests',
-                'Minimum creative tests a week',
-                WEEKLY_TESTS,
-                'Adds the weekly test, report and script process. 0 leaves it out.',
-              )}
+              {check('weekly', 'Describe the weekly process: test, report, script, film, run')}
             </div>
           </Card>
 
